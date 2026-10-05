@@ -1,0 +1,699 @@
+{
+  "schema_version": 1,
+  "catalog_version": 1,
+  "games": [
+    {
+      "display_name": "7daystodie",
+      "executables": [
+        "7daystodie.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "aces",
+      "executables": [
+        "aces.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "among us",
+      "executables": [
+        "among us.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "amtrucks",
+      "executables": [
+        "amtrucks.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "aoe2de s",
+      "executables": [
+        "aoe2de_s.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "arkascended",
+      "executables": [
+        "arkascended.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "bg3",
+      "executables": [
+        "bg3.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "bg3 dx11",
+      "executables": [
+        "bg3_dx11.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "blackdesert64",
+      "executables": [
+        "blackdesert64.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "brawlhallagame",
+      "executables": [
+        "brawlhallagame.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "cities2",
+      "executables": [
+        "cities2.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "civilizationvi",
+      "executables": [
+        "civilizationvi.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "civilizationvi dx12",
+      "executables": [
+        "civilizationvi_dx12.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "cod",
+      "executables": [
+        "cod.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "cs2",
+      "executables": [
+        "cs2.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "cyberpunk2077",
+      "executables": [
+        "cyberpunk2077.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "dayz x64",
+      "executables": [
+        "dayz_x64.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "deadbydaylight-win64-shipping",
+      "executables": [
+        "deadbydaylight-win64-shipping.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "destiny2",
+      "executables": [
+        "destiny2.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "diablo iv",
+      "executables": [
+        "diablo iv.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "discovery",
+      "executables": [
+        "discovery.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "dota2",
+      "executables": [
+        "dota2.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "efootball",
+      "executables": [
+        "efootball.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "eldenring",
+      "executables": [
+        "eldenring.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "enshrouded",
+      "executables": [
+        "enshrouded.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "eurotrucks2",
+      "executables": [
+        "eurotrucks2.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "factorio",
+      "executables": [
+        "factorio.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "factorygame-win64-shipping",
+      "executables": [
+        "factorygame-win64-shipping.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "fallguys client game",
+      "executables": [
+        "fallguys_client_game.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "fallout4",
+      "executables": [
+        "fallout4.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "farmingsimulator2025game",
+      "executables": [
+        "farmingsimulator2025game.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "fc24",
+      "executables": [
+        "fc24.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "fc25",
+      "executables": [
+        "fc25.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "fc26",
+      "executables": [
+        "fc26.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "ffxiv dx11",
+      "executables": [
+        "ffxiv_dx11.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "fivem gtaprocess",
+      "executables": [
+        "fivem_gtaprocess.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "fortniteclient-win64-shipping",
+      "executables": [
+        "fortniteclient-win64-shipping.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "forzahorizon4",
+      "executables": [
+        "forzahorizon4.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "forzahorizon5",
+      "executables": [
+        "forzahorizon5.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "genshinimpact",
+      "executables": [
+        "genshinimpact.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "geometrydash",
+      "executables": [
+        "geometrydash.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "gta5",
+      "executables": [
+        "gta5.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "gta5 enhanced",
+      "executables": [
+        "gta5_enhanced.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "helldivers2",
+      "executables": [
+        "helldivers2.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "hogwartslegacy",
+      "executables": [
+        "hogwartslegacy.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "hoi4",
+      "executables": [
+        "hoi4.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "isaac-ng",
+      "executables": [
+        "isaac-ng.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "league of legends",
+      "executables": [
+        "league of legends.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "lethal company",
+      "executables": [
+        "lethal company.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "lostark",
+      "executables": [
+        "lostark.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "marvel-win64-shipping",
+      "executables": [
+        "marvel-win64-shipping.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "minecraft.windows",
+      "executables": [
+        "minecraft.windows.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "monsterhunterrise",
+      "executables": [
+        "monsterhunterrise.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "monsterhunterwilds",
+      "executables": [
+        "monsterhunterwilds.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "monsterhunterworld",
+      "executables": [
+        "monsterhunterworld.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "narakabladepoint",
+      "executables": [
+        "narakabladepoint.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "newworld",
+      "executables": [
+        "newworld.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "overwatch",
+      "executables": [
+        "overwatch.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "palworld-win64-shipping",
+      "executables": [
+        "palworld-win64-shipping.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "pathofexile2",
+      "executables": [
+        "pathofexile2.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "pathofexile2steam",
+      "executables": [
+        "pathofexile2steam.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "pathofexile x64",
+      "executables": [
+        "pathofexile_x64.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "pathofexilesteam",
+      "executables": [
+        "pathofexilesteam.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "peak",
+      "executables": [
+        "peak.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "phasmophobia",
+      "executables": [
+        "phasmophobia.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "projectzomboid64",
+      "executables": [
+        "projectzomboid64.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "r5apex",
+      "executables": [
+        "r5apex.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "rainbowsix",
+      "executables": [
+        "rainbowsix.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "rainbowsix vulkan",
+      "executables": [
+        "rainbowsix_vulkan.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "rdr2",
+      "executables": [
+        "rdr2.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "repo",
+      "executables": [
+        "repo.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "rimworldwin64",
+      "executables": [
+        "rimworldwin64.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "robloxplayerbeta",
+      "executables": [
+        "robloxplayerbeta.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "rocketleague",
+      "executables": [
+        "rocketleague.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "rustclient",
+      "executables": [
+        "rustclient.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "shootergame",
+      "executables": [
+        "shootergame.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "skyrimse",
+      "executables": [
+        "skyrimse.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "sonsoftheforest",
+      "executables": [
+        "sonsoftheforest.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "stardew valley",
+      "executables": [
+        "stardew valley.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "starrail",
+      "executables": [
+        "starrail.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "stellaris",
+      "executables": [
+        "stellaris.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "streetfighter6",
+      "executables": [
+        "streetfighter6.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "tekken 8",
+      "executables": [
+        "tekken 8.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "terraria",
+      "executables": [
+        "terraria.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "ts4 x64",
+      "executables": [
+        "ts4_x64.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "tslgame",
+      "executables": [
+        "tslgame.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "valheim",
+      "executables": [
+        "valheim.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "valorant-win64-shipping",
+      "executables": [
+        "valorant-win64-shipping.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "vrchat",
+      "executables": [
+        "vrchat.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "warframe.x64",
+      "executables": [
+        "warframe.x64.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "warhammer3",
+      "executables": [
+        "warhammer3.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "witcher3",
+      "executables": [
+        "witcher3.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "wow",
+      "executables": [
+        "wow.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "wowclassic",
+      "executables": [
+        "wowclassic.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "wuthering waves",
+      "executables": [
+        "wuthering waves.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "yuanshen",
+      "executables": [
+        "yuanshen.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "zenlesszonezero",
+      "executables": [
+        "zenlesszonezero.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "javaw",
+      "executables": [
+        "javaw.exe"
+      ],
+      "policy": "P-CORE"
+    },
+    {
+      "display_name": "VALORANT",
+      "executables": [
+        "VALORANT.exe"
+      ],
+      "policy": "P-CORE"
+    }
+  ]
+}
