@@ -20,12 +20,13 @@
 - Added an OS-level **Single Instance** guard. Duplicate launches are rejected before GUI, audio, collectors, tray icons, or log handlers initialize.
 - Added **Auto Start Optimizer** so the optimization service can start automatically after the app UI is ready.
 - Fixed Optimizer policy isolation so only explicitly managed programs/directories receive affinity or priority changes; Windows shell processes such as Explorer and DWM are left untouched.
-- When `optimizer_config.ini` is missing, Optimizer downloads and validates the ready-to-use profile from GitHub, with embedded defaults available when offline.
-- Added a confirmed Reset Config action that reloads the same GitHub profile, falls back safely when offline, and refreshes the active UI immediately.
+- Split machine-local `optimizer_config.ini` from the remote `popular-games.json` catalog so game-list updates never replace user settings, targets, or paths.
+- Added a validated atomic `popular-games-cache.json` last-known-good fallback, plus migration from legacy embedded `PopularGames` sections.
+- Reset Config now resets only local Optimizer preferences; Update Game List refreshes only the remote catalog.
 - Separated the two startup settings: **Start Minimized** no longer rewrites Task Scheduler, and the startup task is updated only when **Run on Windows Startup** actually changes.
 - Added 97 curated popular-game executable presets spanning major Steam, Epic, Riot, Battle.net, and online titles.
 - Popular presets are stored separately from custom targets, keeping the Optimizer UI compact while user-defined policies continue to override presets.
-- Added a searchable **Supported Games** tab that shows the executable and policy loaded from the active `PopularGames` config.
+- Added a searchable **Supported Games** tab showing display names, executables, policies, catalog version, source, and last update time.
 - Added a one-time, non-destructive config migration and atomic `optimizer_config.ini` writes.
 - Added a background update checker that reads stable semantic versions from the repository's public GitHub tags.
 - Settings now shows the current app version, latest GitHub tag, update status, an Auto Check switch, and explicit Check/Open Release actions.

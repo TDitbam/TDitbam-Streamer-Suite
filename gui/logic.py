@@ -15,6 +15,7 @@ from optimizer.optimizer_core.config_loader import (
     get_paths as get_opt_paths,
     get_user_targets as get_opt_targets,
     reset_config as reset_opt_config_file,
+    update_popular_games as update_opt_popular_games,
     update_config as update_opt_config,
 )
 from optimizer.optimizer_core.optimizer_engine import optimize_processes
@@ -371,8 +372,8 @@ class AppLogic:
         confirmed = messagebox.askyesno(
             self.app.tr("Reset Optimizer Config"),
             self.app.tr(
-                "This will replace Optimizer settings, custom programs, "
-                "directories, and game presets with the ready-to-use defaults. "
+                "This will reset Optimizer settings, custom programs, and "
+                "directories. The supported game catalog will be kept. "
                 "Continue?"
             ),
             parent=self.app,
@@ -423,7 +424,8 @@ class AppLogic:
             messagebox.showinfo(
                 self.app.tr("Reset Optimizer Config"),
                 self.app.tr(
-                    "Optimizer config has been reset to the ready-to-use defaults."
+                    "Optimizer settings have been reset. "
+                    "The supported game catalog was kept."
                 ),
                 parent=self.app,
             )
@@ -436,6 +438,43 @@ class AppLogic:
                 parent=self.app,
             )
             return False
+
+    def update_popular_games(self):
+        """Refresh only the validated game catalog from GitHub."""
+        optimizer_frame = self.app.frames.get("optimizer")
+        if optimizer_frame is not None:
+            optimizer_frame.set_game_update_busy(True)
+            self.app.update_idletasks()
+
+        try:
+            self.app.opt_config = update_opt_popular_games(self.app.opt_config)
+            if optimizer_frame is not None:
+                optimizer_frame.refresh_preset_summary()
+                optimizer_frame.refresh_supported_games()
+            self.logger.info("Popular game catalog updated from GitHub.")
+            messagebox.showinfo(
+                self.app.tr("Update Game List"),
+                self.app.tr(
+                    "The supported game list was updated. "
+                    "Your Optimizer settings were not changed."
+                ),
+                parent=self.app,
+            )
+            return True
+        except Exception as error:
+            self.logger.error(f"Unable to update supported game list: {error}")
+            messagebox.showerror(
+                self.app.tr("Update Game List"),
+                self.app.tr(
+                    "Unable to update the supported game list. "
+                    "The last valid list is still active."
+                ),
+                parent=self.app,
+            )
+            return False
+        finally:
+            if optimizer_frame is not None:
+                optimizer_frame.set_game_update_busy(False)
 
     def sync_shutdown_task(self):
         """Sync the auto-shutdown task with Windows Task Scheduler."""

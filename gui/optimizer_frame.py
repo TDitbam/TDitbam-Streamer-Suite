@@ -2,7 +2,8 @@ import customtkinter as ctk
 
 from optimizer.optimizer_core.config_loader import (
     get_popular_game_count,
-    get_popular_games,
+    get_popular_game_catalog,
+    get_popular_games_status,
 )
 
 from .context_menu import ContextMenu
@@ -264,12 +265,19 @@ class OptimizerFrame(ctk.CTkFrame):
             height=36,
             font=self.app.default_font,
         )
-        self.supported_games_search_entry.pack(
-            side="left",
-            fill="x",
-            expand=True,
-        )
         ContextMenu.add_context_menu(self.supported_games_search_entry)
+
+        self.update_games_button = ctk.CTkButton(
+            search_row,
+            text=self.app.tr("UPDATE GAME LIST"),
+            width=150,
+            height=36,
+            command=self.app.update_popular_games,
+            font=self.app.bold_font,
+            fg_color=COLORS["success"],
+            hover_color=COLORS["success_hover"],
+        )
+        self.update_games_button.pack(side="right")
 
         self.supported_games_count_label = ctk.CTkLabel(
             search_row,
@@ -280,6 +288,24 @@ class OptimizerFrame(ctk.CTkFrame):
             anchor="e",
         )
         self.supported_games_count_label.pack(side="right", padx=(12, 0))
+        self.supported_games_search_entry.pack(
+            side="left",
+            fill="x",
+            expand=True,
+        )
+
+        self.supported_games_status_label = ctk.CTkLabel(
+            toolbar,
+            text="",
+            font=self.app.small_font,
+            text_color=COLORS["muted"],
+            anchor="w",
+        )
+        self.supported_games_status_label.pack(
+            fill="x",
+            padx=12,
+            pady=(0, 10),
+        )
 
         self.supported_games_text = ctk.CTkTextbox(
             tab,
@@ -298,12 +324,13 @@ class OptimizerFrame(ctk.CTkFrame):
         self.refresh_supported_games()
 
     def refresh_supported_games(self, *_):
-        games = get_popular_games(self.app.opt_config)
+        games = get_popular_game_catalog(self.app.opt_config)
         query = self.supported_games_search_var.get().strip().casefold()
         visible_games = [
-            (executable, policy)
-            for executable, policy in games
+            (display_name, executable, policy)
+            for display_name, executable, policy in games
             if not query
+            or query in display_name.casefold()
             or query in executable.casefold()
             or query in policy.casefold()
         ]
@@ -314,12 +341,29 @@ class OptimizerFrame(ctk.CTkFrame):
                 f"{self.app.tr('supported games')}"
             )
         )
+        status = get_popular_games_status(self.app.opt_config)
+        source = status.get("source", "")
+        if source.startswith("http"):
+            source = "GitHub"
+        elif source == "migrated-local-config":
+            source = self.app.tr("Migrated local config")
+        elif not source or source == "embedded":
+            source = self.app.tr("Built-in fallback")
+        fetched_at = status.get("fetched_at", "") or self.app.tr("Not available")
+        version = status.get("catalog_version", "") or "-"
+        self.supported_games_status_label.configure(
+            text=(
+                f"{self.app.tr('Source')}: {source}  •  "
+                f"{self.app.tr('Catalog version')}: {version}  •  "
+                f"{self.app.tr('Last updated')}: {fetched_at}"
+            )
+        )
         self.supported_games_text.configure(state="normal")
         self.supported_games_text.delete("1.0", "end")
         if visible_games:
             lines = [
-                f"{index:>3}.  {executable:<48} {policy}"
-                for index, (executable, policy) in enumerate(
+                f"{index:>3}.  {display_name:<28} {executable:<42} {policy}"
+                for index, (display_name, executable, policy) in enumerate(
                     visible_games,
                     start=1,
                 )
@@ -331,6 +375,14 @@ class OptimizerFrame(ctk.CTkFrame):
                 self.app.tr("No supported games found"),
             )
         self.supported_games_text.configure(state="disabled")
+
+    def set_game_update_busy(self, busy):
+        self.update_games_button.configure(
+            state="disabled" if busy else "normal",
+            text=self.app.tr("UPDATING...") if busy else self.app.tr(
+                "UPDATE GAME LIST"
+            ),
+        )
 
     def setup_dirs_tab(self, tab):
         toolbar = ctk.CTkFrame(tab, fg_color=COLORS["surface_alt"], corner_radius=10)
@@ -386,6 +438,7 @@ class OptimizerFrame(ctk.CTkFrame):
         self.supported_games_search_entry.configure(
             placeholder_text=self.app.tr("Search supported games...")
         )
+        self.set_game_update_busy(False)
         self.refresh_supported_games()
         for key, english_title in (
             ("games", "Programs"),

@@ -3,686 +3,686 @@
   "catalog_version": 1,
   "games": [
     {
-      "display_name": "7daystodie",
+      "display_name": "7 Days to Die",
       "executables": [
         "7daystodie.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "aces",
+      "display_name": "War Thunder",
       "executables": [
         "aces.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "among us",
+      "display_name": "Among Us",
       "executables": [
         "among us.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "amtrucks",
+      "display_name": "American Truck Simulator",
       "executables": [
         "amtrucks.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "aoe2de s",
+      "display_name": "Age of Empires II: Definitive Edition",
       "executables": [
         "aoe2de_s.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "arkascended",
+      "display_name": "ARK: Survival Ascended",
       "executables": [
         "arkascended.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "bg3",
+      "display_name": "Baldur's Gate 3",
       "executables": [
         "bg3.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "bg3 dx11",
+      "display_name": "Baldur's Gate 3",
       "executables": [
         "bg3_dx11.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "blackdesert64",
+      "display_name": "Black Desert Online",
       "executables": [
         "blackdesert64.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "brawlhallagame",
+      "display_name": "Brawlhalla",
       "executables": [
         "brawlhallagame.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "cities2",
+      "display_name": "Cities: Skylines II",
       "executables": [
         "cities2.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "civilizationvi",
+      "display_name": "Sid Meier Civilization VI",
       "executables": [
         "civilizationvi.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "civilizationvi dx12",
+      "display_name": "Sid Meier Civilization VI",
       "executables": [
         "civilizationvi_dx12.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "cod",
+      "display_name": "Call of Duty",
       "executables": [
         "cod.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "cs2",
+      "display_name": "Counter-Strike 2",
       "executables": [
         "cs2.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "cyberpunk2077",
+      "display_name": "Cyberpunk 2077",
       "executables": [
         "cyberpunk2077.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "dayz x64",
+      "display_name": "DayZ",
       "executables": [
         "dayz_x64.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "deadbydaylight-win64-shipping",
+      "display_name": "Dead by Daylight",
       "executables": [
         "deadbydaylight-win64-shipping.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "destiny2",
+      "display_name": "Destiny 2",
       "executables": [
         "destiny2.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "diablo iv",
+      "display_name": "Diablo IV",
       "executables": [
         "diablo iv.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "discovery",
+      "display_name": "THE FINALS",
       "executables": [
         "discovery.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "dota2",
+      "display_name": "Dota 2",
       "executables": [
         "dota2.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "efootball",
+      "display_name": "eFootball",
       "executables": [
         "efootball.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "eldenring",
+      "display_name": "Elden Ring",
       "executables": [
         "eldenring.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "enshrouded",
+      "display_name": "Enshrouded",
       "executables": [
         "enshrouded.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "eurotrucks2",
+      "display_name": "Euro Truck Simulator 2",
       "executables": [
         "eurotrucks2.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "factorio",
+      "display_name": "Factorio",
       "executables": [
         "factorio.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "factorygame-win64-shipping",
+      "display_name": "Satisfactory",
       "executables": [
         "factorygame-win64-shipping.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "fallguys client game",
+      "display_name": "Fall Guys",
       "executables": [
         "fallguys_client_game.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "fallout4",
+      "display_name": "Fallout 4",
       "executables": [
         "fallout4.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "farmingsimulator2025game",
+      "display_name": "Farming Simulator 25",
       "executables": [
         "farmingsimulator2025game.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "fc24",
+      "display_name": "EA Sports FC 24",
       "executables": [
         "fc24.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "fc25",
+      "display_name": "EA Sports FC 25",
       "executables": [
         "fc25.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "fc26",
+      "display_name": "EA Sports FC 26",
       "executables": [
         "fc26.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "ffxiv dx11",
+      "display_name": "Final Fantasy XIV",
       "executables": [
         "ffxiv_dx11.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "fivem gtaprocess",
+      "display_name": "FiveM",
       "executables": [
         "fivem_gtaprocess.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "fortniteclient-win64-shipping",
+      "display_name": "Fortnite",
       "executables": [
         "fortniteclient-win64-shipping.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "forzahorizon4",
+      "display_name": "Forza Horizon 4",
       "executables": [
         "forzahorizon4.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "forzahorizon5",
+      "display_name": "Forza Horizon 5",
       "executables": [
         "forzahorizon5.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "genshinimpact",
+      "display_name": "Genshin Impact",
       "executables": [
         "genshinimpact.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "geometrydash",
+      "display_name": "Geometry Dash",
       "executables": [
         "geometrydash.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "gta5",
+      "display_name": "Grand Theft Auto V",
       "executables": [
         "gta5.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "gta5 enhanced",
+      "display_name": "Grand Theft Auto V Enhanced",
       "executables": [
         "gta5_enhanced.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "helldivers2",
+      "display_name": "Helldivers 2",
       "executables": [
         "helldivers2.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "hogwartslegacy",
+      "display_name": "Hogwarts Legacy",
       "executables": [
         "hogwartslegacy.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "hoi4",
+      "display_name": "Hearts of Iron IV",
       "executables": [
         "hoi4.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "isaac-ng",
+      "display_name": "The Binding of Isaac: Rebirth",
       "executables": [
         "isaac-ng.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "league of legends",
+      "display_name": "League of Legends",
       "executables": [
         "league of legends.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "lethal company",
+      "display_name": "Lethal Company",
       "executables": [
         "lethal company.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "lostark",
+      "display_name": "Lost Ark",
       "executables": [
         "lostark.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "marvel-win64-shipping",
+      "display_name": "Marvel Rivals",
       "executables": [
         "marvel-win64-shipping.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "minecraft.windows",
+      "display_name": "Minecraft: Bedrock Edition",
       "executables": [
         "minecraft.windows.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "monsterhunterrise",
+      "display_name": "Monster Hunter Rise",
       "executables": [
         "monsterhunterrise.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "monsterhunterwilds",
+      "display_name": "Monster Hunter Wilds",
       "executables": [
         "monsterhunterwilds.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "monsterhunterworld",
+      "display_name": "Monster Hunter: World",
       "executables": [
         "monsterhunterworld.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "narakabladepoint",
+      "display_name": "NARAKA: BLADEPOINT",
       "executables": [
         "narakabladepoint.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "newworld",
+      "display_name": "New World",
       "executables": [
         "newworld.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "overwatch",
+      "display_name": "Overwatch 2",
       "executables": [
         "overwatch.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "palworld-win64-shipping",
+      "display_name": "Palworld",
       "executables": [
         "palworld-win64-shipping.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "pathofexile2",
+      "display_name": "Path of Exile 2",
       "executables": [
         "pathofexile2.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "pathofexile2steam",
+      "display_name": "Path of Exile 2",
       "executables": [
         "pathofexile2steam.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "pathofexile x64",
+      "display_name": "Path of Exile",
       "executables": [
         "pathofexile_x64.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "pathofexilesteam",
+      "display_name": "Path of Exile",
       "executables": [
         "pathofexilesteam.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "peak",
+      "display_name": "PEAK",
       "executables": [
         "peak.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "phasmophobia",
+      "display_name": "Phasmophobia",
       "executables": [
         "phasmophobia.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "projectzomboid64",
+      "display_name": "Project Zomboid",
       "executables": [
         "projectzomboid64.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "r5apex",
+      "display_name": "Apex Legends",
       "executables": [
         "r5apex.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "rainbowsix",
+      "display_name": "Tom Clancy's Rainbow Six Siege",
       "executables": [
         "rainbowsix.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "rainbowsix vulkan",
+      "display_name": "Tom Clancy's Rainbow Six Siege",
       "executables": [
         "rainbowsix_vulkan.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "rdr2",
+      "display_name": "Red Dead Redemption 2",
       "executables": [
         "rdr2.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "repo",
+      "display_name": "R.E.P.O.",
       "executables": [
         "repo.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "rimworldwin64",
+      "display_name": "RimWorld",
       "executables": [
         "rimworldwin64.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "robloxplayerbeta",
+      "display_name": "Roblox",
       "executables": [
         "robloxplayerbeta.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "rocketleague",
+      "display_name": "Rocket League",
       "executables": [
         "rocketleague.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "rustclient",
+      "display_name": "Rust",
       "executables": [
         "rustclient.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "shootergame",
+      "display_name": "ARK: Survival Evolved",
       "executables": [
         "shootergame.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "skyrimse",
+      "display_name": "The Elder Scrolls V: Skyrim Special Edition",
       "executables": [
         "skyrimse.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "sonsoftheforest",
+      "display_name": "Sons of the Forest",
       "executables": [
         "sonsoftheforest.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "stardew valley",
+      "display_name": "Stardew Valley",
       "executables": [
         "stardew valley.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "starrail",
+      "display_name": "Honkai: Star Rail",
       "executables": [
         "starrail.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "stellaris",
+      "display_name": "Stellaris",
       "executables": [
         "stellaris.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "streetfighter6",
+      "display_name": "Street Fighter 6",
       "executables": [
         "streetfighter6.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "tekken 8",
+      "display_name": "TEKKEN 8",
       "executables": [
         "tekken 8.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "terraria",
+      "display_name": "Terraria",
       "executables": [
         "terraria.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "ts4 x64",
+      "display_name": "The Sims 4",
       "executables": [
         "ts4_x64.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "tslgame",
+      "display_name": "PUBG: BATTLEGROUNDS",
       "executables": [
         "tslgame.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "valheim",
+      "display_name": "Valheim",
       "executables": [
         "valheim.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "valorant-win64-shipping",
+      "display_name": "VALORANT",
       "executables": [
         "valorant-win64-shipping.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "vrchat",
+      "display_name": "VRChat",
       "executables": [
         "vrchat.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "warframe.x64",
+      "display_name": "Warframe",
       "executables": [
         "warframe.x64.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "warhammer3",
+      "display_name": "Total War: WARHAMMER III",
       "executables": [
         "warhammer3.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "witcher3",
+      "display_name": "The Witcher 3: Wild Hunt",
       "executables": [
         "witcher3.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "wow",
+      "display_name": "World of Warcraft",
       "executables": [
         "wow.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "wowclassic",
+      "display_name": "World of Warcraft Classic",
       "executables": [
         "wowclassic.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "wuthering waves",
+      "display_name": "Wuthering Waves",
       "executables": [
         "wuthering waves.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "yuanshen",
+      "display_name": "Genshin Impact",
       "executables": [
         "yuanshen.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "zenlesszonezero",
+      "display_name": "Zenless Zone Zero",
       "executables": [
         "zenlesszonezero.exe"
       ],
       "policy": "P-CORE"
     },
     {
-      "display_name": "javaw",
+      "display_name": "Minecraft: Java Edition",
       "executables": [
         "javaw.exe"
       ],

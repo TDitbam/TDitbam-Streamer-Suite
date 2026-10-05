@@ -19,8 +19,8 @@
 
 - แก้ Optimizer ไปปรับ `explorer.exe`, `dwm.exe`, `RuntimeBroker.exe` และโปรเซส Windows ที่ผู้ใช้ไม่ได้กำหนด
 - Optimizer จะปรับ CPU affinity และ priority เฉพาะโปรแกรม โฟลเดอร์ หรือเกมใน preset เท่านั้น
-- หากไม่พบ `optimizer_config.ini` ระบบจะดาวน์โหลดและตรวจสอบโปรไฟล์พร้อมใช้จาก GitHub อัตโนมัติ โดยใช้ค่าในโปรแกรมสำรองเมื่อออฟไลน์
-- เพิ่มปุ่ม Reset Config ในหน้า Optimizer พร้อมกล่องยืนยัน เพื่อโหลดโปรไฟล์เดียวกันจาก GitHub ใหม่และอัปเดต UI ทันที
+- แยก `optimizer_config.ini` สำหรับค่าของผู้ใช้ออกจาก `popular-games.json` บน GitHub พร้อม cache ล่าสุดที่ตรวจสอบผ่านสำหรับใช้งานแบบออฟไลน์
+- ปุ่ม Reset Config รีเซ็ตเฉพาะ Settings, Custom Programs และ Managed Directories ส่วน Update Game List อัปเดตเฉพาะรายชื่อเกม
 - แก้อาการเดสก์ท็อปและเมาส์ทำงานผิดปกติคล้ายถูกกด `Windows + D`
 - แยกการทำงานของ **Start Minimized** และ **Run on Windows Startup** ออกจากกันอย่างชัดเจน
 - Task Scheduler จะถูกแก้ไขเฉพาะเมื่อเปลี่ยนค่า Run on Windows Startup จริง
@@ -41,7 +41,7 @@
 
 - เพิ่ม preset ชื่อโปรเซสเกมยอดนิยม 97 รายการ ครอบคลุม Steam, Epic, Riot, Battle.net และเกมออนไลน์หลัก
 - แยก `PopularGames` ออกจาก Custom Targets เพื่อให้หน้า Optimizer ไม่รกและโหลดเร็ว
-- เพิ่มแท็บ **Supported Games** พร้อมช่องค้นหา แสดงชื่อไฟล์เกมและ Policy จาก `PopularGames` ที่ใช้งานอยู่จริง
+- เพิ่มแท็บ **Supported Games** พร้อมช่องค้นหา ชื่อเกม ไฟล์โปรแกรม Policy แหล่งข้อมูล เวอร์ชัน และเวลาอัปเดต
 - ค่าที่ผู้ใช้กำหนดเองมีสิทธิ์สูงกว่า preset เสมอ
 - Migration เพิ่ม preset เพียงครั้งเดียวและไม่เขียนทับค่าเดิมของผู้ใช้
 - ไม่เพิ่ม launcher, anti-cheat หรือ shared runtime เช่น `javaw.exe`

@@ -652,6 +652,7 @@ class App(ctk.CTk):
     def save_chat_settings(self): self.logic.save_chat_settings()
     def save_opt_settings(self): self.logic.save_opt_settings()
     def reset_opt_config(self): return self.logic.reset_opt_config()
+    def update_popular_games(self): return self.logic.update_popular_games()
     def save_app_settings(self): self.logic.save_app_settings()
     def check_for_updates(self): self.logic.check_for_updates()
     def open_update_page(self): self.logic.open_update_page()

@@ -16,13 +16,13 @@
 - เพิ่มระบบ **Single Instance** ป้องกันการเปิดโปรแกรมซ้ำ โดยตรวจสอบก่อนโหลด GUI, ระบบเสียง และ log handlers
 - เพิ่ม **Auto Start Optimizer** ใน App Settings ให้ Optimizer เริ่มทำงานเองหลังเปิดโปรแกรม
 - Optimizer ปรับ affinity/priority เฉพาะรายการที่ผู้ใช้กำหนด และไม่แตะ Explorer, DWM หรือโปรเซส Windows อื่นโดยอัตโนมัติ
-- หากยังไม่มี optimizer_config.ini โปรแกรมจะสร้างโปรไฟล์พร้อมใช้ให้อัตโนมัติ แล้วผู้ใช้ค่อยปรับค่าได้ภายหลังโดยไม่ถูกเขียนทับ
-- เมื่อไม่พบ `optimizer_config.ini` ระบบจะดาวน์โหลดโปรไฟล์พร้อมใช้จาก `optimizer-config.ini` บน GitHub โดยตรวจรูปแบบก่อนบันทึก และใช้ค่าในโปรแกรมสำรองเมื่อออฟไลน์
-- หน้า Optimizer มีปุ่ม Reset Config พร้อมการยืนยัน เพื่อโหลด Settings, preset เกม, custom programs และ managed directories ใหม่จากโปรไฟล์เดียวกันบน GitHub
+- `optimizer_config.ini` เก็บเฉพาะ Settings, Custom Programs และ Managed Directories ของเครื่องผู้ใช้ โดยสร้างโปรไฟล์พร้อมใช้ให้อัตโนมัติเมื่อไฟล์หาย
+- รายชื่อเกมแยกอยู่ใน `popular-games.json` บน GitHub และมี `popular-games-cache.json` เป็นรายการล่าสุดที่ตรวจสอบผ่านสำหรับใช้งานแบบออฟไลน์
+- ปุ่ม Reset Config รีเซ็ตเฉพาะค่าของผู้ใช้ ส่วนปุ่ม Update Game List อัปเดตเฉพาะรายชื่อเกมโดยไม่แตะ Settings, Targets หรือ Paths
 - แยก **Start Minimized** และ **Run on Windows Startup** ออกจากกัน โดยแก้ Task Scheduler เฉพาะเมื่อค่า Startup เปลี่ยน
 - เพิ่ม preset โปรเซสเกมยอดนิยม 97 รายการ ครอบคลุม Steam, Epic, Riot, Battle.net และเกมออนไลน์หลัก โดยผู้ใช้ยังเพิ่มหรือกำหนด policy เองได้
 - แยก preset เกมออกจากรายการ Custom Programs เพื่อให้หน้า Optimizer โหลดเร็วและไม่รก พร้อม migration ครั้งเดียวที่ไม่เขียนทับค่าของผู้ใช้
-- เพิ่มแท็บ **Supported Games** พร้อมช่องค้นหา เพื่อดูชื่อไฟล์เกมและ Policy จาก `PopularGames` ที่กำลังใช้งานจริง
+- เพิ่มแท็บ **Supported Games** พร้อมช่องค้นหา สถานะแหล่งข้อมูล เวอร์ชัน และเวลาอัปเดตของแค็ตตาล็อกที่กำลังใช้งาน
 - บันทึก `optimizer_config.ini` แบบ atomic ลดโอกาสไฟล์ config เสียหายเมื่อ UI และ Optimizer ทำงานพร้อมกัน
 - เพิ่ม Auto Update Check ผ่าน GitHub Tags API แบบ background พร้อมแสดง Current Version, Latest Tag และสถานะในหน้า Settings
 - ผู้ใช้กดตรวจสอบซ้ำหรือเปิดหน้า GitHub Release ได้เอง ระบบจะไม่ดาวน์โหลดหรือติดตั้งอัปเดตอัตโนมัติ

@@ -154,6 +154,56 @@ class StartupSettingsTests(unittest.TestCase):
         optimizer_frame.refresh_preset_summary.assert_called_once_with()
         optimizer_frame.refresh_supported_games.assert_called_once_with()
 
+    def test_game_list_update_refreshes_ui_without_replacing_local_config(self):
+        app = make_app()
+        app.tr = lambda text: text
+        app.update_idletasks = MagicMock()
+        original = configparser.ConfigParser()
+        original["Settings"] = {"interval": "17"}
+        original["Targets"] = {"custom.exe": "NORMAL"}
+        original["Paths"] = {"c:\\stream": "E-CORE"}
+        original["PopularGames"] = {"old.exe": "P-CORE"}
+        app.opt_config = original
+        optimizer_frame = SimpleNamespace(
+            set_game_update_busy=MagicMock(),
+            refresh_preset_summary=MagicMock(),
+            refresh_supported_games=MagicMock(),
+        )
+        app.frames = {"optimizer": optimizer_frame}
+        updated = configparser.ConfigParser()
+        updated.read_dict(
+            {
+                "Settings": {"interval": "17"},
+                "Targets": {"custom.exe": "NORMAL"},
+                "Paths": {"c:\\stream": "E-CORE"},
+                "PopularGames": {"new.exe": "P-CORE"},
+            }
+        )
+        logic = AppLogic(app, engine=None)
+
+        with (
+            patch(
+                "gui.logic.update_opt_popular_games",
+                return_value=updated,
+            ) as update,
+            patch("gui.logic.messagebox.showinfo"),
+        ):
+            self.assertTrue(logic.update_popular_games())
+
+        update.assert_called_once_with(original)
+        self.assertIs(updated, app.opt_config)
+        self.assertEqual("17", app.opt_config["Settings"]["interval"])
+        self.assertEqual("NORMAL", app.opt_config["Targets"]["custom.exe"])
+        optimizer_frame.refresh_preset_summary.assert_called_once_with()
+        optimizer_frame.refresh_supported_games.assert_called_once_with()
+        self.assertEqual(
+            [True, False],
+            [
+                call.args[0]
+                for call in optimizer_frame.set_game_update_busy.call_args_list
+            ],
+        )
+
     @unittest.skipUnless(os.name == "nt", "Task Scheduler is Windows-only")
     def test_enabling_startup_updates_without_deleting_first(self):
         app = make_app(run_on_startup=True)
