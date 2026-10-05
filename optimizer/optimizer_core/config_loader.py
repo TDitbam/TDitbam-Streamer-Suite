@@ -245,4 +245,11 @@ def get_popular_game_count(config):
     return len(config["PopularGames"]) if "PopularGames" in config else 0
 
 
+def get_popular_games(config):
+    """Return active game presets in a stable, case-insensitive display order."""
+    if "PopularGames" not in config:
+        return []
+    return sorted(config.items("PopularGames"), key=lambda item: item[0].casefold())
+
+
 def get_paths(config): return config.items("Paths") if "Paths" in config else []

@@ -417,6 +417,7 @@ class AppLogic:
                 self.refresh_opt_list()
                 self.refresh_path_list()
                 optimizer_frame.refresh_preset_summary()
+                optimizer_frame.refresh_supported_games()
 
             self.logger.info("Optimizer config reset to ready defaults.")
             messagebox.showinfo(

@@ -65,6 +65,23 @@ class PopularGamePresetTests(unittest.TestCase):
                 any(name.endswith(".tmp") for name in os.listdir(directory))
             )
 
+    def test_popular_games_are_sorted_for_supported_games_list(self):
+        config = config_loader._new_config_parser()
+        config["PopularGames"] = {
+            "ZuluGame.exe": "P-CORE",
+            "alphaGame.exe": "E-CORE",
+            "MiddleGame.exe": "NORMAL",
+        }
+
+        self.assertEqual(
+            [
+                ("alphagame.exe", "E-CORE"),
+                ("middlegame.exe", "NORMAL"),
+                ("zulugame.exe", "P-CORE"),
+            ],
+            config_loader.get_popular_games(config),
+        )
+
     def test_first_run_defaults_remain_user_editable(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "optimizer_config.ini")

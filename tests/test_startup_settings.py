@@ -109,6 +109,7 @@ class StartupSettingsTests(unittest.TestCase):
         app.opt_shutdown_time = BoolValue("20:00")
         optimizer_frame = SimpleNamespace(
             refresh_preset_summary=MagicMock(),
+            refresh_supported_games=MagicMock(),
         )
         app.frames = {"optimizer": optimizer_frame}
 
@@ -151,6 +152,7 @@ class StartupSettingsTests(unittest.TestCase):
         logic.refresh_opt_list.assert_called_once_with()
         logic.refresh_path_list.assert_called_once_with()
         optimizer_frame.refresh_preset_summary.assert_called_once_with()
+        optimizer_frame.refresh_supported_games.assert_called_once_with()
 
     @unittest.skipUnless(os.name == "nt", "Task Scheduler is Windows-only")
     def test_enabling_startup_updates_without_deleting_first(self):

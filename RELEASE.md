@@ -25,6 +25,7 @@
 - Separated the two startup settings: **Start Minimized** no longer rewrites Task Scheduler, and the startup task is updated only when **Run on Windows Startup** actually changes.
 - Added 97 curated popular-game executable presets spanning major Steam, Epic, Riot, Battle.net, and online titles.
 - Popular presets are stored separately from custom targets, keeping the Optimizer UI compact while user-defined policies continue to override presets.
+- Added a searchable **Supported Games** tab that shows the executable and policy loaded from the active `PopularGames` config.
 - Added a one-time, non-destructive config migration and atomic `optimizer_config.ini` writes.
 - Added a background update checker that reads stable semantic versions from the repository's public GitHub tags.
 - Settings now shows the current app version, latest GitHub tag, update status, an Auto Check switch, and explicit Check/Open Release actions.

@@ -1,6 +1,9 @@
 import customtkinter as ctk
 
-from optimizer.optimizer_core.config_loader import get_popular_game_count
+from optimizer.optimizer_core.config_loader import (
+    get_popular_game_count,
+    get_popular_games,
+)
 
 from .context_menu import ContextMenu
 from .ui_theme import COLORS, PAGE_PAD, card, page_header, section_heading
@@ -94,9 +97,13 @@ class OptimizerFrame(ctk.CTkFrame):
         )
         self._opt_tab_titles = {
             "games": self.app.tr("Programs"),
+            "supported": self.app.tr("Supported Games"),
             "directories": self.app.tr("Directories"),
         }
         self.setup_games_tab(self.opt_tabs.add(self._opt_tab_titles["games"]))
+        self.setup_supported_games_tab(
+            self.opt_tabs.add(self._opt_tab_titles["supported"])
+        )
         self.setup_dirs_tab(self.opt_tabs.add(self._opt_tab_titles["directories"]))
 
     def setup_games_tab(self, tab):
@@ -223,6 +230,108 @@ class OptimizerFrame(ctk.CTkFrame):
         self.app.refresh_opt_list()
         self.app.after(200, self.app.refresh_running_processes)
 
+    def setup_supported_games_tab(self, tab):
+        toolbar = ctk.CTkFrame(
+            tab,
+            fg_color=COLORS["surface_alt"],
+            corner_radius=10,
+        )
+        toolbar.pack(fill="x", pady=(4, 10))
+
+        self.supported_games_description_label = ctk.CTkLabel(
+            toolbar,
+            text=self.app.tr(
+                "Games loaded from the active PopularGames config. "
+                "The executable name is what Optimizer detects."
+            ),
+            font=self.app.small_font,
+            text_color=COLORS["muted"],
+            anchor="w",
+        )
+        self.supported_games_description_label.pack(
+            fill="x",
+            padx=12,
+            pady=(10, 6),
+        )
+
+        search_row = ctk.CTkFrame(toolbar, fg_color="transparent")
+        search_row.pack(fill="x", padx=12, pady=(0, 10))
+        self.supported_games_search_var = ctk.StringVar()
+        self.supported_games_search_entry = ctk.CTkEntry(
+            search_row,
+            textvariable=self.supported_games_search_var,
+            placeholder_text=self.app.tr("Search supported games..."),
+            height=36,
+            font=self.app.default_font,
+        )
+        self.supported_games_search_entry.pack(
+            side="left",
+            fill="x",
+            expand=True,
+        )
+        ContextMenu.add_context_menu(self.supported_games_search_entry)
+
+        self.supported_games_count_label = ctk.CTkLabel(
+            search_row,
+            text="",
+            width=130,
+            font=self.app.small_font,
+            text_color=COLORS["muted"],
+            anchor="e",
+        )
+        self.supported_games_count_label.pack(side="right", padx=(12, 0))
+
+        self.supported_games_text = ctk.CTkTextbox(
+            tab,
+            fg_color=COLORS["surface_alt"],
+            border_width=1,
+            border_color=COLORS["border"],
+            corner_radius=10,
+            font=("Consolas", 13),
+            wrap="none",
+        )
+        self.supported_games_text.pack(fill="both", expand=True)
+        self.supported_games_search_var.trace_add(
+            "write",
+            self.refresh_supported_games,
+        )
+        self.refresh_supported_games()
+
+    def refresh_supported_games(self, *_):
+        games = get_popular_games(self.app.opt_config)
+        query = self.supported_games_search_var.get().strip().casefold()
+        visible_games = [
+            (executable, policy)
+            for executable, policy in games
+            if not query
+            or query in executable.casefold()
+            or query in policy.casefold()
+        ]
+
+        self.supported_games_count_label.configure(
+            text=(
+                f"{len(visible_games)} / {len(games)} "
+                f"{self.app.tr('supported games')}"
+            )
+        )
+        self.supported_games_text.configure(state="normal")
+        self.supported_games_text.delete("1.0", "end")
+        if visible_games:
+            lines = [
+                f"{index:>3}.  {executable:<48} {policy}"
+                for index, (executable, policy) in enumerate(
+                    visible_games,
+                    start=1,
+                )
+            ]
+            self.supported_games_text.insert("1.0", "\n".join(lines))
+        else:
+            self.supported_games_text.insert(
+                "1.0",
+                self.app.tr("No supported games found"),
+            )
+        self.supported_games_text.configure(state="disabled")
+
     def setup_dirs_tab(self, tab):
         toolbar = ctk.CTkFrame(tab, fg_color=COLORS["surface_alt"], corner_radius=10)
         toolbar.pack(fill="x", pady=(4, 10))
@@ -268,7 +377,21 @@ class OptimizerFrame(ctk.CTkFrame):
 
     def apply_language(self):
         self.refresh_preset_summary()
-        for key, english_title in (("games", "Programs"), ("directories", "Directories")):
+        self.supported_games_description_label.configure(
+            text=self.app.tr(
+                "Games loaded from the active PopularGames config. "
+                "The executable name is what Optimizer detects."
+            )
+        )
+        self.supported_games_search_entry.configure(
+            placeholder_text=self.app.tr("Search supported games...")
+        )
+        self.refresh_supported_games()
+        for key, english_title in (
+            ("games", "Programs"),
+            ("supported", "Supported Games"),
+            ("directories", "Directories"),
+        ):
             current_title = self._opt_tab_titles[key]
             translated_title = self.app.tr(english_title)
             if translated_title != current_title:

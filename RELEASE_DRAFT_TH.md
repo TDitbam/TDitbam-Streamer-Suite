@@ -41,6 +41,7 @@
 
 - เพิ่ม preset ชื่อโปรเซสเกมยอดนิยม 97 รายการ ครอบคลุม Steam, Epic, Riot, Battle.net และเกมออนไลน์หลัก
 - แยก `PopularGames` ออกจาก Custom Targets เพื่อให้หน้า Optimizer ไม่รกและโหลดเร็ว
+- เพิ่มแท็บ **Supported Games** พร้อมช่องค้นหา แสดงชื่อไฟล์เกมและ Policy จาก `PopularGames` ที่ใช้งานอยู่จริง
 - ค่าที่ผู้ใช้กำหนดเองมีสิทธิ์สูงกว่า preset เสมอ
 - Migration เพิ่ม preset เพียงครั้งเดียวและไม่เขียนทับค่าเดิมของผู้ใช้
 - ไม่เพิ่ม launcher, anti-cheat หรือ shared runtime เช่น `javaw.exe`
