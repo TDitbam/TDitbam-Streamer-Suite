@@ -1,4 +1,4 @@
-# 🎙️ TDitbam Streamer Suite (v3.6.7)
+# 🎙️ TDitbam Streamer Suite (v3.6.8)
 
 ## อัปเดตล่าสุด — 30 กันยายน 2026
 
@@ -32,8 +32,8 @@
 - Performance แสดง P-Core/E-Core, RAM, GPU และตารางโปรแกรมที่ใช้ CPU/RAM/GPU สูงสุดแบบเรียลไทม์
 - Logs ยังอยู่ใน Dashboard และแยกย่อยเป็น All Logs, Bot Live Chat และ Optimizer
 - ปรับ WinGet Manager เป็น UI แบบกระชับ มีสถานะคำสั่ง ค้นหา/ติดตั้งด้วย Enter และป้องกันคำสั่งทำงานซ้อนกัน
-- Build v3.6.7 ใช้โหมดโฟลเดอร์แยก: `dist/StreamerSuite/StreamerSuite.exe` และไฟล์ประกอบอยู่ใน `parts/` เพื่ออัปเดตเป็นส่วนได้ง่าย
-- Installer v3.6.7 เป็น Setup `.exe` ไฟล์เดียว พร้อมไฟล์ SHA-256 สำหรับตรวจสอบความสมบูรณ์
+- Build v3.6.8 ใช้โหมดโฟลเดอร์แยก: `dist/StreamerSuite/StreamerSuite.exe` และไฟล์ประกอบอยู่ใน `parts/` เพื่ออัปเดตเป็นส่วนได้ง่าย
+- Installer v3.6.8 เป็น Setup `.exe` ไฟล์เดียว พร้อมไฟล์ SHA-256 สำหรับตรวจสอบความสมบูรณ์
 - หน้า Optimizer เพิ่มโปรแกรมได้จากรายชื่อโปรเซสที่กำลังรัน พร้อมแยกโหมด Quick Add และ Manual Entry
 - ปรับประสิทธิภาพ UI: ย้าย CPU/RAM/GPU monitoring และ process scan ไป background, cache topology และรวมการอัปเดต UI/log เป็นชุด
 - Quick Add ค้นหาโปรเซสได้ทันทีขณะพิมพ์ และรีเฟรชรายการอัตโนมัติทุก 5 วินาที
@@ -89,7 +89,7 @@
 
 ### สำหรับผู้ใช้งานทั่วไป (Standard Users)
 1. ไปที่โฟลเดอร์ `installer/`
-2. รันไฟล์ `TDitbam-Streamer-Suite-Setup-v3.6.7.exe`
+2. รันไฟล์ `TDitbam-Streamer-Suite-Setup-v3.6.8.exe`
 3. ทำตามขั้นตอนการติดตั้งบนหน้าจอ
 
 ### สำหรับนักพัฒนา (Developers)
@@ -112,8 +112,8 @@ powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 หาก PowerShell ปัจจุบันไม่ได้รันเป็น Administrator สคริปต์จะเปิดหน้าต่าง UAC และเริ่ม build ใหม่ด้วยสิทธิ์ผู้ดูแลระบบอัตโนมัติ
 
 - App แบบแยกไฟล์: `dist\StreamerSuite\StreamerSuite.exe` + `dist\StreamerSuite\parts\`
-- Installer ไฟล์เดียว: `installer\TDitbam-Streamer-Suite-Setup-v3.6.7.exe`
-- Checksum: `installer\TDitbam-Streamer-Suite-Setup-v3.6.7-SHA256.txt`
+- Installer ไฟล์เดียว: `installer\TDitbam-Streamer-Suite-Setup-v3.6.8.exe`
+- Checksum: `installer\TDitbam-Streamer-Suite-Setup-v3.6.8-SHA256.txt`
 
 ---
 

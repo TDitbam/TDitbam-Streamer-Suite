@@ -540,7 +540,7 @@ class ChatTTSEngine:
                     vid = self.extract_video_id(config_dict.get("yt_id", ""))
                     self.threads.append(threading.Thread(
                         target=youtube_collector,
-                        args=(vid, msg_queue, is_running_check),
+                        args=(vid, msg_queue, stop_event),
                         daemon=True
                     ))
                     
