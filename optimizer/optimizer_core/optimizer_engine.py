@@ -1,6 +1,6 @@
 import time
 import psutil
-from .config_loader import load_config, get_targets, get_paths, update_config
+from .config_loader import disabled_game_affinities, load_config, get_targets, get_paths, update_config
 from .cpu_topology import split_p_e_cores, calculate_affinity_mask
 from .cleaner import clean_junk
 from ..engine.cache import ProcessStateCache
@@ -9,10 +9,12 @@ from ..engine.registry import ProcessRegistry
 from ..policy.models import CorePool
 from ..policy.engine import PolicyEngine
 
-def optimize_processes(stop_event, default_interval, log_callback=None):
+def optimize_processes(stop_event, default_interval, log_callback=None,
+                       affinity_provider=None, registry=None):
     # Initialize v3 Engine Components
     cache = ProcessStateCache()
-    registry = ProcessRegistry()
+    registry = registry if registry is not None else ProcessRegistry()
+    registry.invalidate_decisions()
     
     # Topology Tracking
     last_exclude = None
@@ -76,6 +78,9 @@ def optimize_processes(stop_event, default_interval, log_callback=None):
                 )
             )
 
+        affinity = affinity_provider() if affinity_provider else None
+        disabled_affinities = disabled_game_affinities(config)
+
         # Monitor & Enforce
         active_keys = {}
         # Fetch only PID/name for the full process list. Executable paths and
@@ -99,10 +104,11 @@ def optimize_processes(stop_event, default_interval, log_callback=None):
                 create_time = proc.create_time()
                 state = registry.update_or_create(pid, create_time, exe_path)
                 
-                if enforcer.enforce(proc, state, decision):
-                    cores, _ = enforcer._map_decision_to_hardware(decision)
-                    mask = calculate_affinity_mask(cores)
-                    _log(f"[OPT] PID: {pid} | {name} | Mode: {decision.policy_type.value} | Mask: {hex(mask)}")
+                affinity_enabled = name.lower() not in disabled_affinities
+                if enforcer.enforce(proc, state, decision, affinity, affinity_enabled):
+                    mask = (hex(calculate_affinity_mask(state.applied_affinity or ()))
+                            if affinity_enabled else "disabled")
+                    _log(f"[OPT] PID: {pid} | {name} | Mode: {decision.policy_type.value} | Mask: {mask}")
 
                 active_keys[registry.get_entry_key(pid, create_time, exe_path)] = True
             except (psutil.AccessDenied, psutil.ZombieProcess, psutil.NoSuchProcess, OSError):

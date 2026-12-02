@@ -1,12 +1,14 @@
 import customtkinter as ctk
 
 from optimizer.optimizer_core.config_loader import (
+    disabled_game_affinities,
     get_popular_game_count,
     get_popular_game_catalog,
     get_popular_games_status,
 )
 
 from .context_menu import ContextMenu
+from .cpu_stability_frame import CPUStabilityFrame
 from .ui_theme import COLORS, PAGE_PAD, card, page_header, section_heading
 
 
@@ -100,12 +102,20 @@ class OptimizerFrame(ctk.CTkFrame):
             "games": self.app.tr("Programs"),
             "supported": self.app.tr("Supported Games"),
             "directories": self.app.tr("Directories"),
+            "stability": self.app.tr("CPU Stability"),
         }
         self.setup_games_tab(self.opt_tabs.add(self._opt_tab_titles["games"]))
         self.setup_supported_games_tab(
             self.opt_tabs.add(self._opt_tab_titles["supported"])
         )
         self.setup_dirs_tab(self.opt_tabs.add(self._opt_tab_titles["directories"]))
+        self.cpu_stability_frame = CPUStabilityFrame(
+            self.opt_tabs.add(self._opt_tab_titles["stability"]), self.app
+        )
+        self.cpu_stability_frame.pack(fill="both", expand=True)
+
+    def shutdown(self):
+        self.cpu_stability_frame.shutdown()
 
     def setup_games_tab(self, tab):
         self.app.opt_priority_var = ctk.StringVar(value="P-CORE")
@@ -307,6 +317,18 @@ class OptimizerFrame(ctk.CTkFrame):
             pady=(0, 10),
         )
 
+        affinity_row = ctk.CTkFrame(toolbar, fg_color="transparent")
+        affinity_row.pack(fill="x", padx=12, pady=(0, 10))
+        self.supported_affinity_switch = ctk.CTkSwitch(
+            affinity_row, text=self.app.tr("CPU Affinity"),
+            command=self._toggle_supported_affinity,
+        )
+        self.supported_affinity_switch.pack(side="right", padx=(8, 0))
+        self.supported_game_selector = ctk.CTkOptionMenu(
+            affinity_row, values=[], command=self.refresh_supported_affinity,
+        )
+        self.supported_game_selector.pack(side="left", fill="x", expand=True)
+
         self.supported_games_text = ctk.CTkTextbox(
             tab,
             fg_color=COLORS["surface_alt"],
@@ -334,6 +356,14 @@ class OptimizerFrame(ctk.CTkFrame):
             or query in executable.casefold()
             or query in policy.casefold()
         ]
+
+        choices = {f"{title} ({exe})": exe for title, exe, _ in visible_games}
+        self.supported_game_choices = choices
+        selector = self.supported_game_selector
+        selector.configure(values=list(choices), state="normal" if choices else "disabled")
+        if selector.get() not in choices:
+            selector.set(next(iter(choices), self.app.tr("No supported games found")))
+        self.refresh_supported_affinity()
 
         self.supported_games_count_label.configure(
             text=(
@@ -375,6 +405,20 @@ class OptimizerFrame(ctk.CTkFrame):
                 self.app.tr("No supported games found"),
             )
         self.supported_games_text.configure(state="disabled")
+
+    def refresh_supported_affinity(self, *_):
+        executable = self.supported_game_choices.get(self.supported_game_selector.get())
+        disabled = disabled_game_affinities(self.app.opt_config)
+        self.supported_affinity_switch.configure(state="normal" if executable else "disabled")
+        if executable and executable.lower() not in disabled:
+            self.supported_affinity_switch.select()
+        else:
+            self.supported_affinity_switch.deselect()
+
+    def _toggle_supported_affinity(self):
+        executable = self.supported_game_choices.get(self.supported_game_selector.get())
+        if executable and self.app.logic.toggle_game_affinity(executable, self.supported_affinity_switch):
+            self.app.refresh_opt_list()
 
     def set_game_update_busy(self, busy):
         self.update_games_button.configure(
@@ -428,6 +472,7 @@ class OptimizerFrame(ctk.CTkFrame):
         self.app.refresh_path_list()
 
     def apply_language(self):
+        self.cpu_stability_frame.apply_language()
         self.refresh_preset_summary()
         self.supported_games_description_label.configure(
             text=self.app.tr(
@@ -444,6 +489,7 @@ class OptimizerFrame(ctk.CTkFrame):
             ("games", "Programs"),
             ("supported", "Supported Games"),
             ("directories", "Directories"),
+            ("stability", "CPU Stability"),
         ):
             current_title = self._opt_tab_titles[key]
             translated_title = self.app.tr(english_title)

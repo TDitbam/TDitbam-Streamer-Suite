@@ -1,5 +1,6 @@
 """Validated remote catalog and last-known-good cache for popular games."""
 
+import configparser
 import json
 import os
 import tempfile
@@ -12,7 +13,7 @@ from .game_presets import POPULAR_GAME_PRESETS, POPULAR_GAME_PRESET_VERSION
 
 POPULAR_GAMES_URL = (
     "https://raw.githubusercontent.com/TDitbam/"
-    "TDitbam-Streamer-Suite/refs/heads/main/popular-games.json"
+    "TDitbam-Streamer-Suite/refs/heads/main/optimizer-config.ini"
 )
 CATALOG_SCHEMA_VERSION = 1
 CATALOG_DOWNLOAD_TIMEOUT = 8
@@ -155,14 +156,52 @@ def catalog_from_legacy_presets(presets):
     )
 
 
+def _catalog_from_ini(payload):
+    """Convert the published optimizer INI's PopularGames section to a catalog."""
+    parser = configparser.ConfigParser(
+        delimiters=("=",), interpolation=None, strict=True
+    )
+    parser.optionxform = str
+    try:
+        parser.read_string(payload.decode("utf-8-sig"))
+    except (UnicodeDecodeError, configparser.Error) as error:
+        raise GameCatalogError(f"downloaded catalog is invalid INI: {error}") from error
+
+    if "PopularGames" not in parser:
+        raise GameCatalogError("downloaded catalog has no PopularGames section")
+
+    try:
+        catalog_version = parser.getint("Presets", "popular_games_version")
+    except (ValueError, configparser.Error) as error:
+        raise GameCatalogError("downloaded catalog has an invalid version") from error
+
+    games = [
+        {
+            "display_name": _fallback_display_name(executable),
+            "executables": [executable],
+            "policy": policy,
+        }
+        for executable, policy in parser.items("PopularGames")
+    ]
+    return validate_catalog(
+        {
+            "schema_version": CATALOG_SCHEMA_VERSION,
+            "catalog_version": catalog_version,
+            "games": games,
+        },
+        source=POPULAR_GAMES_URL,
+        fetched_at=_utc_now(),
+    )
+
+
 def download_catalog():
     separator = "&" if "?" in POPULAR_GAMES_URL else "?"
     request = Request(
         f"{POPULAR_GAMES_URL}{separator}cache={time.time_ns()}",
         headers={
-            "Accept": "application/json",
+            "Accept": "text/plain",
             "Cache-Control": "no-cache",
-            "User-Agent": "TDitbam-Streamer-Suite/3.6.4",
+            "User-Agent": "TDitbam-Streamer-Suite/3.6.6",
         },
     )
     try:
@@ -174,16 +213,7 @@ def download_catalog():
     if not payload or len(payload) > CATALOG_DOWNLOAD_MAX_BYTES:
         raise GameCatalogError("downloaded catalog is empty or too large")
 
-    try:
-        data = json.loads(payload.decode("utf-8-sig"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise GameCatalogError(f"downloaded catalog is invalid JSON: {error}") from error
-
-    return validate_catalog(
-        data,
-        source=POPULAR_GAMES_URL,
-        fetched_at=_utc_now(),
-    )
+    return _catalog_from_ini(payload)
 
 
 def load_catalog_cache(cache_path):

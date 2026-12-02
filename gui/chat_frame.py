@@ -400,7 +400,7 @@ class ChatFrame(ctk.CTkFrame):
         delay_value = self.app.config.get(
             settings_section,
             "delay_per_char",
-            fallback=self.app.config.get(old_section, "delay_per_char", fallback="0.03"),
+            fallback=self.app.config.get(old_section, "delay_per_char", fallback="0.01"),
         )
         self.app.entry_delay_char.insert(0, delay_value)
         self.app.entry_delay_char.pack(side="left", padx=(6, 18))
@@ -412,7 +412,7 @@ class ChatFrame(ctk.CTkFrame):
         max_delay_value = self.app.config.get(
             settings_section,
             "max_delay",
-            fallback=self.app.config.get(old_section, "max_delay", fallback="2.0"),
+            fallback=self.app.config.get(old_section, "max_delay", fallback="0.5"),
         )
         self.app.entry_max_delay.insert(0, max_delay_value)
         self.app.entry_max_delay.pack(side="left", padx=(6, 18))
@@ -427,7 +427,7 @@ class ChatFrame(ctk.CTkFrame):
             settings_section,
             "speaker_change_delay",
             fallback=self.app.config.get(
-                old_section, "speaker_change_delay", fallback="0.75"
+                old_section, "speaker_change_delay", fallback="0.25"
             ),
         )
         self.app.entry_speaker_change_delay.insert(0, speaker_change_delay_value)

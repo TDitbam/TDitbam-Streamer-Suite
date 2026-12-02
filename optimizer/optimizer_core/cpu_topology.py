@@ -16,7 +16,7 @@ class GROUP_AFFINITY(ctypes.Structure):
 class PROCESSOR_RELATIONSHIP(ctypes.Structure):
     _fields_ = [
         ("Flags", ctypes.c_byte),
-        ("EfficiencyClass", ctypes.c_byte),
+        ("EfficiencyClass", ctypes.c_ubyte),
         ("Reserved", ctypes.c_byte * 20),
         ("GroupCount", wintypes.WORD),
         ("GroupMask", GROUP_AFFINITY * 1),

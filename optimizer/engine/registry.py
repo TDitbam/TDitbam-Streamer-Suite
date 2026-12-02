@@ -13,6 +13,8 @@ class ProcessState:
     last_decision_id: Optional[Tuple] = None
     last_apply_ts: float = 0.0
     state: str = STATE_NEW
+    original_affinity: Optional[Tuple[int, ...]] = None
+    applied_affinity: Optional[Tuple[int, ...]] = None
 
     @property
     def identity(self) -> Tuple:
@@ -31,6 +33,11 @@ class ProcessRegistry:
         if key not in self._entries:
             self._entries[key] = ProcessState(pid, create_time, exe_hash)
         return self._entries[key]
+
+    def invalidate_decisions(self):
+        for state in self._entries.values():
+            state.last_decision_id = None
+            state.last_apply_ts = 0.0
 
     def remove_stale(self, active_keys: Dict[Tuple, bool]):
         removed = []

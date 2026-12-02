@@ -9,7 +9,11 @@ from tkinter import TclError
 from pystray import MenuItem as item
 from PIL import Image
 from core.tts_engine import ChatTTSEngine
-from core.app_logger import get_logger, get_config_path, logger as base_logger
+from concurrent.futures import ThreadPoolExecutor
+
+from optimizer.optimizer_core.cpu_stability import StabilityEngine
+
+from core.app_logger import get_app_dir, get_logger, get_config_path, logger as base_logger
 from optimizer.optimizer_core.config_loader import load_config as load_opt_config
 
 from .sidebar import SidebarFrame
@@ -145,6 +149,8 @@ class App(ctk.CTk):
         
         self.engine = engine
         self.logger = get_logger("App")
+        self.cpu_stability = StabilityEngine(get_app_dir(), get_logger("CPU Stability"))
+        self.cpu_stability_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cpu-stability")
         
         # Load Configs
         self.config = configparser.ConfigParser()
@@ -228,7 +234,7 @@ class App(ctk.CTk):
         self.update_status_key = "Updates have not been checked yet"
         
         # Initialize Logic
-        self.logic = AppLogic(self, self.engine)
+        self.logic = AppLogic(self, self.engine, affinity_provider=self.cpu_stability.affinity)
         
         # UI Setup
         self.grid_columnconfigure(1, weight=1)
@@ -274,6 +280,10 @@ class App(ctk.CTk):
         if self.language_code == "th":
             self.apply_language()
 
+        self.cpu_stability_worker.submit(self._start_cpu_stability)
+        self._trim_future = None
+        self._trim_timer = self.after(2000, self._tick_cpu_trim)
+
         # Start only after the required startup controls have been initialized.
         if self.auto_start_optimizer.get():
             self.after(800, self.logic.start_optimizer_automatically)
@@ -286,6 +296,19 @@ class App(ctk.CTk):
         # Reveal only after Tk has rendered a complete dark first frame.
         if not self.start_minimized.get():
             self.after_idle(self._reveal_ready_window)
+
+    def _tick_cpu_trim(self):
+        if self.shutdown_event.is_set():
+            return
+        if self.cpu_stability.trim_active and (self._trim_future is None or self._trim_future.done()):
+            self._trim_future = self.cpu_stability_worker.submit(self.cpu_stability.update_trim)
+        self._trim_timer = self.after(2000, self._tick_cpu_trim)
+
+    def _start_cpu_stability(self):
+        try:
+            self.cpu_stability.apply_startup()
+        except Exception:
+            self.logger.exception("CPU Stability startup profile failed")
 
     def _setup_listeners(self):
         """Setup listeners for real-time config updates."""
@@ -621,6 +644,8 @@ class App(ctk.CTk):
         self.opt_stop_event.set()
         self.cpu_monitor_stop_event.set()
         self.logic.shutdown()
+        self.after_cancel(self._trim_timer)
+        self.cpu_stability_worker.shutdown(wait=False, cancel_futures=True)
         for frame in tuple(self.frames.values()):
             shutdown = getattr(frame, "shutdown", None)
             if callable(shutdown):

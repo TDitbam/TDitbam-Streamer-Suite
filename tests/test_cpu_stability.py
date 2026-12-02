@@ -1,0 +1,275 @@
+import json
+import logging
+import tempfile
+import unittest
+from pathlib import Path
+from uuid import uuid4
+
+from optimizer.optimizer_core.cpu_power_windows import SETTINGS
+from optimizer.optimizer_core.cpu_stability_telemetry import read_telemetry
+from optimizer.optimizer_core.cpu_stability import (
+    Hardware, Profile, StabilityEngine, calculate_target_frequency,
+)
+
+
+class MockPower:
+    def __init__(self):
+        self.plan = str(uuid4())
+        self.alt = str(uuid4())
+        self.values = {
+            plan: {
+                setting: {"frequency": 0, "min_state": 5, "max_state": 90, "epp": 50}[kind]
+                for kind, settings in SETTINGS.items() for setting in settings
+            }
+            for plan in (self.plan, self.alt)
+        }
+        self.writes = []
+        self.activations = []
+        self.fail_at = None
+        self.switch_at = None
+        self.unsupported = False
+        self.ignore_setting = None
+        self.admin = True
+        self.ac = True
+
+    def require_admin(self):
+        if not self.admin:
+            raise PermissionError
+
+    def on_ac(self):
+        return self.ac
+
+    def active_plan(self):
+        return self.plan
+
+    def read(self, plan, setting):
+        if self.unsupported:
+            raise OSError("Missing power setting")
+        return self.values[plan][setting]
+
+    def write(self, plan, setting, value):
+        if self.fail_at == len(self.writes):
+            self.fail_at = None
+            raise OSError("Injected write error")
+        self.writes.append((plan, setting, value))
+        if setting != self.ignore_setting:
+            self.values[plan][setting] = value
+        if self.switch_at == len(self.writes):
+            self.plan = self.alt
+
+    def activate(self, plan):
+        self.activations.append(plan)
+        self.plan = plan
+
+
+class StabilityTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        logger = logging.Logger("cpu-stability-tests")
+        logger.addHandler(logging.NullHandler())
+        self.power = MockPower()
+        self.plan = self.power.plan
+        self.original = self.power.values[self.plan].copy()
+        self.cpu = Hardware("Mock Hybrid", (0, 1), (3900, 4900), {0: [2, 3], 1: [0, 1]})
+        self.engine = StabilityEngine(directory.name, logger, self.power, lambda: self.cpu)
+        self.telemetry = Path(directory.name) / "telemetry.json"
+
+    def telemetry_sample(self, elapsed, **changes):
+        sample = {
+            "timestamp": 1000 + elapsed,
+            "thermal_throttling": False,
+            "power_limit_throttling": False,
+            "cpu_bound": True,
+            "spike_ratio": 0.005,
+            "frametime_variance_ms2": 2.0,
+        }
+        sample.update(changes)
+        self.telemetry.write_text(json.dumps(sample), encoding="utf-8")
+        self.engine.update_trim(now=1000 + elapsed, elapsed=elapsed)
+
+    def start_trim(self):
+        from unittest.mock import patch
+
+        with patch("optimizer.optimizer_core.cpu_stability.time", return_value=1000), patch(
+            "optimizer.optimizer_core.cpu_stability.monotonic", return_value=0
+        ):
+            self.engine.apply(Profile(telemetry_path=str(self.telemetry)))
+
+
+    def test_round_down(self):
+        for frequency, expected in (
+            (2800, 2800), (3400, 3400), (3499, 3400), (3500, 3500),
+            (3501, 3500), (3999, 3900), (4000, 4000), (5000, 5000),
+        ):
+            with self.subTest(frequency=frequency):
+                self.assertEqual(expected, calculate_target_frequency(frequency))
+        for invalid in (499, -1, 3500.0):
+            with self.assertRaises(ValueError):
+                calculate_target_frequency(invalid)
+
+    def test_platform_multipliers(self):
+        self.cpu.platform = "Laptop"
+        self.assertEqual(3500, self.cpu.adaptive_target)
+        self.cpu.platform = "Desktop"
+        self.assertEqual(3700, self.cpu.adaptive_target)
+        self.assertEqual(3100, calculate_target_frequency(3500, 90))
+        self.assertEqual(3100, calculate_target_frequency(3510, 90))
+
+    def test_trim_cooldown_hysteresis_and_revert(self):
+        self.start_trim()
+        cap = SETTINGS["frequency"][0]
+        for seconds in (2, 4, 6):
+            self.telemetry_sample(seconds, thermal_throttling=True)
+        self.assertEqual(3500, self.power.read(self.plan, cap))
+        for seconds in (26, 28, 30):
+            self.telemetry_sample(seconds, power_limit_throttling=True)
+        self.assertEqual(3400, self.power.read(self.plan, cap))
+        for seconds in range(32, 60, 2):
+            self.telemetry_sample(seconds)
+        self.assertEqual(3400, self.power.read(self.plan, cap))
+        self.telemetry_sample(60)
+        self.assertEqual(3500, self.power.read(self.plan, cap))
+        self.engine.restore()
+        self.assertFalse(self.engine.trim_active)
+        self.assertEqual(self.original, self.power.values[self.plan])
+
+    def test_trim_holds_with_stale_samples_off_ac_or_gpu_bound_spikes(self):
+        self.start_trim()
+        old = len(self.power.writes)
+        for seconds in (26, 28, 30):
+            self.telemetry_sample(seconds, cpu_bound=False, spike_ratio=0.15)
+        self.power.ac = False
+        for seconds in (32, 34, 36):
+            self.telemetry_sample(seconds, thermal_throttling=True)
+        self.power.ac = True
+        self.engine.update_trim(now=1060, elapsed=60)
+        self.assertEqual(old, len(self.power.writes))
+        self.assertIsNone(read_telemetry(self.telemetry, 1060))
+
+    def test_trim_stops_on_external_change(self):
+        self.start_trim()
+        old = len(self.power.writes)
+        self.power.values[self.plan][SETTINGS["epp"][0]] = 10
+        for seconds in (26, 28, 30):
+            self.telemetry_sample(seconds, thermal_throttling=True)
+        self.assertFalse(self.engine.trim_active)
+        self.assertEqual(old, len(self.power.writes))
+
+    def test_first_trim_saves_original_when_initial_cap_already_matches(self):
+        self.power.values[self.plan].update(Profile().settings(self.cpu))
+        baseline = self.power.values[self.plan].copy()
+        self.start_trim()
+        self.assertFalse(self.engine.backup_path.exists())
+        for seconds in (26, 28, 30):
+            self.telemetry_sample(seconds, cpu_bound=True, spike_ratio=0.06)
+        self.engine.restore()
+        self.assertEqual(baseline, self.power.values[self.plan])
+
+    def test_hybrid_supported_and_idempotent_restore_original(self):
+        profile = Profile()
+        self.assertEqual("Settings applied and verified", self.engine.apply(profile))
+        self.assertEqual(3500, self.power.read(self.plan, SETTINGS["frequency"][0]))
+        self.assertEqual(3500, self.power.read(self.plan, SETTINGS["frequency"][1]))
+        self.assertEqual((0, 1, 2, 3), self.engine.affinity())
+        before = len(self.power.writes)
+        self.assertEqual("Power settings already match", self.engine.apply(profile))
+        self.assertEqual(before, len(self.power.writes))
+        self.engine.apply(Profile(mode="Maximum Performance"))
+        self.engine.restore()
+        self.assertEqual(self.original, self.power.values[self.plan])
+        self.assertIsNone(self.engine.affinity())
+
+    def test_slowest_class_and_performance_class_both_constrain_target(self):
+        self.cpu = Hardware("Mock Hybrid", (0, 1, 2), (4800, 3999, 3750),
+                            {0: [3], 1: [2], 2: [0, 1]})
+        self.engine.apply(Profile())
+        self.assertEqual([3300, 3300, 3300], [
+            self.power.read(self.plan, guid) for guid in SETTINGS["frequency"]
+        ])
+
+    def test_non_hybrid(self):
+        self.cpu = Hardware("Mock single class", (0,), (4999,), {0: [0, 1]})
+        self.engine.apply(Profile())
+        self.assertEqual(4400, self.power.read(self.plan, SETTINGS["frequency"][0]))
+        self.assertTrue(all(setting in {values[0] for values in SETTINGS.values()}
+                            for _, setting, _ in self.power.writes))
+
+    def test_unsupported_or_unelevated_never_writes(self):
+        self.power.admin = False
+        with self.assertRaises(PermissionError):
+            self.engine.apply(Profile())
+        self.power.admin = True
+        self.power.unsupported = True
+        with self.assertRaisesRegex(ValueError, "Unsupported"):
+            self.engine.apply(Profile())
+        self.power.unsupported = False
+        self.cpu = Hardware("Unknown topology", (), (), {})
+        with self.assertRaisesRegex(ValueError, "Unsupported"):
+            self.engine.apply(Profile())
+        self.assertEqual([], self.power.writes)
+
+    def test_missing_maximum_requires_verified_custom_ceiling(self):
+        self.cpu.maxima = ()
+        with self.assertRaisesRegex(ValueError, "Turbo maximum unavailable"):
+            self.engine.apply(Profile())
+        with self.assertRaisesRegex(ValueError, "verified maximum"):
+            self.engine.apply(Profile(mode="Custom", p_mhz=3500))
+        self.assertEqual([], self.power.writes)
+        self.engine.apply(Profile(mode="Custom", p_mhz=3000, sync=True,
+                                  p_ceiling=4700, e_ceiling=3500, affinity="E-Core"))
+        self.assertEqual(3000, self.power.read(self.plan, SETTINGS["frequency"][0]))
+        self.assertEqual((2, 3), self.engine.affinity())
+
+    def test_write_failure_rolls_back(self):
+        self.power.fail_at = 2
+        with self.assertRaisesRegex(OSError, "Injected"):
+            self.engine.apply(Profile())
+        self.assertEqual(self.original, self.power.values[self.plan])
+        self.assertIsNone(self.engine.affinity())
+
+    def test_readback_mismatch_rolls_back(self):
+        self.power.ignore_setting = SETTINGS["frequency"][0]
+        with self.assertRaisesRegex(RuntimeError, "readback mismatch"):
+            self.engine.apply(Profile())
+        self.assertEqual(self.original, self.power.values[self.plan])
+        self.assertIsNone(self.engine.affinity())
+
+    def test_multigroup_keeps_optimizer_affinity_rules(self):
+        self.cpu.cores = {0: [64, 65], 1: [0, 1]}
+        self.engine.apply(Profile(mode="Custom", affinity="P-Core"))
+        self.assertIsNone(self.engine.affinity())
+
+    def test_plan_switch_rolls_back_without_activating_old_plan(self):
+        self.power.switch_at = 2
+        with self.assertRaisesRegex(RuntimeError, "Active power plan changed"):
+            self.engine.apply(Profile())
+        self.assertEqual(self.original, self.power.values[self.plan])
+        self.assertEqual(self.power.alt, self.power.active_plan())
+        self.assertEqual([], self.power.activations)
+
+    def test_restore_inactive_plan(self):
+        self.engine.apply(Profile())
+        self.power.plan = self.power.alt
+        self.assertIsNone(self.engine.affinity())
+        self.engine.restore(self.plan)
+        self.assertEqual(self.original, self.power.values[self.plan])
+        self.assertEqual(self.power.alt, self.power.active_plan())
+
+    def test_startup_requires_opt_in_and_matching_plan_and_hardware(self):
+        self.assertIsNone(self.engine.apply_startup())
+        self.engine.set_startup(True, Profile())
+        self.power.plan = self.power.alt
+        with self.assertRaisesRegex(RuntimeError, "Active power plan changed"):
+            self.engine.apply_startup()
+        self.power.plan = self.plan
+        self.cpu.name = "Replacement CPU"
+        with self.assertRaisesRegex(ValueError, "CPU hardware changed"):
+            self.engine.apply_startup()
+        self.assertEqual([], self.power.writes)
+        self.engine.set_startup(False)
+        self.assertIsNone(self.engine.apply_startup())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -12,19 +12,24 @@ from core.update_checker import compare_versions, fetch_latest_tag, parse_versio
 from core.version import APP_VERSION, GITHUB_RELEASES_URL
 from .ui_theme import COLORS
 from optimizer.optimizer_core.config_loader import (
+    disabled_game_affinities,
+    set_game_affinity,
     get_paths as get_opt_paths,
     get_user_targets as get_opt_targets,
     reset_config as reset_opt_config_file,
     update_popular_games as update_opt_popular_games,
     update_config as update_opt_config,
 )
+from optimizer.engine.registry import ProcessRegistry
 from optimizer.optimizer_core.optimizer_engine import optimize_processes
 from optimizer.optimizer_core.cleaner import clean_junk
 from optimizer.optimizer_core.cpu_topology import split_p_e_cores
 
 class AppLogic:
-    def __init__(self, app, engine):
+    def __init__(self, app, engine, affinity_provider=None):
         self.app = app
+        self.affinity_provider = affinity_provider
+        self._optimizer_registry = ProcessRegistry()
         self.engine = engine
         self.logger = get_logger("Logic")
         self._cpu_monitor_thread = None
@@ -108,9 +113,9 @@ class AppLogic:
                         "openai_voice": self.app.config.get(s, "openai_voice", fallback="alloy"),
                         "openai_instructions": self.app.config.get(s, "openai_instructions", fallback="Speak naturally and clearly."),
                         "openai_speed": self.app.config.get(s, "openai_speed", fallback="1.0"),
-                        "delay_per_char": self.app.config.get(s, "delay_per_char", fallback="0.03"),
-                        "max_delay": self.app.config.get(s, "max_delay", fallback="2.0"),
-                        "speaker_change_delay": self.app.config.get(s, "speaker_change_delay", fallback="0.75"),
+                        "delay_per_char": self.app.config.get(s, "delay_per_char", fallback="0.01"),
+                        "max_delay": self.app.config.get(s, "max_delay", fallback="0.5"),
+                        "speaker_change_delay": self.app.config.get(s, "speaker_change_delay", fallback="0.25"),
                         "auto_translate": self.app.config.get(s, "auto_translate", fallback="False"),
                         "profanity_enabled": self.app.config.get(s, "profanity_enabled", fallback="False")
                     }
@@ -215,7 +220,14 @@ class AppLogic:
     def _run_opt_service(self, stop_event):
         failed = False
         try:
-            optimize_processes(stop_event, 5.0, log_callback=lambda m: self.logger.info(f"[OPT] {m}"))
+            options = {}
+            if self.affinity_provider is not None:
+                options["affinity_provider"] = self.affinity_provider
+                options["registry"] = self._optimizer_registry
+            optimize_processes(
+                stop_event, 5.0, log_callback=lambda m: self.logger.info(f"[OPT] {m}"),
+                **options,
+            )
         except Exception as e:
             failed = True
             self.logger.error(f"Optimizer error: {e}")
@@ -308,18 +320,18 @@ class AppLogic:
             delay_per_char = (
                 self.app.entry_delay_char.get()
                 if hasattr(self.app, "entry_delay_char")
-                else self.app.config.get("settings", "delay_per_char", fallback="0.03")
+                else self.app.config.get("settings", "delay_per_char", fallback="0.01")
             )
             max_delay = (
                 self.app.entry_max_delay.get()
                 if hasattr(self.app, "entry_max_delay")
-                else self.app.config.get("settings", "max_delay", fallback="2.0")
+                else self.app.config.get("settings", "max_delay", fallback="0.5")
             )
             speaker_change_delay = (
                 self.app.entry_speaker_change_delay.get()
                 if hasattr(self.app, "entry_speaker_change_delay")
                 else self.app.config.get(
-                    "settings", "speaker_change_delay", fallback="0.75"
+                    "settings", "speaker_change_delay", fallback="0.25"
                 )
             )
             conf = {
@@ -859,6 +871,19 @@ class AppLogic:
             
         threading.Thread(target=_target, daemon=True).start()
 
+    def toggle_game_affinity(self, name, switch):
+        try:
+            self.app.opt_config = update_opt_config(
+                lambda latest: set_game_affinity(latest, name, bool(switch.get()))
+            )
+        except OSError as error:
+            self.logger.error("Could not save CPU affinity for %s: %s", name, error)
+            (switch.select if name.lower() not in disabled_game_affinities(self.app.opt_config)
+             else switch.deselect)()
+            messagebox.showerror(self.app.tr("CPU Affinity"), str(error), parent=self.app)
+            return False
+        return True
+
     def refresh_opt_list(self):
         for w in self.app.g_scroll.winfo_children(): w.destroy()
         targets = get_opt_targets(self.app.opt_config)
@@ -870,6 +895,7 @@ class AppLogic:
                 text_color=COLORS["muted"],
             ).pack(pady=24)
             return
+        disabled = disabled_game_affinities(self.app.opt_config)
         for name, prio in targets:
             r = ctk.CTkFrame(
                 self.app.g_scroll,
@@ -891,6 +917,17 @@ class AppLogic:
                 r, text=prio, font=self.app.small_font,
                 text_color=COLORS["muted"],
             ).pack(side="right", padx=6)
+            switch = ctk.CTkSwitch(r, text=self.app.tr("CPU Affinity"), font=self.app.small_font)
+            switch.configure(command=lambda n=name, control=switch: self._toggle_program_affinity(n, control))
+            if name.lower() not in disabled:
+                switch.select()
+            switch.pack(side="right", padx=8)
+
+    def _toggle_program_affinity(self, name, switch):
+        if self.toggle_game_affinity(name, switch):
+            frame = self.app.frames.get("optimizer")
+            if frame is not None:
+                frame.refresh_supported_affinity()
 
     def refresh_path_list(self):
         for w in self.app.d_scroll.winfo_children(): w.destroy()

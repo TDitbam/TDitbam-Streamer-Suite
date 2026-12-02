@@ -77,6 +77,29 @@ class PopularGamePresetTests(unittest.TestCase):
                 set(persisted.sections()),
             )
 
+    def test_remote_optimizer_ini_is_converted_to_valid_catalog(self):
+        catalog = game_catalog._catalog_from_ini(
+            b"[PopularGames]\n"
+            b"game-one.exe = P-CORE\n"
+            b"game-two.exe = NORMAL\n"
+            b"\n[Presets]\n"
+            b"popular_games_version = 7\n"
+        )
+
+        self.assertEqual(7, catalog["catalog_version"])
+        self.assertEqual(game_catalog.POPULAR_GAMES_URL, catalog["source"])
+        self.assertEqual(
+            {"game-one.exe": "P-CORE", "game-two.exe": "NORMAL"},
+            game_catalog.flatten_catalog(catalog),
+        )
+
+    def test_remote_game_list_url_uses_optimizer_config_ini(self):
+        self.assertEqual(
+            "https://raw.githubusercontent.com/TDitbam/"
+            "TDitbam-Streamer-Suite/refs/heads/main/optimizer-config.ini",
+            game_catalog.POPULAR_GAMES_URL,
+        )
+
     def test_new_config_contains_embedded_catalog_when_offline(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "optimizer_config.ini")

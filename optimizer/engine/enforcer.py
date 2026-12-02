@@ -11,29 +11,48 @@ class Enforcer:
         self.core_pool = core_pool
         self.cooldown_s = cooldown_ms / 1000.0
 
-    def enforce(self, proc: psutil.Process, state: ProcessState, decision: Decision) -> bool:
+    def enforce(self, proc: psutil.Process, state: ProcessState, decision: Decision, affinity=None, affinity_enabled=True) -> bool:
         now = time.time()
         
         # Mapping intent to hardware
         cores, priority = self._map_decision_to_hardware(decision)
         
+        if not affinity_enabled:
+            cores = []
+        elif affinity is not None:
+            cores = list(affinity)
+        decision_id = (*decision.get_stable_id(), tuple(cores), affinity_enabled)
+
         # Idempotency check: hash match + cooldown
-        if state.last_decision_id == decision.get_stable_id():
+        if state.last_decision_id == decision_id:
             return False
             
         if (now - state.last_apply_ts) < self.cooldown_s:
             return False
 
         try:
-            if self.cache.needs_update(state.identity, cores, priority):
+            restored = False
+            if not affinity_enabled and state.applied_affinity is not None:
+                if set(proc.cpu_affinity()) == set(state.applied_affinity):
+                    proc.cpu_affinity(list(state.original_affinity))
+                    restored = True
+                state.original_affinity = None
+                state.applied_affinity = None
+
+            changed = self.cache.needs_update(state.identity, cores, priority)
+            if changed:
                 if cores:
+                    original = state.original_affinity
+                    if original is None:
+                        original = tuple(proc.cpu_affinity())
                     proc.cpu_affinity(cores)
+                    state.original_affinity = original
+                    state.applied_affinity = tuple(cores)
                 proc.nice(priority)
-                
-                state.last_apply_ts = now
-                state.last_decision_id = decision.get_stable_id()
-                return True
-        except (psutil.AccessDenied, psutil.ZombieProcess, psutil.NoSuchProcess):
+            state.last_apply_ts = now
+            state.last_decision_id = decision_id
+            return changed or restored
+        except (psutil.AccessDenied, psutil.ZombieProcess, psutil.NoSuchProcess, OSError):
             self.cache.remove(state.identity)
             return False
         return False

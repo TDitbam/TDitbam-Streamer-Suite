@@ -1,4 +1,4 @@
-# 🎙️ TDitbam Streamer Suite (v3.6.4)
+# 🎙️ TDitbam Streamer Suite (v3.6.7)
 
 ## อัปเดตล่าสุด — 30 กันยายน 2026
 
@@ -17,7 +17,7 @@
 - เพิ่ม **Auto Start Optimizer** ใน App Settings ให้ Optimizer เริ่มทำงานเองหลังเปิดโปรแกรม
 - Optimizer ปรับ affinity/priority เฉพาะรายการที่ผู้ใช้กำหนด และไม่แตะ Explorer, DWM หรือโปรเซส Windows อื่นโดยอัตโนมัติ
 - `optimizer_config.ini` เก็บเฉพาะ Settings, Custom Programs และ Managed Directories ของเครื่องผู้ใช้ โดยสร้างโปรไฟล์พร้อมใช้ให้อัตโนมัติเมื่อไฟล์หาย
-- รายชื่อเกมแยกอยู่ใน `popular-games.json` บน GitHub และมี `popular-games-cache.json` เป็นรายการล่าสุดที่ตรวจสอบผ่านสำหรับใช้งานแบบออฟไลน์
+- รายชื่อเกมอ่านจาก `optimizer-config.ini` บน GitHub และมี `popular-games-cache.json` เป็นรายการล่าสุดที่ตรวจสอบผ่านสำหรับใช้งานแบบออฟไลน์
 - ปุ่ม Reset Config รีเซ็ตเฉพาะค่าของผู้ใช้ ส่วนปุ่ม Update Game List อัปเดตเฉพาะรายชื่อเกมโดยไม่แตะ Settings, Targets หรือ Paths
 - แยก **Start Minimized** และ **Run on Windows Startup** ออกจากกัน โดยแก้ Task Scheduler เฉพาะเมื่อค่า Startup เปลี่ยน
 - เพิ่ม preset โปรเซสเกมยอดนิยม 97 รายการ ครอบคลุม Steam, Epic, Riot, Battle.net และเกมออนไลน์หลัก โดยผู้ใช้ยังเพิ่มหรือกำหนด policy เองได้
@@ -32,8 +32,8 @@
 - Performance แสดง P-Core/E-Core, RAM, GPU และตารางโปรแกรมที่ใช้ CPU/RAM/GPU สูงสุดแบบเรียลไทม์
 - Logs ยังอยู่ใน Dashboard และแยกย่อยเป็น All Logs, Bot Live Chat และ Optimizer
 - ปรับ WinGet Manager เป็น UI แบบกระชับ มีสถานะคำสั่ง ค้นหา/ติดตั้งด้วย Enter และป้องกันคำสั่งทำงานซ้อนกัน
-- Build v3.6.4 ใช้โหมดโฟลเดอร์แยก: `dist/StreamerSuite/StreamerSuite.exe` และไฟล์ประกอบอยู่ใน `parts/` เพื่ออัปเดตเป็นส่วนได้ง่าย
-- Installer v3.6.4 เป็น Setup `.exe` ไฟล์เดียว พร้อมไฟล์ SHA-256 สำหรับตรวจสอบความสมบูรณ์
+- Build v3.6.7 ใช้โหมดโฟลเดอร์แยก: `dist/StreamerSuite/StreamerSuite.exe` และไฟล์ประกอบอยู่ใน `parts/` เพื่ออัปเดตเป็นส่วนได้ง่าย
+- Installer v3.6.7 เป็น Setup `.exe` ไฟล์เดียว พร้อมไฟล์ SHA-256 สำหรับตรวจสอบความสมบูรณ์
 - หน้า Optimizer เพิ่มโปรแกรมได้จากรายชื่อโปรเซสที่กำลังรัน พร้อมแยกโหมด Quick Add และ Manual Entry
 - ปรับประสิทธิภาพ UI: ย้าย CPU/RAM/GPU monitoring และ process scan ไป background, cache topology และรวมการอัปเดต UI/log เป็นชุด
 - Quick Add ค้นหาโปรเซสได้ทันทีขณะพิมพ์ และรีเฟรชรายการอัตโนมัติทุก 5 วินาที
@@ -89,7 +89,7 @@
 
 ### สำหรับผู้ใช้งานทั่วไป (Standard Users)
 1. ไปที่โฟลเดอร์ `installer/`
-2. รันไฟล์ `TDitbam-Streamer-Suite-Setup-v3.6.4.exe`
+2. รันไฟล์ `TDitbam-Streamer-Suite-Setup-v3.6.7.exe`
 3. ทำตามขั้นตอนการติดตั้งบนหน้าจอ
 
 ### สำหรับนักพัฒนา (Developers)
@@ -112,8 +112,8 @@ powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 หาก PowerShell ปัจจุบันไม่ได้รันเป็น Administrator สคริปต์จะเปิดหน้าต่าง UAC และเริ่ม build ใหม่ด้วยสิทธิ์ผู้ดูแลระบบอัตโนมัติ
 
 - App แบบแยกไฟล์: `dist\StreamerSuite\StreamerSuite.exe` + `dist\StreamerSuite\parts\`
-- Installer ไฟล์เดียว: `installer\TDitbam-Streamer-Suite-Setup-v3.6.4.exe`
-- Checksum: `installer\TDitbam-Streamer-Suite-Setup-v3.6.4-SHA256.txt`
+- Installer ไฟล์เดียว: `installer\TDitbam-Streamer-Suite-Setup-v3.6.7.exe`
+- Checksum: `installer\TDitbam-Streamer-Suite-Setup-v3.6.7-SHA256.txt`
 
 ---
 
@@ -151,3 +151,67 @@ powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 
 ---
 *Released under MIT License - 2026 TDitbam*
+
+## CPU Stability Engine
+
+เปิด **Optimizer → CPU Stability** แล้วเลือกโปรไฟล์
+
+| โปรไฟล์ | การตั้งค่าขณะใช้ไฟ AC |
+| --- | --- |
+| Adaptive Stability | ใช้เพดานร่วมจากค่า Turbo สูงสุดที่ต่ำที่สุดของทุกกลุ่มคอร์ คูณตามประเภทเครื่อง แล้วปัดลงทีละ 100 MHz |
+| Maximum Performance | ใช้ค่า 0 เพื่อยกเลิกเพดานความถี่ของ Windows |
+| Custom | ใช้เพดาน P-Core และ E-Core แยกกันหรือใช้ค่าเดียวกัน พร้อมกำหนด Min/Max State, EPP และ Affinity |
+
+Adaptive และ Maximum Performance ใช้ Min/Max State 100%, EPP 0% และทุกคอร์ที่ Windows อนุญาตสำหรับโปรเซสที่อยู่ในกฎของ Optimizer เมื่อเปิด Optimizer อยู่ ส่วนระดับ Process Priority ยังมาจากกฎเดิม สามารถเลือก **Optimizer Rules** ใน Custom เพื่อใช้ affinity ตามกฎเดิมทั้งหมด หากเครื่องมีหลาย Windows processor groups ตัวเลือก affinity ของ CPU Stability จะใช้กฎเดิมของ Optimizer เนื่องจากข้อจำกัดของ affinity mask
+
+- ใช้สิทธิ์ Administrator เมื่อกด **Apply Settings** หรือ **Restore Settings** แอปอ่านค่ากลับหลังเปลี่ยนและคืนค่าที่เขียนไปแล้วหากตรวจพบความล้มเหลวหรือแผนพลังงานเปลี่ยนระหว่างดำเนินการ
+- **Restore Settings** คืนค่า AC ที่สำรองตาม GUID เลือกแผนเดิมจากรายการเพื่อคืนค่าแผนที่ไม่ได้ใช้งานอยู่
+- พิมพ์ชื่อในช่อง **Profile name** แล้วกด **Save Profile** เลือกชื่อจากรายการเพื่อเรียกใช้ และกด Apply เพื่อเปลี่ยนค่า โปรไฟล์และการสำรองเก็บในโฟลเดอร์ข้อมูลของโปรแกรม
+- **Auto Apply on Startup** ปิดไว้ตั้งแต่ต้น เมื่อเปิดจะบันทึกโปรไฟล์ที่แสดงอยู่และใช้เมื่อ CPU และ GUID ของแผนพลังงานตรงกับตอนเปิดตัวเลือก
+- ค่า Turbo อัตโนมัติมาจากรายการสเปกผู้ผลิตที่จับคู่กับ SKU และ Windows Efficiency Class ปัจจุบันครอบคลุม Intel Core Ultra 7 155H เมื่อ Windows แยกได้สาม Efficiency Classes, i5-13500HX, i7-12700/K, i3-14100, i5-14600K, i7-14700K/KF, i9-14900K และ AMD Ryzen 7 7800X3D และ 9700X สำหรับรุ่นอื่นให้กรอกความถี่สูงสุดตามสเปกผู้ผลิตใน Custom และใช้ **Recalculate Frequency** เพื่อตรวจข้อมูลใหม่
+- หน้าจอแยกสเปก Turbo, เป้าหมายที่คำนวณ, เพดาน AC ที่อ่านกลับ และค่าประมาณความถี่ขณะทำงานของ Windows ช่อง Effective Clock, อุณหภูมิ, กำลังไฟ และ throttling แสดง N/A เมื่อไม่มีข้อมูลจากผู้เก็บ telemetry
+- Frequency capping เป็นการตั้งเพดานผ่าน Windows ส่วนความถี่ขณะทำงานยังเปลี่ยนตามโหลดและข้อจำกัดฮาร์ดแวร์ ฟีเจอร์นี้ใช้เฉพาะการตั้งค่า AC ของ Windows และพร้อมใช้งานโดยไม่ต้องรีสตาร์ต ผลต่อ frametime ขึ้นอยู่กับเกม โหลด และเครื่อง
+
+ข้อมูลอ้างอิง [Microsoft Windows Processor Power Management](https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/configure-processor-power-management-options), [Windows MaxFrequency](https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-perf-state-engine-maxfrequency), [Intel Core i5-13500HX](https://www.intel.com/content/www/us/en/products/sku/232156/intel-core-i513500hx-processor-24m-cache-up-to-4-70-ghz/specifications.html), [Intel Desktop 14th Gen](https://www.intel.com/content/www/us/en/products/docs/processors/core/core-14th-gen-desktop-brief.html) และ [AMD Ryzen 7 7800X3D](https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7800X3d.html)
+
+### เปิด–ปิดการกำหนดคอร์รายเกม
+
+ใน **Optimizer → Programs** ใช้สวิตช์ **CPU Affinity** ที่แถวโปรแกรม หรือเลือกเกมจากรายการใน **Supported Games** แล้วใช้สวิตช์เดียวกัน ค่าจะบันทึกตามชื่อไฟล์ executable และเปิดเป็นค่าเริ่มต้น เมื่อปิด Optimizer จะข้ามการกำหนดคอร์จากทั้งกฎเดิมและ CPU Stability Engine แต่ยังใช้ Process Priority เดิม เกมที่กำลังรันจะได้ affinity ก่อนปรับกลับในรอบถัดไป หาก Optimizer ของแอปที่เปิดอยู่นี้เป็นผู้กำหนดคอร์และ affinity ยังตรงกับค่าที่เคยตั้ง
+
+### Two-Stage Adaptive Ceiling
+
+1. **Initial Stability Cap** ใช้ค่า Turbo ที่ยืนยันได้ คูณ 90% สำหรับโน้ตบุ๊กและเครื่องที่ระบุประเภทไม่ได้ หรือ 95% สำหรับเดสก์ท็อป แล้วปัดลงทีละ 100 MHz ด้วยจำนวนเต็ม เช่น E-Core Turbo 3,500 MHz บนโน้ตบุ๊กจะได้เพดาน 3,100 MHz
+2. **Live trim** เปิดใช้โดยระบุพาธเต็มไปยังไฟล์ JSON ของผู้เก็บข้อมูล แล้วกด Apply ใน Adaptive Stability ระบบอ่านข้อมูลทุก 2 วินาทีและเว้นอย่างน้อย 30 วินาทีระหว่างการเปลี่ยนเพดาน ลด 100 MHz เมื่อพบความไม่เสถียร 3 ช่วงติดต่อกัน และคืน 100 MHz เมื่อสัญญาณนิ่ง 12 ช่วงติดต่อกัน ลดรวมได้สูงสุด 300 MHz โดยมีพื้นขั้นต่ำ 500 MHz และคืนได้ถึงเพดานเริ่มต้น
+
+ไฟล์ต้องอยู่บนเครื่องเดียวกันและเขียนทับแบบ atomic จากผู้เก็บข้อมูลที่เชื่อถือได้ทุกประมาณ 2 วินาที แหล่งข้อมูลภายนอกเป็นส่วนที่ต้องจัดให้พร้อมก่อนใช้ live trim รุ่นนี้ ตัวอย่างโครงสร้างข้อมูลต่อช่วง
+
+```json
+{
+  "timestamp": 0,
+  "thermal_throttling": false,
+  "power_limit_throttling": false,
+  "cpu_bound": true,
+  "spike_ratio": 0.01,
+  "frametime_variance_ms2": 4.0
+}
+```
+
+ผู้เก็บข้อมูลจะส่ง `effective_clock_mhz`, `cpu_temperature_c` และ `cpu_package_power_w` เพิ่มได้เมื่อวัดได้จริงเพื่อแสดงในหน้าจอ แทน `timestamp` ด้วย Unix time ณ สิ้นช่วง ข้อมูลเกิน 8 วินาที ค่าซ้ำ หรือข้อมูลที่ไม่ครบจะไม่สร้างคำสั่งปรับใหม่ ตัวเลขในตัวอย่างใช้แสดงรูปแบบไฟล์เท่านั้น ให้คำนวณ `spike_ratio` เป็นสัดส่วนเฟรมที่ช้ากว่า 2 เท่าของ median ของช่วง เกณฑ์ขาลงคือ throttling หรือเมื่อ workload เป็น CPU-bound และสัดส่วน spike ตั้งแต่ 5% หรือ variance ตั้งแต่ 9 ms² เกณฑ์ขาขึ้นคือไม่มี throttling สัดส่วน spike ไม่เกิน 1% และ variance ไม่เกิน 4 ms² หากแยก CPU-bound จาก GPU-bound ไม่ได้ ให้ส่ง `cpu_bound: false` ใช้ **Restore Settings** เพื่อหยุด live trim และคืนค่า AC เดิม พร้อมปิด Auto Apply ของแผนนั้น
+
+Windows Efficiency Class ใช้จัดกลุ่มคอร์ ส่วนเพดาน Turbo อ่านจากรายการสเปกผู้ผลิตในแอปเท่านั้น เครื่องที่รวม LP E-Core กับ E-Core หรือเครื่อง AMD Multi-CCD ที่ไม่มีเพดานยืนยันรายกลุ่มให้ใช้ Custom โดยเลือกค่าต่ำสุดที่ยืนยันได้ในกลุ่มที่ Windows ควบคุมร่วมกัน ทั้ง IPC, cache และ CCD topology ยังมีผลต่อการเลือกคอร์ [สเปก Intel Core Ultra 7 155H](https://www.intel.com/content/www/us/en/products/sku/236847/intel-core-ultra-7-processor-155h-24m-cache-up-to-4-80-ghz/specifications.html) · [Windows PowerDeterminePlatformRoleEx](https://learn.microsoft.com/en-us/windows/desktop/api/powerbase/nf-powerbase-powerdetermineplatformroleex)
+
+### แผนทดสอบ A/B สำหรับ Frametime
+
+ปิด Live trim ในรอบแรกเพื่อแยกผลของเพดานแบบคงที่จาก affinity เก็บค่าแผนไฟเดิมก่อนเริ่ม สำหรับ C และ D ให้ใช้ Custom โดยคง Min/Max State และ EPP ให้ตรงกับ baseline แล้วเปลี่ยนเฉพาะเพดานความถี่ หาก baseline ของแต่ละ Efficiency Class ต่างกันจน Custom ทำซ้ำไม่ได้ ให้ใช้แผนทดสอบที่อ่านกลับแล้วตรงกันทุกค่าระหว่าง A–D ยกเว้นเพดานและ affinity ที่กำลังเปรียบเทียบ
+
+| รอบ | เพดานความถี่ | Affinity ของเกม |
+| --- | --- | --- |
+| A | ค่าเดิม | P-Core |
+| B | ค่าเดิม | ทุกคอร์ |
+| C | จำกัดด้วยเป้าหมายเดียวกัน | P-Core |
+| D | จำกัดด้วยเป้าหมายเดียวกัน | ทุกคอร์ |
+
+- รัน 3–5 รอบต่อแบบและสลับลำดับรอบ ใช้ฉาก ความละเอียด FPS cap การตั้งค่า OBS ภาระ Discord/เบราว์เซอร์ และอุณหภูมิเริ่มต้นใกล้เคียงกัน ตรวจ affinity ของเกมและเพดาน AC ก่อนจับข้อมูลทุกครั้ง
+- บันทึก Average FPS, 1% Low และ 0.1% Low จากเฟรมที่ช้าที่สุดตามสัดส่วน, P99 Frametime, variance, spike count และอัตรา spike ใช้ตัวจับเฟรมและนิยามตัวชี้วัดเดียวกันตลอด [PresentMon CSV](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md)
+- เก็บ CPU Effective Clock, อุณหภูมิ, Package Power, thermal/power throttling, GPU utilization, VRAM และ encoder load พร้อมช่วงเวลาเดียวกับข้อมูลเฟรม ค่าที่อ่านไม่ได้ให้คงเป็น N/A
+- เปรียบเทียบ A กับ C และ B กับ D เพื่อวัดผลของเพดาน จากนั้นเปรียบเทียบ A กับ B และ C กับ D เพื่อวัดผลของ affinity รายงานค่ามัธยฐานและช่วงระหว่างรอบ เมื่อเลือกแบบที่เสถียรแล้วจึงทดสอบแบบเดิมซ้ำด้วย Live trim เปิดและปิด เพื่อแยกผลของการปรับระหว่างเล่น

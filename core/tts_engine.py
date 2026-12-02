@@ -18,7 +18,7 @@ from pygame import mixer
 from gtts import gTTS
 
 from .app_logger import get_logger, get_app_dir
-from .thai_separator import translate_mixed_text
+from .thai_separator import TranslationRateLimiter, translate_mixed_text
 from .collectors.yt_chat import youtube_collector
 from .collectors.twitch_chat import twitch_collector
 from .collectors.tiktok_chat import tiktok_collector
@@ -60,11 +60,16 @@ class ChatTTSEngine:
         self.openai_voice = "alloy"
         self.openai_instructions = "Speak naturally and clearly."
         self.openai_speed = 1.0
-        self.delay_per_char = 0.03
-        self.max_delay = 2.0
-        self.speaker_change_delay = 0.75
+        # The Edge service is network-backed and can occasionally leave a
+        # websocket connection pending indefinitely. Keep a failed message
+        # from blocking the generator worker forever.
+        self.edge_tts_timeout = 4.0
+        self.delay_per_char = 0.01
+        self.max_delay = 0.5
+        self.speaker_change_delay = 0.25
         self.auto_translate = False
         self.translator = GoogleTranslator(source='auto', target='th')
+        self.translation_rate_limiter = TranslationRateLimiter()
         
         # Profanity Filter
         self.profanity_enabled = False
@@ -171,7 +176,13 @@ class ChatTTSEngine:
         # Translation using Thai separator to handle mixed English-Thai text
         if self.auto_translate:
             try:
-                translated = translate_mixed_text(message, self.translator)
+                translated = translate_mixed_text(
+                    message,
+                    self.translator,
+                    lambda chunk: self.translation_rate_limiter.translate(
+                        self.translator, chunk
+                    ),
+                )
                 if translated != message:
                     logger.info(f"Translated: {message} -> {translated}")
                     message = translated
@@ -205,15 +216,33 @@ class ChatTTSEngine:
         return processed_text, speaker_changed
 
     @staticmethod
-    def _coerce_speaker_change_delay(value: Any, default: float = 0.75) -> float:
-        """Convert the configured delay to a safe 0-10 second range."""
+    def _coerce_speaker_change_delay(value: Any, default: float = 0.25) -> float:
+        """Convert the configured delay to a safe range that cannot stall chat."""
         try:
-            return max(0.0, min(float(value), 10.0))
+            return max(0.0, min(float(value), 0.5))
+        except (TypeError, ValueError):
+            return default
+
+    @staticmethod
+    def _coerce_playback_delay(value: Any, default: float, maximum: float) -> float:
+        """Keep user-configured playback pauses within a responsive range."""
+        try:
+            return max(0.0, min(float(value), maximum))
         except (TypeError, ValueError):
             return default
 
     def _save_gtts(self, text: str, path: str):
         gTTS(text=text, lang=self.gtts_language).save(path)
+
+    async def _save_edge_tts(self, text: str, path: str):
+        """Save Edge speech, limiting the time spent on a stalled request."""
+        communicate = edge_tts.Communicate(text, self.voice)
+        await asyncio.wait_for(communicate.save(path), timeout=self.edge_tts_timeout)
+
+    @staticmethod
+    def _is_edge_auth_error(error: Exception) -> bool:
+        """Return whether Edge rejected the request instead of having a transient error."""
+        return getattr(error, "status", None) in (401, 403)
 
     def _save_gemini_tts(self, text: str, path: str):
         """Generate 24 kHz mono PCM with Gemini and wrap it in a WAV file."""
@@ -305,7 +334,7 @@ class ChatTTSEngine:
 
     async def _generate_audio(self, text: str, path: str):
         """Generate audio using the selected provider with bounded retries."""
-        max_retries = 3
+        max_retries = 2
         retry_delay = 1.0
         
         for attempt in range(max_retries):
@@ -321,11 +350,14 @@ class ChatTTSEngine:
                 elif self.voice_provider == "gtts":
                     await asyncio.to_thread(self._save_gtts, text, path)
                 else:
-                    communicate = edge_tts.Communicate(text, self.voice)
-                    await communicate.save(path)
+                    await self._save_edge_tts(text, path)
                 return # Success
             except Exception as e:
                 logger.warning(f"{self.voice_provider} TTS attempt {attempt + 1} failed: {e}")
+                if self.voice_provider == "edge" and self._is_edge_auth_error(e):
+                    logger.warning("Edge TTS rejected authentication; using gTTS fallback immediately.")
+                    await asyncio.to_thread(self._save_gtts, text, path)
+                    return
                 if attempt == max_retries - 1:
                     if self.voice_provider in ("gtts", "gemini", "openai"):
                         raise
@@ -344,11 +376,12 @@ class ChatTTSEngine:
             and session_id == self.current_session_id
         )
 
-    def _wait_for_speaker_change(self, speaker_changed: bool, stop_event) -> bool:
-        """Pause before a new speaker; return True if the session was stopped."""
-        if not speaker_changed or self.speaker_change_delay <= 0:
-            return False
-        return stop_event.wait(self.speaker_change_delay)
+    def _remaining_playback_delay(
+        self, previous_char_count: int, speaker_changed: bool, elapsed: float
+    ) -> float:
+        message_delay = min(previous_char_count * self.delay_per_char, self.max_delay)
+        speaker_delay = self.speaker_change_delay if speaker_changed else 0.0
+        return max(0.0, max(message_delay, speaker_delay) - elapsed)
 
     async def generator_task(self, session_id: int, stop_event, msg_queue, audio_queue):
         """Main generator loop: process messages and generate audio."""
@@ -393,6 +426,8 @@ class ChatTTSEngine:
     def player_loop(self, session_id: int, stop_event, audio_queue):
         """Main player loop: play generated audio files."""
         logger.info(f"Player started (Session: {session_id})")
+        previous_finished_at = None
+        previous_char_count = 0
         while self._session_is_active(session_id, stop_event):
             try:
                 try:
@@ -402,8 +437,15 @@ class ChatTTSEngine:
 
                 if os.path.exists(path):
                     try:
-                        if self._wait_for_speaker_change(speaker_changed, stop_event):
-                            continue
+                        # Time spent waiting for the next clip already counts as silence.
+                        if previous_finished_at is not None and audio_queue.empty():
+                            remaining = self._remaining_playback_delay(
+                                previous_char_count,
+                                speaker_changed,
+                                time.monotonic() - previous_finished_at,
+                            )
+                            if remaining > 0 and stop_event.wait(remaining):
+                                continue
 
                         # Only one session may own pygame's process-global
                         # music channel. This also makes stop() wait until the
@@ -415,12 +457,11 @@ class ChatTTSEngine:
                             mixer.music.load(path)
                             mixer.music.play()
                             while mixer.music.get_busy() and self._session_is_active(session_id, stop_event):
-                                stop_event.wait(0.1)
+                                stop_event.wait(0.02)
                             mixer.music.stop()
                             mixer.music.unload()
-                        
-                        # Apply delay per character
-                        stop_event.wait(min(char_count * self.delay_per_char, self.max_delay))
+                        previous_finished_at = time.monotonic()
+                        previous_char_count = char_count
                     except Exception as e: 
                         logger.error(f"Play Error: {e}")
                     finally:
@@ -466,10 +507,14 @@ class ChatTTSEngine:
             self.openai_voice = config_dict.get("openai_voice", "alloy")
             self.openai_instructions = config_dict.get("openai_instructions", "Speak naturally and clearly.")
             self.openai_speed = float(config_dict.get("openai_speed", 1.0))
-            self.delay_per_char = float(config_dict.get("delay_per_char", 0.03))
-            self.max_delay = float(config_dict.get("max_delay", 2.0))
+            self.delay_per_char = self._coerce_playback_delay(
+                config_dict.get("delay_per_char", 0.01), 0.01, 0.01
+            )
+            self.max_delay = self._coerce_playback_delay(
+                config_dict.get("max_delay", 0.5), 0.5, 0.5
+            )
             self.speaker_change_delay = self._coerce_speaker_change_delay(
-                config_dict.get("speaker_change_delay", 0.75)
+                config_dict.get("speaker_change_delay", 0.25)
             )
             self.auto_translate = str(config_dict.get("auto_translate")) == "True"
             self.profanity_enabled = str(config_dict.get("profanity_enabled")) == "True"
@@ -596,9 +641,13 @@ class ChatTTSEngine:
             if "openai_speed" in config_dict:
                 self.openai_speed = float(config_dict["openai_speed"])
             if "delay_per_char" in config_dict:
-                self.delay_per_char = float(config_dict.get("delay_per_char", 0.03))
+                self.delay_per_char = self._coerce_playback_delay(
+                    config_dict["delay_per_char"], 0.01, 0.01
+                )
             if "max_delay" in config_dict:
-                self.max_delay = float(config_dict.get("max_delay", 2.0))
+                self.max_delay = self._coerce_playback_delay(
+                    config_dict["max_delay"], 0.5, 0.5
+                )
             if "speaker_change_delay" in config_dict:
                 self.speaker_change_delay = self._coerce_speaker_change_delay(
                     config_dict["speaker_change_delay"]

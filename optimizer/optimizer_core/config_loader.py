@@ -253,6 +253,23 @@ def get_targets(config):
     return list(targets.items())
 
 
+def disabled_game_affinities(config):
+    if not config.has_section("GameAffinity"):
+        return set()
+    return {name for name, value in config.items("GameAffinity")
+            if value.strip().lower() == "false"}
+
+
+def set_game_affinity(config, name, enabled):
+    if enabled:
+        if config.has_section("GameAffinity"):
+            config.remove_option("GameAffinity", name)
+    else:
+        if not config.has_section("GameAffinity"):
+            config.add_section("GameAffinity")
+        config.set("GameAffinity", name, "false")
+
+
 def get_user_targets(config):
     return config.items("Targets") if "Targets" in config else []
 

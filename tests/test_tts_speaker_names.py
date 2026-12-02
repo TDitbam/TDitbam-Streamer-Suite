@@ -53,19 +53,27 @@ class TTSSpeakerNameTests(unittest.TestCase):
             self.engine._prepare_message({"author": "Alice", "message": "สี่"}),
         )
 
-    def test_speaker_change_delay_is_bounded_and_interruptible(self):
+    def test_speaker_change_delay_is_bounded(self):
         self.assertEqual(0.0, self.engine._coerce_speaker_change_delay(-1))
-        self.assertEqual(10.0, self.engine._coerce_speaker_change_delay(20))
-        self.assertEqual(0.75, self.engine._coerce_speaker_change_delay("invalid"))
+        self.assertEqual(0.5, self.engine._coerce_speaker_change_delay(20))
+        self.assertEqual(0.25, self.engine._coerce_speaker_change_delay("invalid"))
 
-        stop_event = unittest.mock.Mock()
-        stop_event.wait.return_value = False
-        self.engine.speaker_change_delay = 1.25
+    def test_playback_delays_share_the_same_silence(self):
+        self.assertAlmostEqual(0.4, self.engine._remaining_playback_delay(100, True, 0.1))
+        self.assertAlmostEqual(0.15, self.engine._remaining_playback_delay(5, True, 0.1))
+        self.assertEqual(0.0, self.engine._remaining_playback_delay(5, False, 0.1))
+        self.assertEqual(0.0, self.engine._remaining_playback_delay(100, True, 0.6))
 
-        self.assertFalse(self.engine._wait_for_speaker_change(False, stop_event))
-        stop_event.wait.assert_not_called()
-        self.assertFalse(self.engine._wait_for_speaker_change(True, stop_event))
-        stop_event.wait.assert_called_once_with(1.25)
+    def test_playback_delays_are_bounded(self):
+        self.assertEqual(0.0, self.engine._coerce_playback_delay(-1, 0.03, 0.1))
+        self.assertEqual(0.01, self.engine._coerce_playback_delay(1, 0.01, 0.01))
+        self.assertEqual(0.5, self.engine._coerce_playback_delay(20, 0.5, 0.5))
+        self.assertEqual(0.5, self.engine._coerce_playback_delay("invalid", 0.5, 0.5))
+
+    def test_edge_auth_error_is_not_retried(self):
+        error = type("EdgeError", (Exception,), {"status": 403})()
+        self.assertTrue(self.engine._is_edge_auth_error(error))
+        self.assertFalse(self.engine._is_edge_auth_error(RuntimeError("network")))
 
     def test_filtered_message_does_not_change_last_spoken_user(self):
         self.assertEqual(
