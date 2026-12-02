@@ -1,14 +1,5 @@
-import logging
 import threading
 import unittest
-
-# Another test module installs a deliberately minimal app_logger stub during
-# discovery. Complete the one attribute gui.app imports so this regression
-# test remains order-independent while leaving the real module unchanged.
-import core.app_logger as app_logger
-
-if not hasattr(app_logger, "logger"):
-    app_logger.logger = logging.getLogger("StreamerSuite")
 
 from gui.app import App
 

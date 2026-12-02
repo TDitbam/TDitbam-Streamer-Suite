@@ -1,22 +1,12 @@
 import configparser
 import logging
 import os
-import sys
 import tempfile
 import threading
 import time
-import types
 import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
-
-# AppLogic only needs the logger API in these unit tests. Stub it before the
-# module import so tests never touch the user's live AppData log directory.
-app_logger_stub = types.ModuleType("core.app_logger")
-app_logger_stub.get_app_dir = lambda: ""
-app_logger_stub.get_config_path = lambda: ""
-app_logger_stub.get_logger = logging.getLogger
-sys.modules["core.app_logger"] = app_logger_stub
 
 from gui.logic import AppLogic
 
@@ -58,6 +48,11 @@ def make_app(start_minimized=False, run_on_startup=False):
 
 
 class StartupSettingsTests(unittest.TestCase):
+    def setUp(self):
+        logger_patch = patch("gui.logic.get_logger", side_effect=logging.getLogger)
+        logger_patch.start()
+        self.addCleanup(logger_patch.stop)
+
     def save(self, logic):
         with tempfile.TemporaryDirectory() as directory:
             config_path = os.path.join(directory, "config.ini")

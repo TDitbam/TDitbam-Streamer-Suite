@@ -1,4 +1,5 @@
 import sys
+import logging
 import os
 import ctypes
 
@@ -62,7 +63,11 @@ def main():
         messagebox.showerror("Startup Error", f"Failed to start application:\n{e}")
         raise
     finally:
-        instance.release()
+        try:
+            # Save pending logs while this process still owns the app lock.
+            logging.shutdown()
+        finally:
+            instance.release()
 
 if __name__ == "__main__":
     main()
