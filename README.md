@@ -1,4 +1,8 @@
-# 🎙️ TDitbam Streamer Suite (v3.6.9)
+# 🎙️ TDitbam Streamer Suite (v3.6.10)
+
+## v3.6.10 — อ่านเซนเซอร์แยกจาก Live Trim
+
+หน้า CPU Stability แสดงค่าจาก LibreHardwareMonitor บนเครื่องหรือไฟล์ JSON แบบอ่านอย่างเดียวได้โดยไม่ต้องเปิด Live Trim
 
 ## v3.6.9 — ลดการเขียน Log ลงดิสก์
 
@@ -36,8 +40,8 @@
 - Performance แสดง P-Core/E-Core, RAM, GPU และตารางโปรแกรมที่ใช้ CPU/RAM/GPU สูงสุดแบบเรียลไทม์
 - Logs ยังอยู่ใน Dashboard และแยกย่อยเป็น All Logs, Bot Live Chat และ Optimizer
 - ปรับ WinGet Manager เป็น UI แบบกระชับ มีสถานะคำสั่ง ค้นหา/ติดตั้งด้วย Enter และป้องกันคำสั่งทำงานซ้อนกัน
-- Build v3.6.9 ใช้โหมดโฟลเดอร์แยก: `dist/StreamerSuite/StreamerSuite.exe` และไฟล์ประกอบอยู่ใน `parts/` เพื่ออัปเดตเป็นส่วนได้ง่าย
-- Installer v3.6.9 เป็น Setup `.exe` ไฟล์เดียว พร้อมไฟล์ SHA-256 สำหรับตรวจสอบความสมบูรณ์
+- Build v3.6.10 ใช้โหมดโฟลเดอร์แยก: `dist/StreamerSuite/StreamerSuite.exe` และไฟล์ประกอบอยู่ใน `parts/` เพื่ออัปเดตเป็นส่วนได้ง่าย
+- Installer v3.6.10 เป็น Setup `.exe` ไฟล์เดียว พร้อมไฟล์ SHA-256 สำหรับตรวจสอบความสมบูรณ์
 - หน้า Optimizer เพิ่มโปรแกรมได้จากรายชื่อโปรเซสที่กำลังรัน พร้อมแยกโหมด Quick Add และ Manual Entry
 - ปรับประสิทธิภาพ UI: ย้าย CPU/RAM/GPU monitoring และ process scan ไป background, cache topology และรวมการอัปเดต UI/log เป็นชุด
 - Quick Add ค้นหาโปรเซสได้ทันทีขณะพิมพ์ และรีเฟรชรายการอัตโนมัติทุก 5 วินาที
@@ -93,7 +97,7 @@
 
 ### สำหรับผู้ใช้งานทั่วไป (Standard Users)
 1. ไปที่โฟลเดอร์ `installer/`
-2. รันไฟล์ `TDitbam-Streamer-Suite-Setup-v3.6.9.exe`
+2. รันไฟล์ `TDitbam-Streamer-Suite-Setup-v3.6.10.exe`
 3. ทำตามขั้นตอนการติดตั้งบนหน้าจอ
 
 ### สำหรับนักพัฒนา (Developers)
@@ -116,8 +120,8 @@ powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 หาก PowerShell ปัจจุบันไม่ได้รันเป็น Administrator สคริปต์จะเปิดหน้าต่าง UAC และเริ่ม build ใหม่ด้วยสิทธิ์ผู้ดูแลระบบอัตโนมัติ
 
 - App แบบแยกไฟล์: `dist\StreamerSuite\StreamerSuite.exe` + `dist\StreamerSuite\parts\`
-- Installer ไฟล์เดียว: `installer\TDitbam-Streamer-Suite-Setup-v3.6.9.exe`
-- Checksum: `installer\TDitbam-Streamer-Suite-Setup-v3.6.9-SHA256.txt`
+- Installer ไฟล์เดียว: `installer\TDitbam-Streamer-Suite-Setup-v3.6.10.exe`
+- Checksum: `installer\TDitbam-Streamer-Suite-Setup-v3.6.10-SHA256.txt`
 
 ---
 
@@ -219,3 +223,11 @@ Windows Efficiency Class ใช้จัดกลุ่มคอร์ ส่ว
 - บันทึก Average FPS, 1% Low และ 0.1% Low จากเฟรมที่ช้าที่สุดตามสัดส่วน, P99 Frametime, variance, spike count และอัตรา spike ใช้ตัวจับเฟรมและนิยามตัวชี้วัดเดียวกันตลอด [PresentMon CSV](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md)
 - เก็บ CPU Effective Clock, อุณหภูมิ, Package Power, thermal/power throttling, GPU utilization, VRAM และ encoder load พร้อมช่วงเวลาเดียวกับข้อมูลเฟรม ค่าที่อ่านไม่ได้ให้คงเป็น N/A
 - เปรียบเทียบ A กับ C และ B กับ D เพื่อวัดผลของเพดาน จากนั้นเปรียบเทียบ A กับ B และ C กับ D เพื่อวัดผลของ affinity รายงานค่ามัธยฐานและช่วงระหว่างรอบ เมื่อเลือกแบบที่เสถียรแล้วจึงทดสอบแบบเดิมซ้ำด้วย Live trim เปิดและปิด เพื่อแยกผลของการปรับระหว่างเล่น
+
+### การอ่านค่าเซนเซอร์ CPU
+
+ช่อง **Sensor source** แสดงว่าแอปอ่านค่าจากที่ใด การอ่านเซนเซอร์ทำงานเมื่อเปิดแท็บ CPU Stability และไม่ต้องกด Apply หรือเปิด Live Trim
+
+- หากใช้ LibreHardwareMonitor ที่เปิดเซิร์ฟเวอร์สำหรับดูเซนเซอร์อยู่ ให้จำกัดการฟังไว้ที่ `127.0.0.1:8085` แอปส่งเฉพาะคำขออ่าน `/data.json` และจะแสดง CPU Package Temperature, CPU Package Power และค่า Effective Clock เฉลี่ยเมื่อพบเซนเซอร์ที่ระบุชัดเจน [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
+- หากมีตัวเก็บเซนเซอร์ที่ส่ง JSON อยู่แล้ว กรอกพาธเต็มในช่อง **Read-only sensor JSON** ข้อมูลต้องมี `timestamp` แบบ Unix time และอัปเดตภายใน 8 วินาที โดยส่งเฉพาะฟิลด์เซนเซอร์ที่วัดได้ เช่น `cpu_temperature_c`, `effective_clock_mhz`, `cpu_package_power_w`, `thermal_throttling` และ `power_limit_throttling` สองฟิลด์สุดท้ายใช้ true/false
+- ค่าเซนเซอร์ที่แหล่งข้อมูลไม่ได้ส่งจะยังขึ้น N/A ค่าความถี่ P-Core/E-Core ที่ Windows ประมาณไว้จะแสดงในบรรทัดของตัวเอง แหล่งอ่านอย่างเดียวนี้ไม่ส่งข้อมูลเข้าสู่อัลกอริทึม Live Trim

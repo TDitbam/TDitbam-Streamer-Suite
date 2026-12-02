@@ -1,12 +1,15 @@
 """CPU Stability controls inside the Optimizer tab."""
 
 from dataclasses import asdict
+from time import time
 
 import customtkinter as ctk
 import psutil
 
 from optimizer.optimizer_core.cpu_stability import Profile
 from optimizer.optimizer_core.cpu_power_windows import SETTINGS
+from optimizer.optimizer_core.cpu_sensor_monitor import read_libre_sensors
+from optimizer.optimizer_core.cpu_stability_telemetry import read_sensor_window
 
 from .ui_theme import section_heading
 
@@ -97,11 +100,17 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             placeholder_text=tr("Live trim telemetry JSON path (optional)"),
         )
         self.telemetry_entry.grid(row=13, column=0, columnspan=3, sticky="ew", padx=8, pady=4)
+        self.sensor_file = ctk.StringVar()
+        ctk.CTkLabel(self, text=tr("Read-only sensor JSON")).grid(row=14, column=0, sticky="w", padx=8)
+        ctk.CTkEntry(
+            self, textvariable=self.sensor_file,
+            placeholder_text=tr("Sensor JSON path (optional)"),
+        ).grid(row=14, column=1, columnspan=2, sticky="ew", padx=8, pady=4)
         self.monitor = ctk.CTkLabel(self, justify="left", anchor="w")
-        self.monitor.grid(row=14, column=0, columnspan=3, sticky="ew", padx=8)
-        ctk.CTkLabel(self, text=tr("Operation Log")).grid(row=15, column=0, sticky="w", padx=8)
+        self.monitor.grid(row=15, column=0, columnspan=3, sticky="ew", padx=8)
+        ctk.CTkLabel(self, text=tr("Operation Log")).grid(row=16, column=0, sticky="w", padx=8)
         self.log = ctk.CTkTextbox(self, height=90, state="disabled", wrap="word")
-        self.log.grid(row=16, column=0, columnspan=3, sticky="ew", padx=8)
+        self.log.grid(row=17, column=0, columnspan=3, sticky="ew", padx=8)
         self._update_form()
 
     @staticmethod
@@ -295,7 +304,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
     def _lines(self, values):
         return "\n".join(f"{self.app.tr(label)}  {self.app.tr(str(value))}" for label, value in values)
 
-    def _sample(self, previous_plan):
+    def _sample(self, previous_plan, sensor_path):
         engine = self.engine
         hardware = engine.hardware or engine.refresh()
         plan = None
@@ -309,16 +318,25 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
                       for band in hardware.classes if band < len(SETTINGS["frequency"])}
         except (OSError, ValueError):
             limits = {}
-        return (hardware, psutil.cpu_percent(), plan, limits, clocks,
+        if sensor_path:
+            telemetry = read_sensor_window(sensor_path, time())
+            source = "Sensor JSON" if telemetry else "Sensor JSON unavailable or stale"
+        else:
+            live_sample = engine.telemetry()
+            telemetry, source = read_libre_sensors()
+            if live_sample:
+                source = "Live Trim JSON + LibreHardwareMonitor" if telemetry else "Live Trim JSON"
+                telemetry.update(live_sample)
+        return (hardware, psutil.cpu_percent(), plan, limits, clocks, telemetry, source,
                 engine.load(engine.state_path), engine.load(engine.backup_path))
 
     def _render_sample(self, result):
-        hardware, usage, plan, limits, clocks, state, backups = result
+        hardware, usage, plan, limits, clocks, telemetry, source, state, backups = result
         if hardware != self.hardware:
             self._recalculated(hardware)
         if self.samples and plan != self.samples[1]:
             self._log("Active power plan changed")
-        self.samples = (usage, plan, limits, clocks)
+        self.samples = (usage, plan, limits, clocks, telemetry, source)
         self._show_monitor()
         profiles = state.get("profiles", {})
         if profiles != self.profile_entries:
@@ -334,8 +352,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
     def _show_monitor(self):
         if not self.samples:
             return
-        usage, plan, limits, clocks = self.samples
-        telemetry = self.engine.telemetry()
+        usage, plan, limits, clocks, telemetry, source = self.samples
 
         def sensor(key, unit):
             value = telemetry.get(key)
@@ -348,6 +365,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         self.monitor.configure(text=self._lines([
             ("CPU Usage", f"{usage:.1f}%"),
             ("Live trim", self.engine.trim_status),
+            ("Sensor source", source),
             ("P-Core Clock (Windows estimate)", self._format_mhz(clocks[0])),
             ("E-Core Clock (Windows estimate)", self._format_mhz(clocks[1])),
             ("Effective Clock", sensor("effective_clock_mhz", "MHz")),
@@ -368,7 +386,8 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             self._finish()
         if self.future is None and self.winfo_ismapped():
             previous_plan = self.samples[1] if self.samples else None
-            self._submit(lambda: self._sample(previous_plan), self._render_sample, operation=False)
+            sensor_path = self.sensor_file.get().strip()
+            self._submit(lambda: self._sample(previous_plan, sensor_path), self._render_sample, operation=False)
         self._timer = self.after(100 if self.future is not None and self.operation else 1500, self._tick)
 
     def apply_language(self):

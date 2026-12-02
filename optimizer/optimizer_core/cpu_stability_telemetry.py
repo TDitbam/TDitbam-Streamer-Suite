@@ -18,22 +18,35 @@ OPTIONAL_METRICS = {
 }
 
 
-def read_telemetry(path, now):
-    """Read one producer-written window. Missing and stale metrics cannot drive a trim."""
+def _read_sample(path, now):
+    """Read one fresh producer-written window."""
+    if not Path(path).is_absolute():
+        return None
     try:
         with Path(path).open("rb") as stream:
             payload = stream.read(8193)
         if len(payload) > 8192:
             return None
         sample = json.loads(payload)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(sample, dict):
         return None
     timestamp = sample.get("timestamp")
     if type(timestamp) not in (float, int) or not now - SAMPLE_MAX_AGE <= timestamp <= now:
         return None
-    for key in ("thermal_throttling", "power_limit_throttling", "cpu_bound"):
+    return sample
+
+
+SENSOR_FLAGS = ("thermal_throttling", "power_limit_throttling")
+
+
+def read_telemetry(path, now):
+    """Missing or stale control metrics cannot drive a trim."""
+    sample = _read_sample(path, now)
+    if sample is None:
+        return None
+    for key in (*SENSOR_FLAGS, "cpu_bound"):
         if type(sample.get(key)) is not bool:
             return None
     for key in ("spike_ratio", "frametime_variance_ms2"):
@@ -42,11 +55,25 @@ def read_telemetry(path, now):
             return None
     if sample["spike_ratio"] > 1:
         return None
-    for key, (minimum, maximum) in OPTIONAL_METRICS.items():
-        value = sample.get(key)
-        if type(value) not in (float, int) or not minimum <= value <= maximum:
+    for key in OPTIONAL_METRICS:
+        if not _valid_metric(key, sample.get(key)):
             sample.pop(key, None)
     return sample
+
+
+def _valid_metric(key, value):
+    minimum, maximum = OPTIONAL_METRICS[key]
+    return type(value) in (float, int) and minimum <= value <= maximum
+
+
+def read_sensor_window(path, now):
+    """Display available sensors without requiring signals used by Live Trim."""
+    sample = _read_sample(path, now)
+    if sample is None:
+        return {}
+    metrics = {key: sample[key] for key in OPTIONAL_METRICS if _valid_metric(key, sample.get(key))}
+    metrics.update({key: sample[key] for key in SENSOR_FLAGS if type(sample.get(key)) is bool})
+    return metrics
 
 
 @dataclass
