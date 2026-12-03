@@ -2,6 +2,7 @@
 
 from dataclasses import asdict
 from time import time
+from tkinter import filedialog
 
 import customtkinter as ctk
 import psutil
@@ -117,7 +118,11 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             self, textvariable=self.telemetry_path,
             placeholder_text=tr("Live trim telemetry JSON or RTSS HML path (optional)"),
         )
-        self.telemetry_entry.grid(row=15, column=0, columnspan=3, sticky="ew", padx=8, pady=4)
+        self.telemetry_entry.grid(row=15, column=0, columnspan=2, sticky="ew", padx=8, pady=4)
+        self.telemetry_browse = ctk.CTkButton(
+            self, text=tr("Browse"), width=90, command=self._browse_telemetry,
+        )
+        self.telemetry_browse.grid(row=15, column=2, sticky="e", padx=8, pady=4)
         self.sensor_file = ctk.StringVar()
         ctk.CTkLabel(self, text=tr("Read-only sensor JSON")).grid(row=16, column=0, sticky="w", padx=8)
         ctk.CTkEntry(
@@ -130,6 +135,20 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         self.log = ctk.CTkTextbox(self, height=90, state="disabled", wrap="word")
         self.log.grid(row=19, column=0, columnspan=3, sticky="ew", padx=8)
         self._update_form()
+
+    def _browse_telemetry(self):
+        path = filedialog.askopenfilename(
+            title=self.app.tr("Select telemetry log"),
+            filetypes=(
+                ("Telemetry logs", "*.hml *.csv *.json"),
+                ("MSI Afterburner HML", "*.hml"),
+                ("CSV", "*.csv"),
+                ("JSON", "*.json"),
+                ("All files", "*.*"),
+            ),
+        )
+        if path:
+            self.telemetry_path.set(path)
 
     @staticmethod
     def _number(value):

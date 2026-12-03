@@ -213,6 +213,8 @@ THAI.update({
     "Affinity off": "ปิดการกำหนดคอร์",
     "Live trim telemetry JSON path (optional)": "พาธไฟล์ JSON ข้อมูลสดสำหรับปรับเพดาน (ไม่บังคับ)",
     "Live trim telemetry JSON or RTSS HML path (optional)": "พาธไฟล์ JSON หรือ RTSS HML สำหรับปรับเพดานสด (ไม่บังคับ)",
+    "Browse": "เลือกไฟล์",
+    "Select telemetry log": "เลือกไฟล์ telemetry",
     "Enter an absolute telemetry file path": "กรอกพาธเต็มของไฟล์ข้อมูลสด",
     "Device type": "ประเภทอุปกรณ์",
     "Desktop": "เดสก์ท็อป",
