@@ -137,6 +137,7 @@ class TrimPolicy:
     last_sample: float = 0
     bad_windows: int = 0
     good_windows: int = 0
+    minimum_mhz: int = 3100
 
     def recommend(self, sample, elapsed):
         if sample is None:
@@ -157,7 +158,7 @@ class TrimPolicy:
         self.good_windows = self.good_windows + 1 if stable else 0
         if elapsed - self.last_changed < TRIM_COOLDOWN:
             return self.current_mhz
-        floor = max(500, self.initial_mhz - 300)
+        floor = max(self.minimum_mhz, self.initial_mhz - 300)
         if self.bad_windows >= BAD_WINDOWS:
             return max(floor, self.current_mhz - FREQUENCY_STEP)
         if self.good_windows >= GOOD_WINDOWS:

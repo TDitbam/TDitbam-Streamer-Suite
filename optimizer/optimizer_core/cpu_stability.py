@@ -323,13 +323,15 @@ class StabilityEngine:
                 original = self._read(plan, values)
             except OSError as error:
                 raise ValueError(f"Unsupported: {error}") from error
-            path = profile.telemetry_path if profile.mode == "Adaptive Stability" else ""
+            path = profile.telemetry_path if profile.mode in ("Adaptive Stability", "Custom") else ""
             self._save_baseline(plan, original, values)
             changed = self._transaction(plan, values, original, plan)
-            if profile.mode == "Adaptive Stability":
+            if profile.mode in ("Adaptive Stability", "Custom") and path:
                 frequency_keys = tuple(SETTINGS["frequency"][band] for band in hardware.classes)
                 initial = values[frequency_keys[0]]
-                policy = TrimPolicy(initial, initial, time(), monotonic())
+                if initial < 3100:
+                    raise ValueError("Live Trim requires a Custom frequency cap of at least 3100 MHz")
+                policy = TrimPolicy(initial, initial, time(), monotonic(), minimum_mhz=3100)
                 self._telemetry = None
                 self._trim = plan, values, frequency_keys, path, policy
                 if path:
