@@ -210,7 +210,7 @@ Adaptive และ Maximum Performance ใช้ Min/Max State 100%, EPP 0% แ�
 ### Two-Stage Adaptive Ceiling
 
 1. **Initial Stability Cap** ใช้ค่า Turbo ที่ยืนยันได้ คูณ 90% สำหรับโน้ตบุ๊กและเครื่องที่ระบุประเภทไม่ได้ หรือ 95% สำหรับเดสก์ท็อป แล้วปัดลงทีละ 100 MHz ด้วยจำนวนเต็ม เช่น E-Core Turbo 3,500 MHz บนโน้ตบุ๊กจะได้เพดาน 3,100 MHz
-2. **Live trim** เปิดใช้โดยระบุพาธเต็มไปยังไฟล์ JSON ของผู้เก็บข้อมูล แล้วกด Apply ใน Adaptive Stability ระบบอ่านข้อมูลทุก 2 วินาทีและเว้นอย่างน้อย 30 วินาทีระหว่างการเปลี่ยนเพดาน ลด 100 MHz เมื่อพบความไม่เสถียร 3 ช่วงติดต่อกัน และคืน 100 MHz เมื่อสัญญาณนิ่ง 12 ช่วงติดต่อกัน ลดรวมได้สูงสุด 300 MHz โดยมีพื้นขั้นต่ำ 500 MHz และคืนได้ถึงเพดานเริ่มต้น
+2. **Live Trim** เลือกไฟล์ MSI Afterburner HML หรือ JSON แล้วกด Apply ใน Adaptive Stability หรือ Custom ระบบลด 100 MHz หลัง Bad 3 รอบติดกัน และคืน 100 MHz หลัง Good 12 รอบติดกัน โดยเว้นอย่างน้อย 1 วินาทีต่อการปรับ ใน Custom เพดานแต่ละกลุ่มลดได้ถึง 3100 MHz และคืนได้ถึงค่าเริ่มต้นของกลุ่มนั้น
 
 ไฟล์ต้องอยู่บนเครื่องเดียวกันและเขียนทับแบบ atomic จากผู้เก็บข้อมูลที่เชื่อถือได้ทุกประมาณ 2 วินาที แหล่งข้อมูลภายนอกเป็นส่วนที่ต้องจัดให้พร้อมก่อนใช้ live trim รุ่นนี้ ตัวอย่างโครงสร้างข้อมูลต่อช่วง
 
@@ -220,12 +220,12 @@ Adaptive และ Maximum Performance ใช้ Min/Max State 100%, EPP 0% แ�
   "thermal_throttling": false,
   "power_limit_throttling": false,
   "cpu_bound": true,
-  "spike_ratio": 0.01,
-  "frametime_variance_ms2": 4.0
+  "fps_median": 100,
+  "fps_p5": 98
 }
 ```
 
-ผู้เก็บข้อมูลจะส่ง `effective_clock_mhz`, `cpu_temperature_c` และ `cpu_package_power_w` เพิ่มได้เมื่อวัดได้จริงเพื่อแสดงในหน้าจอ แทน `timestamp` ด้วย Unix time ณ สิ้นช่วง ข้อมูลเกิน 8 วินาที ค่าซ้ำ หรือข้อมูลที่ไม่ครบจะไม่สร้างคำสั่งปรับใหม่ ตัวเลขในตัวอย่างใช้แสดงรูปแบบไฟล์เท่านั้น ให้คำนวณ `spike_ratio` เป็นสัดส่วนเฟรมที่ช้ากว่า 2 เท่าของ median ของช่วง เกณฑ์ขาลงคือ throttling หรือเมื่อ workload เป็น CPU-bound และสัดส่วน spike ตั้งแต่ 5% หรือ variance ตั้งแต่ 9 ms² เกณฑ์ขาขึ้นคือไม่มี throttling สัดส่วน spike ไม่เกิน 1% และ variance ไม่เกิน 4 ms² หากแยก CPU-bound จาก GPU-bound ไม่ได้ ให้ส่ง `cpu_bound: false` ใช้ **Restore Settings** เพื่อหยุด live trim และคืนค่า AC เดิม พร้อมปิด Auto Apply ของแผนนั้น
+ใช้ Unix time ณ สิ้นช่วงเป็น `timestamp` และส่ง FPS มัธยฐานกับ FPS เปอร์เซ็นไทล์ที่ 5 จากช่วงเดียวกัน Good คือ FPS เปอร์เซ็นไทล์ที่ 5 ตั้งแต่ 95% ของมัธยฐานขึ้นไป Bad คือต่ำกว่าหรือเท่ากับ 85% หรือพบ CPU throttling ช่วงระหว่างสองเกณฑ์จะล้างตัวนับทั้งคู่ เมื่อขาด FPS ระบบรอข้อมูล เว้นแต่ตรวจพบ throttling จริง ข้อมูลอายุเกิน 8 วินาทีจะหมดอายุ
 
 Windows Efficiency Class ใช้จัดกลุ่มคอร์ ส่วนเพดาน Turbo อ่านจากรายการสเปกผู้ผลิตในแอปเท่านั้น เครื่องที่รวม LP E-Core กับ E-Core หรือเครื่อง AMD Multi-CCD ที่ไม่มีเพดานยืนยันรายกลุ่มให้ใช้ Custom โดยเลือกค่าต่ำสุดที่ยืนยันได้ในกลุ่มที่ Windows ควบคุมร่วมกัน ทั้ง IPC, cache และ CCD topology ยังมีผลต่อการเลือกคอร์ [สเปก Intel Core Ultra 7 155H](https://www.intel.com/content/www/us/en/products/sku/236847/intel-core-ultra-7-processor-155h-24m-cache-up-to-4-80-ghz/specifications.html) · [Windows PowerDeterminePlatformRoleEx](https://learn.microsoft.com/en-us/windows/desktop/api/powerbase/nf-powerbase-powerdetermineplatformroleex)
 

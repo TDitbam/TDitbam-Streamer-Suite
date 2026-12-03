@@ -12,7 +12,8 @@ from uuid import UUID
 from .cpu_power_windows import KNOWN_SETTINGS, SETTINGS, WindowsPower, detect_cpu
 
 
-from .cpu_stability_telemetry import SAMPLE_MAX_AGE, TrimPolicy, read_telemetry, read_rtss_frametime
+from .cpu_stability_telemetry import SAMPLE_MAX_AGE, SENSOR_FLAGS, TrimPolicy, fps_ratio, read_telemetry, read_rtss_fps
+from .hwinfo_sensors import read_hwinfo_sensors
 from .live_trim_collector import LiveTrimCollector
 
 
@@ -253,7 +254,7 @@ class StabilityEngine:
         with self.lock:
             if not self._trim:
                 return {}
-            policy = self._trim[-2]
+            policy = self._display_policy
             return {
                 "initial_mhz": policy.initial_mhz,
                 "current_mhz": policy.current_mhz,
@@ -273,7 +274,7 @@ class StabilityEngine:
         with self.lock:
             if self._trim is None:
                 return
-            plan, expected, frequency_keys, path, policy, trim_scope = self._trim
+            plan, expected, frequency_keys, path, policies, trim_scope = self._trim
             try:
                 if self.backend.active_plan() != plan:
                     self._stop_trim("Live trim stopped: power plan changed")
@@ -281,7 +282,8 @@ class StabilityEngine:
                 if not self.backend.on_ac():
                     self._telemetry = None
                     self.trim_status = "Live trim paused: AC power unavailable"
-                    policy.bad_windows = policy.good_windows = 0
+                    for policy in policies.values():
+                        policy.bad_windows = policy.good_windows = 0
                     return
                 now = time() if now is None else now
                 elapsed = monotonic() if elapsed is None else elapsed
@@ -289,36 +291,49 @@ class StabilityEngine:
                     self._telemetry = None
                     self.trim_status = "Live trim paused: PresentMon unavailable"
                     return
-                sample = (self._collector.sample() if self._collector is not None
-                          else (read_rtss_frametime(path, now) if path.lower().endswith((".csv", ".hml"))
-                                else read_telemetry(path, now)))
-                self._telemetry = sample if sample and sample["timestamp"] > policy.started_at else None
-                self.trim_status = ("Live trim is monitoring" if sample
-                                    else "Live trim paused: waiting for fresh telemetry")
-                target = policy.recommend(sample, elapsed)
-                if target == policy.current_mhz:
+                if path.lower().endswith((".csv", ".hml")):
+                    sample = read_rtss_fps(path, now)
+                    if sample:
+                        sensors = read_hwinfo_sensors()
+                        sample.update({key: sensors[key] for key in SENSOR_FLAGS if key in sensors})
+                else:
+                    sample = self._collector.sample() if self._collector else read_telemetry(path, now)
+                fresh_sample = None
+                if sample and sample["timestamp"] > self._display_policy.started_at and 0 <= now - sample["timestamp"] <= SAMPLE_MAX_AGE:
+                    if fps_ratio(sample) is not None or any(sample.get(key) is True for key in SENSOR_FLAGS):
+                        fresh_sample = sample
+                self._telemetry = fresh_sample
+                self.trim_status = ("Live trim is monitoring" if fresh_sample
+                                    else "Live trim paused: waiting for fresh FPS")
+                # Never feed stale HML/JSON data into the policy. It must not
+                # increment Bad/Good windows when the producer stopped.
+                keys = frequency_keys
+                if trim_scope == "Auto" and fresh_sample:
+                    # Prefer P for FPS changes. For throttling without a known
+                    # CPU bottleneck, trim E first to keep P headroom.
+                    throttling = any(fresh_sample.get(key) is True for key in SENSOR_FLAGS)
+                    keys = frequency_keys[:1] if throttling and not fresh_sample.get("cpu_bound") else frequency_keys[-1:]
+                values = {}
+                for key, policy in policies.items():
+                    if key not in keys:
+                        policy.bad_windows = policy.good_windows = 0
+                        continue
+                    self._display_policy = policy
+                    target = policy.recommend(fresh_sample, elapsed)
+                    if target != policy.current_mhz:
+                        values[key] = target
+                if not values:
                     return
                 if self._read(plan, expected) != expected:
                     self._stop_trim("Live trim stopped: AC settings changed externally")
                     return
-                selected_key = None
-                if trim_scope == "Auto":
-                    selected_key = frequency_keys[-1] if sample and sample.get("cpu_bound") else frequency_keys[0]
-                elif trim_scope == "P-Core":
-                    selected_key = frequency_keys[-1]
-                elif trim_scope == "E-Core":
-                    selected_key = frequency_keys[0]
-                values = dict(expected)
-                if selected_key is not None:
-                    values[selected_key] = target
-                else:
-                    values.update(dict.fromkeys(frequency_keys, target))
-                original = dict(expected)
+                original = {key: expected[key] for key in values}
                 self._save_baseline(plan, original, values)
                 self._transaction(plan, values, original, plan)
                 expected.update(values)
-                policy.applied(target, elapsed)
-                self.logger.info("Adaptive live trim: %d MHz (%s)", target, plan)
+                for key, target in values.items():
+                    policies[key].applied(target, elapsed)
+                    self.logger.info("Live trim class %d: %d MHz (%s)", SETTINGS["frequency"].index(key), target, plan)
             except (OSError, ValueError, RuntimeError) as error:
                 self._stop_trim("Live trim stopped: power update failed")
                 self.logger.warning("Adaptive live trim failed: %s", error)
@@ -350,17 +365,24 @@ class StabilityEngine:
             except OSError as error:
                 raise ValueError(f"Unsupported: {error}") from error
             path = profile.telemetry_path if profile.mode in ("Adaptive Stability", "Custom") else ""
+            frequency_keys = tuple(SETTINGS["frequency"][band] for band in hardware.classes)
+            if profile.mode == "Custom" and profile.affinity == "P-Core":
+                frequency_keys = frequency_keys[-1:]
+            elif profile.mode == "Custom" and profile.affinity == "E-Core":
+                frequency_keys = frequency_keys[:-1]
+            if path and profile.mode == "Custom" and any(values[key] < 3100 for key in frequency_keys):
+                raise ValueError("Live Trim requires Custom frequency caps of at least 3100 MHz")
             self._save_baseline(plan, original, values)
             changed = self._transaction(plan, values, original, plan)
             if profile.mode in ("Adaptive Stability", "Custom") and path:
-                frequency_keys = tuple(SETTINGS["frequency"][band] for band in hardware.classes)
-                initial = values[frequency_keys[0]]
-                if initial < 3100:
-                    raise ValueError("Live Trim requires a Custom frequency cap of at least 3100 MHz")
-                policy = TrimPolicy(initial, initial, time(), monotonic(), minimum_mhz=3100)
+                started, elapsed = time(), monotonic()
+                policies = {key: TrimPolicy(values[key], values[key], started, elapsed,
+                                            minimum_mhz=3100 if profile.mode == "Custom" else max(500, values[key] - 300))
+                            for key in frequency_keys}
+                self._display_policy = policies[frequency_keys[-1]]
                 self._telemetry = None
                 trim_scope = profile.affinity if profile.mode == "Custom" else "Both"
-                self._trim = plan, values, frequency_keys, path, policy, trim_scope
+                self._trim = plan, values, frequency_keys, path, policies, trim_scope
                 if path:
                     self.trim_status = "Live trim paused: waiting for fresh telemetry"
                 else:

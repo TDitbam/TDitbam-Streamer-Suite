@@ -2,11 +2,12 @@ import json
 import logging
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
 from optimizer.optimizer_core.cpu_power_windows import SETTINGS
-from optimizer.optimizer_core.cpu_stability_telemetry import read_telemetry
+from optimizer.optimizer_core.cpu_stability_telemetry import read_rtss_fps, read_telemetry
 from optimizer.optimizer_core.cpu_stability import (
     Hardware, Profile, StabilityEngine, calculate_target_frequency,
 )
@@ -81,6 +82,8 @@ class StabilityTests(unittest.TestCase):
             "thermal_throttling": False,
             "power_limit_throttling": False,
             "cpu_bound": True,
+            "fps_median": 100,
+            "fps_p5": 99,
             "spike_ratio": 0.005,
             "frametime_variance_ms2": 2.0,
         }
@@ -107,6 +110,46 @@ class StabilityTests(unittest.TestCase):
         for invalid in (499, -1, 3500.0):
             with self.assertRaises(ValueError):
                 calculate_target_frequency(invalid)
+
+    def test_hml_uses_real_fps_even_without_frametime(self):
+        path = self.telemetry.with_suffix(".hml")
+        start = 1_790_000_000
+        for extra_header, extra_value in (("", ""), (",Frametime", ",N/A")):
+            with self.subTest(header=extra_header):
+                def record(second, fps):
+                    stamp = datetime.fromtimestamp(start + second).strftime("%d-%m-%Y %H:%M:%S")
+                    return f"80,{stamp},{fps},67{extra_value}\n"
+                data = f"02,date,Framerate,CPU temperature{extra_header}\n"
+                data += "".join(record(i, 100) for i in range(5))
+                path.write_text(data)
+                sample = read_rtss_fps(path, start + 4)
+                self.assertEqual((100, 100), (sample["fps_median"], sample["fps_p5"]))
+                self.assertIsNone(read_rtss_fps(path, start + 20))
+                path.write_text(data + record(5, "N/A"))
+                sensors = read_rtss_fps(path, start + 5)
+                self.assertNotIn("fps_p5", sensors)
+                self.assertEqual(67, sensors["cpu_temperature_c"])
+
+    def test_custom_auto_respects_class_caps_and_missing_fps(self):
+        from unittest.mock import patch
+        with patch("optimizer.optimizer_core.cpu_stability.time", return_value=1000), patch(
+            "optimizer.optimizer_core.cpu_stability.monotonic", return_value=0
+        ):
+            self.engine.apply(Profile(mode="Custom", affinity="Auto", p_mhz=4100, e_mhz=3500,
+                                      telemetry_path=str(self.telemetry)))
+        e, p = SETTINGS["frequency"][:2]
+        for i in range(1, 13):
+            self.telemetry_sample(i, fps_p5=80)
+        self.assertEqual((3500, 3700), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
+        for i in range(13, 25):
+            self.telemetry_sample(i, fps_p5=None, spike_ratio=1.0)
+        self.assertEqual(3700, self.power.read(self.plan, p))
+        self.assertEqual(0, self.engine.trim_snapshot()["bad_windows"])
+        for i in range(25, 37):
+            self.telemetry_sample(i, spike_ratio=1.0)
+        self.assertEqual(3800, self.power.read(self.plan, p))
+        self.engine.update_trim(now=1036, elapsed=37)
+        self.assertEqual(0, self.engine.trim_snapshot()["good_windows"])
 
     def test_platform_multipliers(self):
         self.cpu.platform = "Laptop"
@@ -162,7 +205,8 @@ class StabilityTests(unittest.TestCase):
         self.start_trim()
         self.assertFalse(self.engine.backup_path.exists())
         for seconds in (26, 28, 30):
-            self.telemetry_sample(seconds, cpu_bound=True, spike_ratio=0.06)
+            self.telemetry_sample(seconds, fps_p5=80)
+        self.assertEqual(3400, self.power.read(self.plan, SETTINGS["frequency"][0]))
         self.engine.restore()
         self.assertEqual(baseline, self.power.values[self.plan])
 

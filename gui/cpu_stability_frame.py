@@ -11,7 +11,7 @@ from optimizer.optimizer_core.cpu_stability import Profile
 from optimizer.optimizer_core.cpu_power_windows import SETTINGS
 from optimizer.optimizer_core.cpu_sensor_monitor import read_libre_sensors
 from optimizer.optimizer_core.hwinfo_sensors import read_hwinfo_sensors
-from optimizer.optimizer_core.cpu_stability_telemetry import read_sensor_window, read_rtss_frametime
+from optimizer.optimizer_core.cpu_stability_telemetry import read_sensor_window, read_rtss_fps
 
 from .ui_theme import section_heading
 
@@ -398,15 +398,14 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         except (OSError, ValueError):
             limits = {}
         if sensor_path:
-            telemetry = (read_rtss_frametime(sensor_path, time())
-                         if sensor_path.lower().endswith((".hml", ".csv"))
+            is_hml = sensor_path.lower().endswith((".hml", ".csv"))
+            telemetry = (read_rtss_fps(sensor_path, time())
+                         if is_hml
                          else read_sensor_window(sensor_path, time())) or {}
+            sources = (["Afterburner HML" if is_hml else "Sensor JSON"] if telemetry else [])
             hwinfo = read_hwinfo_sensors()
             for key, value in hwinfo.items():
                 telemetry.setdefault(key, value)
-            sources = []
-            if telemetry:
-                sources.append("RTSS Frametime" if sensor_path.lower().endswith((".hml", ".csv")) else "Sensor JSON")
             if hwinfo:
                 sources.append("HWiNFO")
             source = " + ".join(sources) if sources else "Sensor JSON unavailable or stale"
@@ -479,6 +478,9 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             ("P-Core Clock (Windows estimate)", self._format_mhz(clocks[0])),
             ("E-Core Clock (Windows estimate)", self._format_mhz(clocks[1])),
             ("Effective Clock", sensor("effective_clock_mhz", "MHz")),
+            ("CPU Clock", sensor("cpu_clock_mhz", "MHz")),
+            ("Median FPS", sensor("fps_median", "FPS")),
+            ("P5 FPS", sensor("fps_p5", "FPS")),
             ("CPU Temperature", sensor("cpu_temperature_c", "°C")),
             ("CPU Package Power", sensor("cpu_package_power_w", "W")),
             ("Thermal Throttling", flag("thermal_throttling")),

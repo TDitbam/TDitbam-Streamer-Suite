@@ -4,7 +4,9 @@ import json
 import math
 import csv
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
+from statistics import median
 
 
 SAMPLE_MAX_AGE = 8
@@ -13,6 +15,7 @@ BAD_WINDOWS = 3
 GOOD_WINDOWS = 12
 FREQUENCY_STEP = 100
 OPTIONAL_METRICS = {
+    "cpu_clock_mhz": (0, 20_000),
     "effective_clock_mhz": (0, 20_000),
     "cpu_temperature_c": (-50, 150),
     "cpu_package_power_w": (0, 2_000),
@@ -42,104 +45,87 @@ def _read_sample(path, now):
 SENSOR_FLAGS = ("thermal_throttling", "power_limit_throttling")
 
 
+def fps_ratio(sample):
+    median_fps = sample.get("fps_median")
+    low_fps = sample.get("fps_p5")
+    for value in (median_fps, low_fps):
+        if type(value) not in (int, float) or not 0 < value <= 1_000_000:
+            return None
+    return low_fps / median_fps if low_fps <= median_fps else None
+
+
 def read_telemetry(path, now):
-    """Missing or stale control metrics cannot drive a trim."""
     sample = _read_sample(path, now)
-    if sample is None:
+    if sample is None or (fps_ratio(sample) is None and
+                          not any(sample.get(key) is True for key in SENSOR_FLAGS)):
         return None
     for key in (*SENSOR_FLAGS, "cpu_bound"):
         if type(sample.get(key)) is not bool:
-            return None
-    for key in ("spike_ratio", "frametime_variance_ms2"):
-        value = sample.get(key)
-        if type(value) not in (float, int) or not 0 <= value < math.inf:
-            return None
-    if sample["spike_ratio"] > 1:
-        return None
+            sample.pop(key, None)
     for key in OPTIONAL_METRICS:
         if not _valid_metric(key, sample.get(key)):
             sample.pop(key, None)
     return sample
 
 
-def read_rtss_frametime(path, now):
-    """Convert an RTSS CSV frametime log into the safe Live Trim sample shape."""
+def read_rtss_fps(path, now):
+    """Read the latest complete Afterburner observations without scanning the whole log."""
     if not path or not Path(path).is_absolute():
         return None
     try:
-        with Path(path).open("r", encoding="utf-8-sig", errors="replace", newline="") as stream:
-            rows = list(csv.reader(stream))
-        header = next((row for row in rows if row and row[0].strip() == "02"), None)
-        if not header:
+        with Path(path).open("rb") as stream:
+            head = stream.read(65536)
+            columns = next(row for row in csv.reader(head.decode("utf-8-sig", "replace").splitlines())
+                           if row and row[0].strip() == "02")
+            indices = {name.strip().casefold(): i for i, name in enumerate(columns)}
+            end = stream.seek(0, 2)
+            start = max(0, end - 262144)
+            stream.seek(start)
+            if start:
+                stream.readline(262144)
+            tail = stream.read(end - stream.tell()).rsplit(b"\n", 1)
+        if len(tail) < 2:
             return None
-        try:
-            frame_index = next(i for i, name in enumerate(header) if name.strip().casefold() == "frametime")
-        except StopIteration:
-            return None
-        try:
-            fps_index = next(i for i, name in enumerate(header) if name.strip().casefold() == "framerate")
-        except StopIteration:
-            fps_index = None
-        values = []
+        rows = list(csv.reader(tail[0].decode("utf-8-sig", "replace").splitlines()))
         fps_values = []
-        latest = None
-        # Use only the newest samples so old loading spikes in a growing HML
-        # cannot keep the current game marked unstable.
-        for row in rows[-60:]:
-            if not row or row[0].strip() != "80" or len(row) <= frame_index:
-                continue
+        previous = None
+        sample = {}
+        for row in reversed(rows):
+            if not row or row[0].strip() != "80":
+                break
+            stamp = datetime.strptime(row[1].strip(), "%d-%m-%Y %H:%M:%S").timestamp()
+            if previous is None:
+                if not now - SAMPLE_MAX_AGE <= stamp <= now:
+                    return None
+                sample["timestamp"] = stamp
+                for column, key in (("cpu temperature", "cpu_temperature_c"),
+                                    ("cpu power", "cpu_package_power_w"),
+                                    ("cpu clock", "cpu_clock_mhz")):
+                    if column in indices and indices[column] < len(row):
+                        try:
+                            value = float(row[indices[column]])
+                        except ValueError:
+                            continue
+                        if _valid_metric(key, value):
+                            sample[key] = value
+            elif not 0 < previous - stamp <= SAMPLE_MAX_AGE:
+                break
             try:
-                value = float(row[frame_index].strip())
-                if value <= 0 and fps_index is not None and len(row) > fps_index:
-                    fps = float(row[fps_index].strip())
-                    if fps > 0:
-                        value = 1000.0 / fps
-            except (TypeError, ValueError):
-                continue
-            if 0 < value < 2000:
-                values.append(value)
-                latest = row
-            if fps_index is not None and len(row) > fps_index:
-                try:
-                    fps_value = float(row[fps_index].strip())
-                    if fps_value > 0:
-                        fps_values.append(fps_value)
-                except ValueError:
-                    pass
-        # HML is sampled about once per second; five rows is enough to start
-        # monitoring while TrimPolicy still requires repeated windows to act.
-        if len(values) < 5:
-            return None
-        ordered = sorted(values)
-        middle = ordered[len(ordered) // 2]
-        p95 = ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))]
-        variance = sum((value - middle) ** 2 for value in values) / len(values)
-        try:
-            sample_timestamp = Path(path).stat().st_mtime
-        except OSError:
-            sample_timestamp = now
-        sample = {"timestamp": sample_timestamp, "thermal_throttling": False, "power_limit_throttling": False,
-                "cpu_bound": True, "spike_ratio": sum(value > middle * 2 for value in values) / len(values),
-                "frametime_variance_ms2": variance,
-                "frametime_median_ms": middle,
-                "frametime_p95_ms": p95}
-        if fps_values:
-            fps_ordered = sorted(fps_values)
-            sample["fps_median"] = fps_ordered[len(fps_ordered) // 2]
-            sample["fps_p5"] = fps_ordered[max(0, int(len(fps_ordered) * 0.05))]
-        if latest:
-            for label, key, minimum, maximum in (("CPU temperature", "cpu_temperature_c", -50, 150),
-                                                 ("CPU power", "cpu_package_power_w", 0, 2000),
-                                                 ("CPU clock", "effective_clock_mhz", 0, 20000)):
-                try:
-                    index = next(i for i, name in enumerate(header) if name.strip().casefold() == label.casefold())
-                    number = float(latest[index].strip())
-                    if minimum <= number <= maximum:
-                        sample[key] = number
-                except (StopIteration, IndexError, ValueError):
-                    pass
-        return sample
-    except OSError:
+                fps = float(row[indices["framerate"]])
+            except (KeyError, ValueError, IndexError):
+                break
+            if not 0 < fps <= 1_000_000:
+                break
+            fps_values.append(fps)
+            previous = stamp
+            if len(fps_values) == 60:
+                break
+        if len(fps_values) >= 5:
+            fps_values.sort()
+            sample["fps_median"] = median(fps_values)
+            sample["fps_p5"] = fps_values[math.ceil(len(fps_values) * 0.05) - 1]
+        return sample or None
+    except (OSError, ValueError, IndexError, StopIteration, csv.Error, OverflowError):
         return None
 
 
@@ -179,31 +165,15 @@ class TrimPolicy:
         if timestamp - self.last_sample > SAMPLE_MAX_AGE:
             self.bad_windows = self.good_windows = 0
         self.last_sample = timestamp
-        throttling = sample["thermal_throttling"] or sample["power_limit_throttling"]
-        spikes = sample["spike_ratio"]
-        variance = sample["frametime_variance_ms2"]
-        fps_median = sample.get("fps_median")
-        fps_p5 = sample.get("fps_p5")
-        fps_ratio = (fps_p5 / fps_median) if fps_median and fps_p5 else None
-        if fps_ratio is None:
-            # Legacy JSON compatibility; HML uses FPS as the primary signal.
-            median_ms = sample.get("frametime_median_ms", 0) or 0
-            p95_ms = sample.get("frametime_p95_ms", 0) or 0
-            relative_jitter = (p95_ms / median_ms) if median_ms else None
-            unstable = throttling or (sample["cpu_bound"] and (
-                (spikes >= 0.05 or relative_jitter >= 1.80) if relative_jitter is not None
-                else (spikes >= 0.05 or variance >= 9.0)))
-            stable = not throttling and ((spikes <= 0.05 and relative_jitter <= 1.60)
-                                         if relative_jitter is not None
-                                         else (spikes <= 0.01 and variance <= 4.0))
-        else:
-            unstable = throttling or fps_ratio <= 0.85
-            stable = not throttling and fps_ratio >= 0.95
+        throttling = any(sample.get(key) is True for key in SENSOR_FLAGS)
+        ratio = fps_ratio(sample)
+        unstable = throttling or (ratio is not None and ratio <= 0.85)
+        stable = not throttling and ratio is not None and ratio >= 0.95
         self.bad_windows = self.bad_windows + 1 if unstable else 0
         self.good_windows = self.good_windows + 1 if stable else 0
         if elapsed - self.last_changed < TRIM_COOLDOWN:
             return self.current_mhz
-        floor = max(self.minimum_mhz, self.initial_mhz - 300)
+        floor = self.minimum_mhz
         if self.bad_windows >= BAD_WINDOWS:
             return max(floor, self.current_mhz - FREQUENCY_STEP)
         if self.good_windows >= GOOD_WINDOWS:
