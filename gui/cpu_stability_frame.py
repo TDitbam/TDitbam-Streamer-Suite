@@ -432,7 +432,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
 
         self.monitor.configure(text=self._lines([
             ("CPU Usage", f"{usage:.1f}%"),
-            ("Live trim", self.engine.trim_status),
+            ("Live trim status", self.engine.trim_status),
             ("Sensor source", source),
             ("P-Core Clock (Windows estimate)", self._format_mhz(clocks[0])),
             ("E-Core Clock (Windows estimate)", self._format_mhz(clocks[1])),

@@ -218,6 +218,7 @@ THAI.update({
     "Laptop": "โน้ตบุ๊ก",
     "Unknown": "ไม่ทราบ",
     "Live trim": "การปรับเพดานระหว่างเล่น",
+    "Live trim status": "สถานะการปรับเพดานสด",
     "Live trim is off": "ปิด",
     "Live trim is monitoring": "กำลังติดตามข้อมูลสด",
     "Live trim paused: waiting for fresh telemetry": "พักระหว่างรอข้อมูลสด",
