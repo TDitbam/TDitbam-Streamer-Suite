@@ -81,6 +81,7 @@ def read_rtss_frametime(path, now):
         except StopIteration:
             fps_index = None
         values = []
+        fps_values = []
         latest = None
         # Use only the newest samples so old loading spikes in a growing HML
         # cannot keep the current game marked unstable.
@@ -98,6 +99,13 @@ def read_rtss_frametime(path, now):
             if 0 < value < 2000:
                 values.append(value)
                 latest = row
+            if fps_index is not None and len(row) > fps_index:
+                try:
+                    fps_value = float(row[fps_index].strip())
+                    if fps_value > 0:
+                        fps_values.append(fps_value)
+                except ValueError:
+                    pass
         # HML is sampled about once per second; five rows is enough to start
         # monitoring while TrimPolicy still requires repeated windows to act.
         if len(values) < 5:
@@ -115,6 +123,10 @@ def read_rtss_frametime(path, now):
                 "frametime_variance_ms2": variance,
                 "frametime_median_ms": middle,
                 "frametime_p95_ms": p95}
+        if fps_values:
+            fps_ordered = sorted(fps_values)
+            sample["fps_median"] = fps_ordered[len(fps_ordered) // 2]
+            sample["fps_p5"] = fps_ordered[max(0, int(len(fps_ordered) * 0.05))]
         if latest:
             for label, key, minimum, maximum in (("CPU temperature", "cpu_temperature_c", -50, 150),
                                                  ("CPU power", "cpu_package_power_w", 0, 2000),
@@ -170,15 +182,23 @@ class TrimPolicy:
         throttling = sample["thermal_throttling"] or sample["power_limit_throttling"]
         spikes = sample["spike_ratio"]
         variance = sample["frametime_variance_ms2"]
-        median_ms = sample.get("frametime_median_ms", 0) or 0
-        p95_ms = sample.get("frametime_p95_ms", 0) or 0
-        relative_jitter = (p95_ms / median_ms) if median_ms > 0 else None
-        unstable = throttling or (sample["cpu_bound"] and (
-            (spikes >= 0.10 or relative_jitter >= 1.80) if relative_jitter is not None
-            else (spikes >= 0.05 or variance >= 9.0)))
-        stable = not throttling and ((spikes <= 0.05 and relative_jitter <= 1.60)
-                                     if relative_jitter is not None
-                                     else (spikes <= 0.01 and variance <= 4.0))
+        fps_median = sample.get("fps_median")
+        fps_p5 = sample.get("fps_p5")
+        fps_ratio = (fps_p5 / fps_median) if fps_median and fps_p5 else None
+        if fps_ratio is None:
+            # Legacy JSON compatibility; HML uses FPS as the primary signal.
+            median_ms = sample.get("frametime_median_ms", 0) or 0
+            p95_ms = sample.get("frametime_p95_ms", 0) or 0
+            relative_jitter = (p95_ms / median_ms) if median_ms else None
+            unstable = throttling or (sample["cpu_bound"] and (
+                (spikes >= 0.05 or relative_jitter >= 1.80) if relative_jitter is not None
+                else (spikes >= 0.05 or variance >= 9.0)))
+            stable = not throttling and ((spikes <= 0.05 and relative_jitter <= 1.60)
+                                         if relative_jitter is not None
+                                         else (spikes <= 0.01 and variance <= 4.0))
+        else:
+            unstable = throttling or fps_ratio <= 0.85
+            stable = not throttling and fps_ratio >= 0.95
         self.bad_windows = self.bad_windows + 1 if unstable else 0
         self.good_windows = self.good_windows + 1 if stable else 0
         if elapsed - self.last_changed < TRIM_COOLDOWN:
