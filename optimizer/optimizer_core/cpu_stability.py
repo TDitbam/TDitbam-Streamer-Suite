@@ -273,7 +273,7 @@ class StabilityEngine:
         with self.lock:
             if self._trim is None:
                 return
-            plan, expected, frequency_keys, path, policy = self._trim
+            plan, expected, frequency_keys, path, policy, trim_scope = self._trim
             try:
                 if self.backend.active_plan() != plan:
                     self._stop_trim("Live trim stopped: power plan changed")
@@ -301,8 +301,19 @@ class StabilityEngine:
                 if self._read(plan, expected) != expected:
                     self._stop_trim("Live trim stopped: AC settings changed externally")
                     return
-                values = dict.fromkeys(frequency_keys, target)
-                original = {key: expected[key] for key in frequency_keys}
+                selected_key = None
+                if trim_scope == "Auto":
+                    selected_key = frequency_keys[-1] if sample and sample.get("cpu_bound") else frequency_keys[0]
+                elif trim_scope == "P-Core":
+                    selected_key = frequency_keys[-1]
+                elif trim_scope == "E-Core":
+                    selected_key = frequency_keys[0]
+                values = dict(expected)
+                if selected_key is not None:
+                    values[selected_key] = target
+                else:
+                    values.update(dict.fromkeys(frequency_keys, target))
+                original = dict(expected)
                 self._save_baseline(plan, original, values)
                 self._transaction(plan, values, original, plan)
                 expected.update(values)
@@ -325,9 +336,9 @@ class StabilityEngine:
         with self.lock:
             self.backend.require_admin()
             hardware = self._validate_hardware(expected_hardware)
-            if profile.affinity not in ("All Available Cores", "Optimizer Rules", "P-Core", "E-Core"):
+            if profile.affinity not in ("All Available Cores", "Optimizer Rules", "Auto", "P-Core", "E-Core"):
                 raise ValueError("Invalid affinity")
-            mode = profile.affinity if profile.mode == "Custom" else "All Available Cores"
+            mode = profile.affinity if profile.mode == "Custom" and profile.affinity != "Auto" else "All Available Cores"
             if mode == "E-Core" and not hardware.hybrid:
                 raise ValueError("E-Core affinity requires a hybrid CPU")
             plan = self.backend.active_plan()
@@ -348,7 +359,8 @@ class StabilityEngine:
                     raise ValueError("Live Trim requires a Custom frequency cap of at least 3100 MHz")
                 policy = TrimPolicy(initial, initial, time(), monotonic(), minimum_mhz=3100)
                 self._telemetry = None
-                self._trim = plan, values, frequency_keys, path, policy
+                trim_scope = profile.affinity if profile.mode == "Custom" else "Auto"
+                self._trim = plan, values, frequency_keys, path, policy, trim_scope
                 if path:
                     self.trim_status = "Live trim paused: waiting for fresh telemetry"
                 else:

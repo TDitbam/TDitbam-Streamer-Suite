@@ -17,7 +17,7 @@ from .ui_theme import section_heading
 
 
 MODES = ("Adaptive Stability", "Maximum Performance", "Custom")
-AFFINITIES = ("All Available Cores", "Optimizer Rules", "P-Core", "E-Core")
+AFFINITIES = ("All Available Cores", "Optimizer Rules", "Auto", "P-Core", "E-Core")
 
 
 class CPUStabilityFrame(ctk.CTkScrollableFrame):
