@@ -1,4 +1,8 @@
-# 🎙️ TDitbam Streamer Suite (v3.6.10)
+# 🎙️ TDitbam Streamer Suite (v3.6.11)
+
+## v3.6.11 — กฎคอร์รายเกมและเซนเซอร์ HWiNFO
+
+เลือก **Use game core rule** เพื่อให้เกมยึดกฎ P-Core หรือ E-Core ของตัวเองเมื่อเปิด CPU Stability ได้ Log แสดงกฎ แหล่งที่เลือกคอร์ และ mask ที่ใช้ หน้า CPU Stability รองรับ HWiNFO Shared Memory แบบอ่านอย่างเดียว
 
 ## v3.6.10 — อ่านเซนเซอร์แยกจาก Live Trim
 
@@ -40,8 +44,8 @@
 - Performance แสดง P-Core/E-Core, RAM, GPU และตารางโปรแกรมที่ใช้ CPU/RAM/GPU สูงสุดแบบเรียลไทม์
 - Logs ยังอยู่ใน Dashboard และแยกย่อยเป็น All Logs, Bot Live Chat และ Optimizer
 - ปรับ WinGet Manager เป็น UI แบบกระชับ มีสถานะคำสั่ง ค้นหา/ติดตั้งด้วย Enter และป้องกันคำสั่งทำงานซ้อนกัน
-- Build v3.6.10 ใช้โหมดโฟลเดอร์แยก: `dist/StreamerSuite/StreamerSuite.exe` และไฟล์ประกอบอยู่ใน `parts/` เพื่ออัปเดตเป็นส่วนได้ง่าย
-- Installer v3.6.10 เป็น Setup `.exe` ไฟล์เดียว พร้อมไฟล์ SHA-256 สำหรับตรวจสอบความสมบูรณ์
+- Build v3.6.11 ใช้โหมดโฟลเดอร์แยก: `dist/StreamerSuite/StreamerSuite.exe` และไฟล์ประกอบอยู่ใน `parts/` เพื่ออัปเดตเป็นส่วนได้ง่าย
+- Installer v3.6.11 เป็น Setup `.exe` ไฟล์เดียว พร้อมไฟล์ SHA-256 สำหรับตรวจสอบความสมบูรณ์
 - หน้า Optimizer เพิ่มโปรแกรมได้จากรายชื่อโปรเซสที่กำลังรัน พร้อมแยกโหมด Quick Add และ Manual Entry
 - ปรับประสิทธิภาพ UI: ย้าย CPU/RAM/GPU monitoring และ process scan ไป background, cache topology และรวมการอัปเดต UI/log เป็นชุด
 - Quick Add ค้นหาโปรเซสได้ทันทีขณะพิมพ์ และรีเฟรชรายการอัตโนมัติทุก 5 วินาที
@@ -97,7 +101,7 @@
 
 ### สำหรับผู้ใช้งานทั่วไป (Standard Users)
 1. ไปที่โฟลเดอร์ `installer/`
-2. รันไฟล์ `TDitbam-Streamer-Suite-Setup-v3.6.10.exe`
+2. รันไฟล์ `TDitbam-Streamer-Suite-Setup-v3.6.11.exe`
 3. ทำตามขั้นตอนการติดตั้งบนหน้าจอ
 
 ### สำหรับนักพัฒนา (Developers)
@@ -120,8 +124,8 @@ powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 หาก PowerShell ปัจจุบันไม่ได้รันเป็น Administrator สคริปต์จะเปิดหน้าต่าง UAC และเริ่ม build ใหม่ด้วยสิทธิ์ผู้ดูแลระบบอัตโนมัติ
 
 - App แบบแยกไฟล์: `dist\StreamerSuite\StreamerSuite.exe` + `dist\StreamerSuite\parts\`
-- Installer ไฟล์เดียว: `installer\TDitbam-Streamer-Suite-Setup-v3.6.10.exe`
-- Checksum: `installer\TDitbam-Streamer-Suite-Setup-v3.6.10-SHA256.txt`
+- Installer ไฟล์เดียว: `installer\TDitbam-Streamer-Suite-Setup-v3.6.11.exe`
+- Checksum: `installer\TDitbam-Streamer-Suite-Setup-v3.6.11-SHA256.txt`
 
 ---
 
@@ -184,7 +188,7 @@ Adaptive และ Maximum Performance ใช้ Min/Max State 100%, EPP 0% แ�
 
 ### เปิด–ปิดการกำหนดคอร์รายเกม
 
-ใน **Optimizer → Programs** ใช้สวิตช์ **CPU Affinity** ที่แถวโปรแกรม หรือเลือกเกมจากรายการใน **Supported Games** แล้วใช้สวิตช์เดียวกัน ค่าจะบันทึกตามชื่อไฟล์ executable และเปิดเป็นค่าเริ่มต้น เมื่อปิด Optimizer จะข้ามการกำหนดคอร์จากทั้งกฎเดิมและ CPU Stability Engine แต่ยังใช้ Process Priority เดิม เกมที่กำลังรันจะได้ affinity ก่อนปรับกลับในรอบถัดไป หาก Optimizer ของแอปที่เปิดอยู่นี้เป็นผู้กำหนดคอร์และ affinity ยังตรงกับค่าที่เคยตั้ง
+ใน **Optimizer → Programs** หรือ **Supported Games** เลือก **Follow stability profile** (ค่าเริ่มต้น) เพื่อให้โปรไฟล์เลือกคอร์ เมื่อไม่มีโปรไฟล์กำหนดคอร์จะใช้กฎเกม เลือก **Use game core rule** เพื่อยึดกฎของเกมนั้นแม้โปรไฟล์เลือกทุกคอร์ หรือ **Affinity off** เพื่อปิดการกำหนดคอร์ของเกม การเปลี่ยนมีผลกับรอบถัดไปของ Optimizer และยังใช้ Process Priority ตามกฎเดิม เมื่อปิด ระบบจะคืน affinity เดิมหากค่าปัจจุบันยังตรงกับที่แอปเคยตั้งไว้
 
 ### Two-Stage Adaptive Ceiling
 
@@ -229,5 +233,6 @@ Windows Efficiency Class ใช้จัดกลุ่มคอร์ ส่ว
 ช่อง **Sensor source** แสดงว่าแอปอ่านค่าจากที่ใด การอ่านเซนเซอร์ทำงานเมื่อเปิดแท็บ CPU Stability และไม่ต้องกด Apply หรือเปิด Live Trim
 
 - หากใช้ LibreHardwareMonitor ที่เปิดเซิร์ฟเวอร์สำหรับดูเซนเซอร์อยู่ ให้จำกัดการฟังไว้ที่ `127.0.0.1:8085` แอปส่งเฉพาะคำขออ่าน `/data.json` และจะแสดง CPU Package Temperature, CPU Package Power และค่า Effective Clock เฉลี่ยเมื่อพบเซนเซอร์ที่ระบุชัดเจน [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
+- เปิด Sensors และ Shared Memory Support ใน HWiNFO ที่ติดตั้งแยกเพื่อดู Average Effective Clock และสถานะ Package/Ring Thermal Throttling กับ Power Limit Exceeded เมื่อ CPU ส่งค่า การอ่านผ่าน RAM ไม่สร้างไฟล์ log เซนเซอร์ ค่าที่ขาดจะอ่านจาก LibreHardwareMonitor ได้ รุ่น HWiNFO64 ฟรีจำกัดการเปิด shared memory ครั้งละ 12 ชั่วโมง และผู้ผลิตกำหนดสิทธิ์การใช้งานเชิงพาณิชย์แยกต่างหาก [เงื่อนไข HWiNFO](https://www.hwinfo.com/licenses/)
 - หากมีตัวเก็บเซนเซอร์ที่ส่ง JSON อยู่แล้ว กรอกพาธเต็มในช่อง **Read-only sensor JSON** ข้อมูลต้องมี `timestamp` แบบ Unix time และอัปเดตภายใน 8 วินาที โดยส่งเฉพาะฟิลด์เซนเซอร์ที่วัดได้ เช่น `cpu_temperature_c`, `effective_clock_mhz`, `cpu_package_power_w`, `thermal_throttling` และ `power_limit_throttling` สองฟิลด์สุดท้ายใช้ true/false
 - ค่าเซนเซอร์ที่แหล่งข้อมูลไม่ได้ส่งจะยังขึ้น N/A ค่าความถี่ P-Core/E-Core ที่ Windows ประมาณไว้จะแสดงในบรรทัดของตัวเอง แหล่งอ่านอย่างเดียวนี้ไม่ส่งข้อมูลเข้าสู่อัลกอริทึม Live Trim

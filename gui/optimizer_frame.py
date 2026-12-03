@@ -1,7 +1,8 @@
 import customtkinter as ctk
 
 from optimizer.optimizer_core.config_loader import (
-    disabled_game_affinities,
+    AFFINITY_CHOICES,
+    game_affinity_mode,
     get_popular_game_count,
     get_popular_game_catalog,
     get_popular_games_status,
@@ -319,14 +320,15 @@ class OptimizerFrame(ctk.CTkFrame):
 
         affinity_row = ctk.CTkFrame(toolbar, fg_color="transparent")
         affinity_row.pack(fill="x", padx=12, pady=(0, 10))
-        self.supported_affinity_switch = ctk.CTkSwitch(
-            affinity_row, text=self.app.tr("CPU Affinity"),
-            command=self._toggle_supported_affinity,
-        )
-        self.supported_affinity_switch.pack(side="right", padx=(8, 0))
         self.supported_game_selector = ctk.CTkOptionMenu(
             affinity_row, values=[], command=self.refresh_supported_affinity,
         )
+        self.supported_game_choices = {}
+        self.supported_affinity_menu = self.app.logic.create_game_affinity_menu(
+            affinity_row, lambda: self.supported_game_choices.get(self.supported_game_selector.get()),
+            self.app.refresh_opt_list,
+        )
+        self.supported_affinity_menu.pack(side="right", padx=(8, 0))
         self.supported_game_selector.pack(side="left", fill="x", expand=True)
 
         self.supported_games_text = ctk.CTkTextbox(
@@ -408,17 +410,10 @@ class OptimizerFrame(ctk.CTkFrame):
 
     def refresh_supported_affinity(self, *_):
         executable = self.supported_game_choices.get(self.supported_game_selector.get())
-        disabled = disabled_game_affinities(self.app.opt_config)
-        self.supported_affinity_switch.configure(state="normal" if executable else "disabled")
-        if executable and executable.lower() not in disabled:
-            self.supported_affinity_switch.select()
-        else:
-            self.supported_affinity_switch.deselect()
-
-    def _toggle_supported_affinity(self):
-        executable = self.supported_game_choices.get(self.supported_game_selector.get())
-        if executable and self.app.logic.toggle_game_affinity(executable, self.supported_affinity_switch):
-            self.app.refresh_opt_list()
+        self.supported_affinity_menu.configure(state="normal" if executable else "disabled")
+        self.supported_affinity_menu.set(
+            self.app.tr(AFFINITY_CHOICES[game_affinity_mode(self.app.opt_config, executable)]) if executable else "—"
+        )
 
     def set_game_update_busy(self, busy):
         self.update_games_button.configure(
@@ -473,6 +468,8 @@ class OptimizerFrame(ctk.CTkFrame):
 
     def apply_language(self):
         self.cpu_stability_frame.apply_language()
+        self.supported_affinity_menu.configure(values=[self.app.tr(v) for v in AFFINITY_CHOICES.values()])
+        self.app.refresh_opt_list()
         self.refresh_preset_summary()
         self.supported_games_description_label.configure(
             text=self.app.tr(

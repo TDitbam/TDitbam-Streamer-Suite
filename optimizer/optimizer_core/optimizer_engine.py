@@ -1,6 +1,6 @@
 import time
 import psutil
-from .config_loader import disabled_game_affinities, load_config, get_targets, get_paths, update_config
+from .config_loader import game_affinity_mode, load_config, get_targets, get_paths, update_config
 from .cpu_topology import split_p_e_cores, calculate_affinity_mask
 from .cleaner import clean_junk
 from ..engine.cache import ProcessStateCache
@@ -79,7 +79,6 @@ def optimize_processes(stop_event, default_interval, log_callback=None,
             )
 
         affinity = affinity_provider() if affinity_provider else None
-        disabled_affinities = disabled_game_affinities(config)
 
         # Monitor & Enforce
         active_keys = {}
@@ -104,11 +103,13 @@ def optimize_processes(stop_event, default_interval, log_callback=None,
                 create_time = proc.create_time()
                 state = registry.update_or_create(pid, create_time, exe_path)
                 
-                affinity_enabled = name.lower() not in disabled_affinities
-                if enforcer.enforce(proc, state, decision, affinity, affinity_enabled):
-                    mask = (hex(calculate_affinity_mask(state.applied_affinity or ()))
-                            if affinity_enabled else "disabled")
-                    _log(f"[OPT] PID: {pid} | {name} | Mode: {decision.policy_type.value} | Mask: {mask}")
+                mode = game_affinity_mode(config, name)
+                override = affinity if mode == "profile" else None
+                if enforcer.enforce(proc, state, decision, override, mode != "false"):
+                    source = ("Off" if mode == "false" else "CPU Stability" if override is not None else "Game rule")
+                    mask = (hex(calculate_affinity_mask(state.applied_affinity))
+                            if mode != "false" and state.applied_affinity else "unmanaged")
+                    _log(f"PID: {pid} | {name} | Rule: {decision.policy_type.value} | Affinity: {source} | Mask: {mask}")
 
                 active_keys[registry.get_entry_key(pid, create_time, exe_path)] = True
             except (psutil.AccessDenied, psutil.ZombieProcess, psutil.NoSuchProcess, OSError):

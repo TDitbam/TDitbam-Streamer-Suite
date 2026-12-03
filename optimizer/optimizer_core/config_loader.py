@@ -260,14 +260,25 @@ def disabled_game_affinities(config):
             if value.strip().lower() == "false"}
 
 
+AFFINITY_CHOICES = {"profile": "Follow stability profile", "rule": "Use game core rule", "false": "Affinity off"}
+
+
+def game_affinity_mode(config, name):
+    value = config.get("GameAffinity", name, fallback="profile").strip().lower()
+    return value if value in AFFINITY_CHOICES else "profile"
+
+
 def set_game_affinity(config, name, enabled):
-    if enabled:
+    mode = {True: "profile", False: "false"}.get(enabled, enabled)
+    if mode not in AFFINITY_CHOICES:
+        raise ValueError("Invalid game affinity mode")
+    if mode == "profile":
         if config.has_section("GameAffinity"):
             config.remove_option("GameAffinity", name)
     else:
         if not config.has_section("GameAffinity"):
             config.add_section("GameAffinity")
-        config.set("GameAffinity", name, "false")
+        config.set("GameAffinity", name, mode)
 
 
 def get_user_targets(config):

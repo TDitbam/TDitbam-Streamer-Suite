@@ -65,3 +65,8 @@ Development Assistance: OpenAI Codex
 
 - เพิ่มการอ่านจาก LibreHardwareMonitor บน loopback และไฟล์ JSON แบบอ่านอย่างเดียว
 - แสดงแหล่งเซนเซอร์และระบุเมื่อเชื่อมต่อไม่ได้หรือข้อมูลหมดอายุ
+
+## v3.6.11 — กฎคอร์รายเกมและเซนเซอร์ HWiNFO
+
+- เลือกตามโปรไฟล์ ใช้กฎคอร์ของเกม หรือปิด affinity แยกตาม executable ได้ และตรวจชื่อกฎกับ mask ใน Optimizer Log ได้
+- เพิ่ม HWiNFO Shared Memory สำหรับค่าเซนเซอร์ CPU แบบอ่านอย่างเดียว รองรับการอ่านร่วมกับ LibreHardwareMonitor

@@ -9,6 +9,7 @@ import psutil
 from optimizer.optimizer_core.cpu_stability import Profile
 from optimizer.optimizer_core.cpu_power_windows import SETTINGS
 from optimizer.optimizer_core.cpu_sensor_monitor import read_libre_sensors
+from optimizer.optimizer_core.hwinfo_sensors import read_hwinfo_sensors
 from optimizer.optimizer_core.cpu_stability_telemetry import read_sensor_window
 
 from .ui_theme import section_heading
@@ -323,10 +324,18 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             source = "Sensor JSON" if telemetry else "Sensor JSON unavailable or stale"
         else:
             live_sample = engine.telemetry()
-            telemetry, source = read_libre_sensors()
-            if live_sample:
-                source = "Live Trim JSON + LibreHardwareMonitor" if telemetry else "Live Trim JSON"
-                telemetry.update(live_sample)
+            libre, source = read_libre_sensors()
+            telemetry = {}
+            sources = []
+            for label, values in (("Live Trim JSON", live_sample), ("HWiNFO", read_hwinfo_sensors()),
+                                  ("LibreHardwareMonitor", libre)):
+                if values:
+                    extra = {k: v for k, v in values.items() if k not in telemetry}
+                    if extra:
+                        telemetry.update(extra)
+                        sources.append(label)
+            if sources:
+                source = " + ".join(sources)
         return (hardware, psutil.cpu_percent(), plan, limits, clocks, telemetry, source,
                 engine.load(engine.state_path), engine.load(engine.backup_path))
 

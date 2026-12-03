@@ -208,6 +208,9 @@ THAI = {
 LANGUAGE_NAMES = {"th": "ไทย", "en-US": "English (US)"}
 THAI.update({
     "CPU Affinity": "กำหนดคอร์ CPU",
+    "Follow stability profile": "ตามโปรไฟล์ CPU Stability",
+    "Use game core rule": "ใช้กฎคอร์ของเกม",
+    "Affinity off": "ปิดการกำหนดคอร์",
     "Live trim telemetry JSON path (optional)": "พาธไฟล์ JSON ข้อมูลสดสำหรับปรับเพดาน (ไม่บังคับ)",
     "Enter an absolute telemetry file path": "กรอกพาธเต็มของไฟล์ข้อมูลสด",
     "Device type": "ประเภทอุปกรณ์",

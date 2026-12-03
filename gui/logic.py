@@ -12,7 +12,8 @@ from core.update_checker import compare_versions, fetch_latest_tag, parse_versio
 from core.version import APP_VERSION, GITHUB_RELEASES_URL
 from .ui_theme import COLORS
 from optimizer.optimizer_core.config_loader import (
-    disabled_game_affinities,
+    AFFINITY_CHOICES,
+    game_affinity_mode,
     set_game_affinity,
     get_paths as get_opt_paths,
     get_user_targets as get_opt_targets,
@@ -871,15 +872,28 @@ class AppLogic:
             
         threading.Thread(target=_target, daemon=True).start()
 
-    def toggle_game_affinity(self, name, switch):
+    def create_game_affinity_menu(self, parent, name, on_saved):
+        menu = ctk.CTkOptionMenu(parent, values=[self.app.tr(v) for v in AFFINITY_CHOICES.values()])
+        def selected(label):
+            executable = name()
+            if not executable:
+                return
+            mode = next(k for k, v in AFFINITY_CHOICES.items() if self.app.tr(v) == label)
+            if self.save_game_affinity(executable, mode):
+                on_saved()
+            menu.set(self.app.tr(AFFINITY_CHOICES[game_affinity_mode(self.app.opt_config, executable)]))
+        menu.configure(command=selected)
+        if name():
+            menu.set(self.app.tr(AFFINITY_CHOICES[game_affinity_mode(self.app.opt_config, name())]))
+        return menu
+
+    def save_game_affinity(self, name, mode):
         try:
             self.app.opt_config = update_opt_config(
-                lambda latest: set_game_affinity(latest, name, bool(switch.get()))
+                lambda latest: set_game_affinity(latest, name, mode)
             )
         except OSError as error:
             self.logger.error("Could not save CPU affinity for %s: %s", name, error)
-            (switch.select if name.lower() not in disabled_game_affinities(self.app.opt_config)
-             else switch.deselect)()
             messagebox.showerror(self.app.tr("CPU Affinity"), str(error), parent=self.app)
             return False
         return True
@@ -895,7 +909,6 @@ class AppLogic:
                 text_color=COLORS["muted"],
             ).pack(pady=24)
             return
-        disabled = disabled_game_affinities(self.app.opt_config)
         for name, prio in targets:
             r = ctk.CTkFrame(
                 self.app.g_scroll,
@@ -917,17 +930,9 @@ class AppLogic:
                 r, text=prio, font=self.app.small_font,
                 text_color=COLORS["muted"],
             ).pack(side="right", padx=6)
-            switch = ctk.CTkSwitch(r, text=self.app.tr("CPU Affinity"), font=self.app.small_font)
-            switch.configure(command=lambda n=name, control=switch: self._toggle_program_affinity(n, control))
-            if name.lower() not in disabled:
-                switch.select()
-            switch.pack(side="right", padx=8)
-
-    def _toggle_program_affinity(self, name, switch):
-        if self.toggle_game_affinity(name, switch):
-            frame = self.app.frames.get("optimizer")
-            if frame is not None:
-                frame.refresh_supported_affinity()
+            self.create_game_affinity_menu(
+                r, lambda n=name: n, lambda: self.app.frames["optimizer"].refresh_supported_affinity()
+            ).pack(side="right", padx=8)
 
     def refresh_path_list(self):
         for w in self.app.d_scroll.winfo_children(): w.destroy()

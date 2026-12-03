@@ -97,6 +97,34 @@ class OptimizerRuntimeTests(unittest.TestCase):
         load_config.assert_not_called()
         clean_junk.assert_not_called()
 
+    @patch.object(psutil, "HIGH_PRIORITY_CLASS", 128, create=True)
+    def test_per_game_rule_wins_over_all_core_profile_and_log_shows_applied_mask(self):
+        for mode, expected in (("profile", "Affinity: CPU Stability | Mask: 0xf"),
+                               ("rule", "Affinity: Game rule | Mask: 0x3"),
+                               ("false", "Affinity: Off | Mask: unmanaged")):
+            with self.subTest(mode=mode):
+                config = ConfigParser()
+                config["Settings"] = {"auto_cleanup": "false", "exclude_core_0": "false"}
+                config["Targets"] = {"Game.exe": "P-CORE"}
+                set_game_affinity(config, "Game.exe", mode)
+                proc = Mock()
+                proc.info = {"pid": 123, "name": "Game.exe"}
+                proc.cpu_affinity.return_value = [0, 1, 2, 3]
+                proc.create_time.return_value = 100
+                stop = Mock()
+                stop.is_set.return_value = False
+                stop.wait.return_value = True
+                log = Mock()
+                with patch.object(optimizer_engine, "load_config", return_value=config), patch.object(
+                        optimizer_engine, "split_p_e_cores", return_value=([0, 1], [2, 3])), patch.object(
+                        psutil, "process_iter", return_value=[proc]):
+                    optimizer_engine.optimize_processes(stop, 5, log, lambda: (0, 1, 2, 3))
+                self.assertIn(expected, log.call_args.args[0])
+                if mode == "false":
+                    proc.cpu_affinity.assert_not_called()
+                else:
+                    proc.cpu_affinity.assert_called_with([0, 1] if mode == "rule" else [0, 1, 2, 3])
+
 
 if __name__ == "__main__":
     unittest.main()
