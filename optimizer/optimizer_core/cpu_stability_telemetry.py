@@ -88,7 +88,9 @@ def read_rtss_frametime(path, now):
             if 0 < value < 2000:
                 values.append(value)
                 latest = row
-        if len(values) < 30:
+        # HML is sampled about once per second; five rows is enough to start
+        # monitoring while TrimPolicy still requires repeated windows to act.
+        if len(values) < 5:
             return None
         middle = sorted(values)[len(values) // 2]
         variance = sum((value - middle) ** 2 for value in values) / len(values)
