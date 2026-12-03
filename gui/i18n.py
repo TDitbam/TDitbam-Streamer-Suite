@@ -221,6 +221,7 @@ THAI.update({
     "Live trim is off": "ปิด",
     "Live trim is monitoring": "กำลังติดตามข้อมูลสด",
     "Live trim paused: waiting for fresh telemetry": "พักระหว่างรอข้อมูลสด",
+    "Live trim paused: PresentMon unavailable": "พักเนื่องจากไม่พบ PresentMon หรือเกมที่กำลังทำงาน",
     "Live trim paused: AC power unavailable": "พักเนื่องจากไม่มีไฟ AC",
     "Live trim stopped: power plan changed": "หยุดเนื่องจากเปลี่ยนแผนพลังงาน",
     "Live trim stopped: AC settings changed externally": "หยุดเนื่องจากมีการแก้ค่า AC จากภายนอก",

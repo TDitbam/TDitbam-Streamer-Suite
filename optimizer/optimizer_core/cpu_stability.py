@@ -13,6 +13,7 @@ from .cpu_power_windows import KNOWN_SETTINGS, SETTINGS, WindowsPower, detect_cp
 
 
 from .cpu_stability_telemetry import SAMPLE_MAX_AGE, TrimPolicy, read_telemetry
+from .live_trim_collector import LiveTrimCollector
 
 
 PLATFORM_MULTIPLIERS = {"Desktop": 95, "Laptop": 90, "Unknown": 90}
@@ -114,6 +115,7 @@ class StabilityEngine:
         self._affinity = None
         self._trim = None
         self._telemetry = None
+        self._collector = None
         self.trim_status = "Live trim is off"
 
     @staticmethod
@@ -268,7 +270,12 @@ class StabilityEngine:
                     return
                 now = time() if now is None else now
                 elapsed = monotonic() if elapsed is None else elapsed
-                sample = read_telemetry(path, now)
+                if self._collector is None and not path:
+                    self._telemetry = None
+                    self.trim_status = "Live trim paused: PresentMon unavailable"
+                    return
+                sample = (self._collector.sample() if self._collector is not None
+                          else read_telemetry(path, now))
                 self._telemetry = sample if sample and sample["timestamp"] > policy.started_at else None
                 self.trim_status = ("Live trim is monitoring" if sample
                                     else "Live trim paused: waiting for fresh telemetry")
@@ -291,6 +298,9 @@ class StabilityEngine:
 
     def _stop_trim(self, reason="Live trim is off"):
         self._trim = None
+        if self._collector is not None:
+            self._collector.stop()
+            self._collector = None
         self._telemetry = None
         self.trim_status = reason
         self.logger.info("%s", reason)
@@ -315,13 +325,21 @@ class StabilityEngine:
             path = profile.telemetry_path if profile.mode == "Adaptive Stability" else ""
             self._save_baseline(plan, original, values)
             changed = self._transaction(plan, values, original, plan)
-            if path:
+            if profile.mode == "Adaptive Stability":
                 frequency_keys = tuple(SETTINGS["frequency"][band] for band in hardware.classes)
                 initial = values[frequency_keys[0]]
                 policy = TrimPolicy(initial, initial, time(), monotonic())
                 self._telemetry = None
                 self._trim = plan, values, frequency_keys, path, policy
-                self.trim_status = "Live trim paused: waiting for fresh telemetry"
+                if path:
+                    self.trim_status = "Live trim paused: waiting for fresh telemetry"
+                else:
+                    self._collector = LiveTrimCollector(LiveTrimCollector.game_process_id())
+                    if self._collector.start():
+                        self.trim_status = "Live trim is monitoring"
+                    else:
+                        self._collector = None
+                        self.trim_status = "Live trim paused: PresentMon unavailable"
             else:
                 self._stop_trim()
             cores = tuple(sorted(

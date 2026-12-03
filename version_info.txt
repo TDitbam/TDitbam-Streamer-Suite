@@ -16,12 +16,12 @@ VSVersionInfo(
         [
           StringStruct('CompanyName', 'Tditbam'),
           StringStruct('FileDescription', 'TDitbam Streamer Suite'),
-          StringStruct('FileVersion', '3.6.13.0'),
+          StringStruct('FileVersion', '3.6.14.0'),
           StringStruct('InternalName', 'StreamerSuite'),
           StringStruct('LegalCopyright', 'Copyright (c) Tditbam'),
           StringStruct('OriginalFilename', 'StreamerSuite.exe'),
           StringStruct('ProductName', 'TDitbam Streamer Suite'),
-          StringStruct('ProductVersion', '3.6.13')
+          StringStruct('ProductVersion', '3.6.14')
         ]
       )
     ]),

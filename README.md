@@ -1,8 +1,15 @@
-# 🎙️ TDitbam Streamer Suite (v3.6.13)
+# 🎙️ TDitbam Streamer Suite (v3.6.14)
+
+## v3.6.14 — Automatic Live Trim collection
+
+- Adaptive Stability จะพยายามเก็บ frametime จาก PresentMon โดยอัตโนมัติเมื่อมีเกมที่รองรับอยู่ด้านหน้า โดยไม่สร้างไฟล์ telemetry บน SSD
+- รวมค่าเซนเซอร์จาก HWiNFO Shared Memory หากเปิดใช้งานไว้ และแสดงสถานะชัดเจนเมื่อไม่พบ PresentMon/เกม
 
 ## v3.6.13 — EasyDonate
 
 ปุ่มโดเนทเปิดหน้า EasyDonate ของ TDitbam ในเบราว์เซอร์
+
+Adaptive Stability สามารถเริ่ม PresentMon ที่ติดตั้งอยู่บนเครื่องเพื่อเก็บ frametime ในหน่วยความจำ และรวมกับสถานะ CPU จาก HWiNFO เมื่อเลือก Adaptive Stability แล้วกด Apply โดยเว้นช่อง JSON ไว้ ระบบจะไม่สร้างไฟล์ telemetry ลง SSD หากไม่พบเกมหรือ PresentMon จะแสดงสถานะพักและไม่ปรับเพดาน
 
 ## v3.6.12 — คืนค่า Windows ทั้งเครื่อง
 
