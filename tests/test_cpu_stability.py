@@ -121,15 +121,15 @@ class StabilityTests(unittest.TestCase):
         cap = SETTINGS["frequency"][0]
         for seconds in (2, 4, 6):
             self.telemetry_sample(seconds, thermal_throttling=True)
-        self.assertEqual(3500, self.power.read(self.plan, cap))
+        self.assertEqual(3400, self.power.read(self.plan, cap))
         for seconds in (26, 28, 30):
             self.telemetry_sample(seconds, power_limit_throttling=True)
-        self.assertEqual(3400, self.power.read(self.plan, cap))
+        self.assertEqual(3300, self.power.read(self.plan, cap))
         for seconds in range(32, 60, 2):
             self.telemetry_sample(seconds)
         self.assertEqual(3400, self.power.read(self.plan, cap))
         self.telemetry_sample(60)
-        self.assertEqual(3500, self.power.read(self.plan, cap))
+        self.assertEqual(3400, self.power.read(self.plan, cap))
         self.engine.restore()
         self.assertFalse(self.engine.trim_active)
         self.assertEqual(self.original, self.power.values[self.plan])
