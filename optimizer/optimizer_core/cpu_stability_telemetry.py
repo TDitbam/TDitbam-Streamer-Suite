@@ -76,6 +76,10 @@ def read_rtss_frametime(path, now):
             frame_index = next(i for i, name in enumerate(header) if name.strip().casefold() == "frametime")
         except StopIteration:
             return None
+        try:
+            fps_index = next(i for i, name in enumerate(header) if name.strip().casefold() == "framerate")
+        except StopIteration:
+            fps_index = None
         values = []
         latest = None
         # Use only the newest samples so old loading spikes in a growing HML
@@ -85,6 +89,10 @@ def read_rtss_frametime(path, now):
                 continue
             try:
                 value = float(row[frame_index].strip())
+                if value <= 0 and fps_index is not None and len(row) > fps_index:
+                    fps = float(row[fps_index].strip())
+                    if fps > 0:
+                        value = 1000.0 / fps
             except (TypeError, ValueError):
                 continue
             if 0 < value < 2000:
