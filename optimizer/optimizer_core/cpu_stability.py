@@ -112,6 +112,8 @@ class StabilityEngine:
         self.backend = backend if backend is not None else WindowsPower()
         self.detector = detector
         self.lock = RLock()
+        self.realtime_path = directory / "live_trim_realtime.json"
+        self._last_realtime_write = float("-inf")
         self.hardware = None
         self._affinity = None
         self._trim = None
@@ -337,6 +339,39 @@ class StabilityEngine:
             except (OSError, ValueError, RuntimeError) as error:
                 self._stop_trim("Live trim stopped: power update failed")
                 self.logger.warning("Adaptive live trim failed: %s", error)
+            finally:
+                self._record_realtime()
+
+    def _record_realtime(self):
+        """Replace one bounded snapshot per second, including unavailable data."""
+        tick = monotonic()
+        if tick - self._last_realtime_write < 1:
+            return
+        self._last_realtime_write = tick
+        payload = {
+            "recorded_at": time(),
+            "status": self.trim_status,
+            "telemetry": self.telemetry(),
+            "classes": {},
+        }
+        if self._trim:
+            policies = self._trim[-2]
+            for key, policy in policies.items():
+                payload["classes"][str(SETTINGS["frequency"].index(key))] = {
+                    "initial_mhz": policy.initial_mhz,
+                    "current_mhz": policy.current_mhz,
+                    "minimum_mhz": policy.minimum_mhz,
+                    "bad_windows": policy.bad_windows,
+                    "good_windows": policy.good_windows,
+                }
+        temporary = self.realtime_path.with_suffix(".tmp")
+        try:
+            with temporary.open("w", encoding="utf-8") as stream:
+                json.dump(payload, stream, ensure_ascii=False, indent=2, allow_nan=False)
+            os.replace(temporary, self.realtime_path)
+        except (OSError, ValueError):
+            # A diagnostic write must not interrupt CPU policy execution.
+            pass
 
     def _stop_trim(self, reason="Live trim is off"):
         self._trim = None
@@ -345,6 +380,8 @@ class StabilityEngine:
             self._collector = None
         self._telemetry = None
         self.trim_status = reason
+        self._last_realtime_write = float("-inf")
+        self._record_realtime()
         self.logger.info("%s", reason)
 
     def apply(self, profile, expected_hardware=None, expected_plan=None):
