@@ -248,6 +248,21 @@ class StabilityEngine:
     def trim_active(self):
         return self._trim is not None
 
+    def trim_snapshot(self):
+        """Return safe display data for the current adaptive trim state."""
+        with self.lock:
+            if not self._trim:
+                return {}
+            policy = self._trim[-1]
+            return {
+                "initial_mhz": policy.initial_mhz,
+                "current_mhz": policy.current_mhz,
+                "minimum_mhz": policy.minimum_mhz,
+                "bad_windows": policy.bad_windows,
+                "good_windows": policy.good_windows,
+                "last_changed": policy.last_changed,
+            }
+
     def telemetry(self):
         sample = self._telemetry
         if sample and 0 <= time() - sample["timestamp"] <= SAMPLE_MAX_AGE:

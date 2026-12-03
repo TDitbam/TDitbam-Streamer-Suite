@@ -464,7 +464,17 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             value = telemetry.get(key)
             return "N/A" if value is None else "Yes" if value else "No"
 
-        self.monitor.configure(text=self._lines([
+        trim = self.engine.trim_snapshot()
+        trim_lines = []
+        if trim:
+            trim_lines = [
+                ("Live Trim Initial Cap", f"{trim['initial_mhz']} MHz"),
+                ("Live Trim Current Cap", f"{trim['current_mhz']} MHz"),
+                ("Live Trim Minimum", f"{trim['minimum_mhz']} MHz"),
+                ("Live Trim Bad/Good Windows", f"{trim['bad_windows']}/{trim['good_windows']}"),
+            ]
+
+        self.monitor.configure(text=self._lines(trim_lines + [
             ("CPU Usage", f"{usage:.1f}%"),
             ("Live trim status", self.engine.trim_status),
             ("Sensor source", source),
