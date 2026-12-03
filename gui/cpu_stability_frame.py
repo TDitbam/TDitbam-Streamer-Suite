@@ -115,7 +115,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         self.telemetry_path = ctk.StringVar()
         self.telemetry_entry = ctk.CTkEntry(
             self, textvariable=self.telemetry_path,
-            placeholder_text=tr("Live trim telemetry JSON path (optional)"),
+            placeholder_text=tr("Live trim telemetry JSON or RTSS HML path (optional)"),
         )
         self.telemetry_entry.grid(row=15, column=0, columnspan=3, sticky="ew", padx=8, pady=4)
         self.sensor_file = ctk.StringVar()

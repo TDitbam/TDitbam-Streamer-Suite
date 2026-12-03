@@ -275,7 +275,7 @@ class StabilityEngine:
                     self.trim_status = "Live trim paused: PresentMon unavailable"
                     return
                 sample = (self._collector.sample() if self._collector is not None
-                          else (read_rtss_frametime(path, now) if path.lower().endswith(".csv")
+                          else (read_rtss_frametime(path, now) if path.lower().endswith((".csv", ".hml"))
                                 else read_telemetry(path, now)))
                 self._telemetry = sample if sample and sample["timestamp"] > policy.started_at else None
                 self.trim_status = ("Live trim is monitoring" if sample

@@ -212,6 +212,7 @@ THAI.update({
     "Use game core rule": "ใช้กฎคอร์ของเกม",
     "Affinity off": "ปิดการกำหนดคอร์",
     "Live trim telemetry JSON path (optional)": "พาธไฟล์ JSON ข้อมูลสดสำหรับปรับเพดาน (ไม่บังคับ)",
+    "Live trim telemetry JSON or RTSS HML path (optional)": "พาธไฟล์ JSON หรือ RTSS HML สำหรับปรับเพดานสด (ไม่บังคับ)",
     "Enter an absolute telemetry file path": "กรอกพาธเต็มของไฟล์ข้อมูลสด",
     "Device type": "ประเภทอุปกรณ์",
     "Desktop": "เดสก์ท็อป",
