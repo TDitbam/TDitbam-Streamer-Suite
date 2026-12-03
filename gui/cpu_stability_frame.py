@@ -116,10 +116,11 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         self.telemetry_path = ctk.StringVar()
         self.sensor_file = ctk.StringVar()
         ctk.CTkLabel(self, text=tr("Read-only sensor JSON")).grid(row=16, column=0, sticky="w", padx=8)
-        ctk.CTkEntry(
+        self.sensor_entry = ctk.CTkEntry(
             self, textvariable=self.sensor_file,
             placeholder_text=tr("Sensor JSON or RTSS HML path (optional)"),
-        ).grid(row=16, column=1, sticky="ew", padx=8, pady=4)
+        )
+        self.sensor_entry.grid(row=16, column=1, sticky="ew", padx=8, pady=4)
         self.telemetry_browse = ctk.CTkButton(
             self, text=tr("Browse"), width=90, command=self._browse_telemetry,
         )
@@ -192,7 +193,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             entry.configure(state="normal" if enabled else "disabled")
         self.affinity.configure(state="normal" if custom else "disabled")
         self.sync_widget.configure(state="normal" if custom and hybrid else "disabled")
-        self.telemetry_entry.configure(state="normal" if mode == tr(MODES[0]) else "disabled")
+        self.sensor_entry.configure(state="normal")
         self._update_sliders()
 
     def _profile(self):
@@ -204,6 +205,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             return Profile(mode=mode, telemetry_path=path)
         affinity = next(key for key in AFFINITIES if self.affinity.get() == self.app.tr(key))
         return Profile(mode=mode, affinity=affinity, sync=self.sync.get(),
+                       telemetry_path=self.sensor_file.get().strip() or self.telemetry_path.get().strip(),
                        **{key: self._number(value) for key, (value, _) in self.inputs.items()})
 
     def _load_profile(self, name):
