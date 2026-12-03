@@ -425,6 +425,8 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
                 self.plan_list.set(plans[0])
             self.plan_list.configure(values=plans)
         self.startup.set(bool(state.get("startup")))
+        if not self.telemetry_path.get() and state.get("last_telemetry_path"):
+            self.telemetry_path.set(state["last_telemetry_path"])
         self.manage_games.set(self._game_management_enabled())
 
     def _show_monitor(self):

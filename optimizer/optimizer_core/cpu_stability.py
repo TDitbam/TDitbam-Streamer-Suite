@@ -359,6 +359,9 @@ class StabilityEngine:
             if cores and not single_group:
                 self.logger.info("Affinity uses Optimizer Rules on this processor topology")
             result = "Settings applied and verified" if changed else "Power settings already match"
+            state = self.load(self.state_path)
+            state["last_telemetry_path"] = profile.telemetry_path
+            self.save(self.state_path, state)
             self.logger.info("%s (%s)", result, plan)
             return result
 
