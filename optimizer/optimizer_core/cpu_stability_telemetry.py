@@ -102,7 +102,9 @@ def read_rtss_frametime(path, now):
         # monitoring while TrimPolicy still requires repeated windows to act.
         if len(values) < 5:
             return None
-        middle = sorted(values)[len(values) // 2]
+        ordered = sorted(values)
+        middle = ordered[len(ordered) // 2]
+        p95 = ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))]
         variance = sum((value - middle) ** 2 for value in values) / len(values)
         try:
             sample_timestamp = Path(path).stat().st_mtime
@@ -110,7 +112,9 @@ def read_rtss_frametime(path, now):
             sample_timestamp = now
         sample = {"timestamp": sample_timestamp, "thermal_throttling": False, "power_limit_throttling": False,
                 "cpu_bound": True, "spike_ratio": sum(value > middle * 2 for value in values) / len(values),
-                "frametime_variance_ms2": variance}
+                "frametime_variance_ms2": variance,
+                "frametime_median_ms": middle,
+                "frametime_p95_ms": p95}
         if latest:
             for label, key, minimum, maximum in (("CPU temperature", "cpu_temperature_c", -50, 150),
                                                  ("CPU power", "cpu_package_power_w", 0, 2000),
@@ -166,8 +170,15 @@ class TrimPolicy:
         throttling = sample["thermal_throttling"] or sample["power_limit_throttling"]
         spikes = sample["spike_ratio"]
         variance = sample["frametime_variance_ms2"]
-        unstable = throttling or (sample["cpu_bound"] and (spikes >= 0.05 or variance >= 9.0))
-        stable = not throttling and spikes <= 0.01 and variance <= 4.0
+        median_ms = sample.get("frametime_median_ms", 0) or 0
+        p95_ms = sample.get("frametime_p95_ms", 0) or 0
+        relative_jitter = (p95_ms / median_ms) if median_ms > 0 else None
+        unstable = throttling or (sample["cpu_bound"] and (
+            (spikes >= 0.10 or relative_jitter >= 1.60) if relative_jitter is not None
+            else (spikes >= 0.05 or variance >= 9.0)))
+        stable = not throttling and ((spikes <= 0.03 and relative_jitter <= 1.25)
+                                     if relative_jitter is not None
+                                     else (spikes <= 0.01 and variance <= 4.0))
         self.bad_windows = self.bad_windows + 1 if unstable else 0
         self.good_windows = self.good_windows + 1 if stable else 0
         if elapsed - self.last_changed < TRIM_COOLDOWN:
