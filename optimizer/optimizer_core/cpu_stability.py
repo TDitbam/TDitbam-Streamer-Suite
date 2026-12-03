@@ -12,7 +12,7 @@ from uuid import UUID
 from .cpu_power_windows import KNOWN_SETTINGS, SETTINGS, WindowsPower, detect_cpu
 
 
-from .cpu_stability_telemetry import SAMPLE_MAX_AGE, TrimPolicy, read_telemetry
+from .cpu_stability_telemetry import SAMPLE_MAX_AGE, TrimPolicy, read_telemetry, read_rtss_frametime
 from .live_trim_collector import LiveTrimCollector
 
 
@@ -275,7 +275,8 @@ class StabilityEngine:
                     self.trim_status = "Live trim paused: PresentMon unavailable"
                     return
                 sample = (self._collector.sample() if self._collector is not None
-                          else read_telemetry(path, now))
+                          else (read_rtss_frametime(path, now) if path.lower().endswith(".csv")
+                                else read_telemetry(path, now)))
                 self._telemetry = sample if sample and sample["timestamp"] > policy.started_at else None
                 self.trim_status = ("Live trim is monitoring" if sample
                                     else "Live trim paused: waiting for fresh telemetry")

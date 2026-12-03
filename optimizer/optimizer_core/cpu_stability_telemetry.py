@@ -2,6 +2,7 @@
 
 import json
 import math
+import csv
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,6 +60,34 @@ def read_telemetry(path, now):
         if not _valid_metric(key, sample.get(key)):
             sample.pop(key, None)
     return sample
+
+
+def read_rtss_frametime(path, now):
+    """Convert an RTSS CSV frametime log into the safe Live Trim sample shape."""
+    if not path or not Path(path).is_absolute():
+        return None
+    try:
+        with Path(path).open("r", encoding="utf-8-sig", errors="replace", newline="") as stream:
+            rows = list(csv.reader(stream))[-120:]
+        values = []
+        for row in rows:
+            for raw in reversed(row):
+                try:
+                    value = float(raw)
+                except (TypeError, ValueError):
+                    continue
+                if 0 < value < 2000:
+                    values.append(value)
+                    break
+        if len(values) < 30:
+            return None
+        middle = sorted(values)[len(values) // 2]
+        variance = sum((value - middle) ** 2 for value in values) / len(values)
+        return {"timestamp": now, "thermal_throttling": False, "power_limit_throttling": False,
+                "cpu_bound": True, "spike_ratio": sum(value > middle * 2 for value in values) / len(values),
+                "frametime_variance_ms2": variance}
+    except OSError:
+        return None
 
 
 def _valid_metric(key, value):
