@@ -68,17 +68,24 @@ def read_rtss_frametime(path, now):
         return None
     try:
         with Path(path).open("r", encoding="utf-8-sig", errors="replace", newline="") as stream:
-            rows = list(csv.reader(stream))[-120:]
+            rows = list(csv.reader(stream))
+        header = next((row for row in rows if row and row[0].strip() == "02"), None)
+        if not header:
+            return None
+        try:
+            frame_index = next(i for i, name in enumerate(header) if name.strip().casefold() == "frametime")
+        except StopIteration:
+            return None
         values = []
-        for row in rows:
-            for raw in reversed(row):
-                try:
-                    value = float(raw)
-                except (TypeError, ValueError):
-                    continue
-                if 0 < value < 2000:
-                    values.append(value)
-                    break
+        for row in rows[-180:]:
+            if not row or row[0].strip() != "80" or len(row) <= frame_index:
+                continue
+            try:
+                value = float(row[frame_index].strip())
+            except (TypeError, ValueError):
+                continue
+            if 0 < value < 2000:
+                values.append(value)
         if len(values) < 30:
             return None
         middle = sorted(values)[len(values) // 2]
