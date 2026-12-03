@@ -80,7 +80,7 @@ def read_rtss_frametime(path, now):
         latest = None
         # Use only the newest samples so old loading spikes in a growing HML
         # cannot keep the current game marked unstable.
-        for row in rows[-10:]:
+        for row in rows[-60:]:
             if not row or row[0].strip() != "80" or len(row) <= frame_index:
                 continue
             try:
