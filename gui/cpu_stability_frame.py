@@ -183,7 +183,9 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
     def _profile(self):
         mode = next(key for key in MODES if self.mode.get() == self.app.tr(key))
         if mode != "Custom":
-            path = self.telemetry_path.get().strip() if mode == MODES[0] else ""
+            # Keep the selected HML/JSON path independent of the frequency mode.
+            # This prevents the field from being silently cleared on restart.
+            path = self.telemetry_path.get().strip()
             return Profile(mode=mode, telemetry_path=path)
         affinity = next(key for key in AFFINITIES if self.affinity.get() == self.app.tr(key))
         return Profile(mode=mode, affinity=affinity, sync=self.sync.get(),
