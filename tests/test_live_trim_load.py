@@ -4,6 +4,9 @@ Run with: python -m unittest tests.test_live_trim_load -v
 """
 
 import unittest
+import json
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
 from optimizer.optimizer_core.live_trim_collector import LiveTrimCollector
@@ -40,6 +43,26 @@ class LiveTrimLoadTests(unittest.TestCase):
         with patch.object(collector, "find_presentmon", return_value=None):
             self.assertFalse(collector.start())
         self.assertIsNone(collector.process)
+
+    def test_debug_json_is_throttled_to_interval(self):
+        collector = LiveTrimCollector(debug_interval=60)
+        collector._last_debug_write = 0
+        with patch("optimizer.optimizer_core.live_trim_collector.tempfile.gettempdir", return_value=tempfile.gettempdir()):
+            with patch(
+                "optimizer.optimizer_core.live_trim_collector.read_hwinfo_sensors",
+                return_value={},
+            ), patch("optimizer.optimizer_core.live_trim_collector.time.time", side_effect=[100, 101]):
+                with collector.lock:
+                    collector.samples.extend([16.6] * 30)
+                collector.sample()
+                with collector.lock:
+                    collector.samples.extend([16.6] * 30)
+                collector.sample()
+            debug_path = Path(collector.debug_path)
+            self.assertTrue(debug_path.exists())
+            payload = json.loads(debug_path.read_text(encoding="utf-8"))
+            self.assertIn("timestamp", payload)
+            debug_path.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

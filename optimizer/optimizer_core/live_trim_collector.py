@@ -1,11 +1,12 @@
 """In-memory frametime telemetry for Adaptive Stability."""
 
 import csv
-import io
+import json
 import os
 import subprocess
 import threading
 import time
+import tempfile
 from collections import deque
 from statistics import median, pvariance
 
@@ -15,7 +16,7 @@ from .hwinfo_sensors import read_hwinfo_sensors
 class LiveTrimCollector:
     """Collect PresentMon CSV output without creating a telemetry file."""
 
-    def __init__(self, process_id=None, process_name=None, executable=None, executable_candidates=()):
+    def __init__(self, process_id=None, process_name=None, executable=None, executable_candidates=(), debug_interval=60):
         self.process_id = process_id
         self.process_name = process_name
         self.executable = executable
@@ -25,6 +26,27 @@ class LiveTrimCollector:
         self.samples = deque(maxlen=2400)
         self.lock = threading.Lock()
         self.thread = None
+        self.debug_interval = debug_interval
+        self._last_debug_write = 0.0
+
+    @property
+    def debug_path(self):
+        return os.path.join(tempfile.gettempdir(), "TDitbam", "live_trim_test.json")
+
+    def _write_debug(self, payload):
+        now = time.time()
+        if now - self._last_debug_write < self.debug_interval:
+            return
+        self._last_debug_write = now
+        directory = os.path.dirname(self.debug_path)
+        try:
+            os.makedirs(directory, exist_ok=True)
+            temp_path = self.debug_path + ".tmp"
+            with open(temp_path, "w", encoding="utf-8") as handle:
+                json.dump(payload, handle, ensure_ascii=False, indent=2)
+            os.replace(temp_path, self.debug_path)
+        except OSError:
+            return
 
     @staticmethod
     def foreground_process_id():
@@ -160,7 +182,7 @@ class LiveTrimCollector:
         if middle <= 0:
             return None
         sensors = read_hwinfo_sensors()
-        return {
+        payload = {
             "timestamp": time.time(),
             "thermal_throttling": bool(sensors.get("thermal_throttling", False)),
             "power_limit_throttling": bool(sensors.get("power_limit_throttling", False)),
@@ -168,6 +190,8 @@ class LiveTrimCollector:
             "spike_ratio": sum(value > middle * 2 for value in values) / len(values),
             "frametime_variance_ms2": pvariance(values),
         }
+        self._write_debug(payload)
+        return payload
 
     @staticmethod
     def _cpu_bound(values):
