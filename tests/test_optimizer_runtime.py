@@ -1,7 +1,7 @@
 import unittest
 from configparser import ConfigParser
 from threading import Event
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import psutil
 
@@ -75,7 +75,52 @@ class OptimizerRuntimeTests(unittest.TestCase):
         proc.reset_mock()
         enforcer.enforce(proc, new_state, decision, (0, 1, 2, 3), affinity_enabled=False)
         proc.cpu_affinity.assert_not_called()
-        proc.nice.assert_called_once_with(psutil.HIGH_PRIORITY_CLASS)
+        self.assertEqual([call(), call(psutil.HIGH_PRIORITY_CLASS)], proc.nice.call_args_list)
+
+    @patch.object(psutil, "HIGH_PRIORITY_CLASS", 128, create=True)
+    def test_global_reset_restores_owned_values_and_preserves_external_edits(self):
+        registry = ProcessRegistry()
+        state = registry.update_or_create(4242, 100, "game.exe")
+        proc = Mock()
+        proc.create_time.return_value = 100
+        proc.cpu_affinity.return_value = [0, 1, 2]
+        proc.nice.return_value = 32
+        enforcer = Enforcer(ProcessStateCache(), CorePool([0, 1], [2], True))
+        enforcer.enforce(proc, state, Decision(1, PolicyType.P_CORE, False))
+        self.assertEqual(32, state.original_priority)
+        proc.cpu_affinity.return_value = [0, 2]  # Manually changed after applying.
+        proc.nice.return_value = 128
+        proc.reset_mock()
+        with patch.object(psutil, "Process", return_value=proc):
+            self.assertEqual(([state.identity], []), registry.release_inactive({}))
+        proc.cpu_affinity.assert_called_once_with()
+        proc.nice.assert_called_with(32)
+
+    def test_global_reset_retries_access_denied_and_ignores_reused_pid(self):
+        registry = ProcessRegistry()
+        state = registry.update_or_create(4242, 100, "game.exe")
+        state.applied_affinity, state.original_affinity = (0, 1), (0, 1, 2)
+        state.applied_priority, state.original_priority = 128, 32
+        with patch.object(psutil, "Process", side_effect=psutil.AccessDenied(4242)):
+            self.assertEqual(([], [4242]), registry.release_inactive({}))
+        proc = Mock()
+        proc.create_time.return_value = 101
+        with patch.object(psutil, "Process", return_value=proc):
+            self.assertEqual(([state.identity], []), registry.release_inactive({}))
+        proc.nice.assert_not_called()
+        proc.cpu_affinity.assert_not_called()
+
+    def test_saved_global_pause_suppresses_rules_and_stability_override(self):
+        config = ConfigParser()
+        config["Settings"] = {"manage_game_cpu": "False", "auto_cleanup": "False"}
+        config["Targets"] = {"game.exe": "P-CORE"}
+        stop = Mock()
+        stop.is_set.return_value = False
+        stop.wait.return_value = True
+        with patch.object(optimizer_engine, "load_config", return_value=config), patch.object(
+                psutil, "process_iter") as processes:
+            optimizer_engine.optimize_processes(stop, 5, affinity_provider=lambda: (0, 1))
+        processes.assert_not_called()
 
     def test_game_affinity_defaults_on_and_persists_by_executable(self):
         config = ConfigParser()

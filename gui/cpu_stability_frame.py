@@ -91,27 +91,44 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             button.pack(side="left", padx=(0, 6))
             self.buttons.append(button)
 
+        reset_row = ctk.CTkFrame(self, fg_color="transparent")
+        reset_row.grid(row=12, column=0, columnspan=3, sticky="ew", padx=8, pady=(2, 8))
+        self.restore_all_button = ctk.CTkButton(
+            reset_row, text=tr("Restore Windows defaults"), command=self._restore_windows_defaults,
+        )
+        self.restore_all_button.pack(side="left")
+        self.manage_games = ctk.BooleanVar(value=self._game_management_enabled())
+        self.manage_games_switch = ctk.CTkSwitch(
+            reset_row, variable=self.manage_games, text=tr("Apply game core and priority rules"),
+            command=self._set_game_management,
+        )
+        self.manage_games_switch.pack(side="left", padx=12)
+        self.buttons.extend((self.restore_all_button, self.manage_games_switch))
+        self.reset_status = ctk.CTkLabel(self, anchor="w", justify="left",
+            text=tr("Restore CPU settings across all saved power plans and return game scheduling to Windows."))
+        self.reset_status.grid(row=13, column=0, columnspan=3, sticky="w", padx=8)
+
         self.startup = ctk.BooleanVar(value=False)
         self.startup_switch = ctk.CTkSwitch(self, variable=self.startup, command=self._set_startup,
                                             text=tr("Auto Apply on Startup"))
-        self.startup_switch.grid(row=12, column=0, columnspan=3, sticky="w", padx=8)
+        self.startup_switch.grid(row=14, column=0, columnspan=3, sticky="w", padx=8)
         self.telemetry_path = ctk.StringVar()
         self.telemetry_entry = ctk.CTkEntry(
             self, textvariable=self.telemetry_path,
             placeholder_text=tr("Live trim telemetry JSON path (optional)"),
         )
-        self.telemetry_entry.grid(row=13, column=0, columnspan=3, sticky="ew", padx=8, pady=4)
+        self.telemetry_entry.grid(row=15, column=0, columnspan=3, sticky="ew", padx=8, pady=4)
         self.sensor_file = ctk.StringVar()
-        ctk.CTkLabel(self, text=tr("Read-only sensor JSON")).grid(row=14, column=0, sticky="w", padx=8)
+        ctk.CTkLabel(self, text=tr("Read-only sensor JSON")).grid(row=16, column=0, sticky="w", padx=8)
         ctk.CTkEntry(
             self, textvariable=self.sensor_file,
             placeholder_text=tr("Sensor JSON path (optional)"),
-        ).grid(row=14, column=1, columnspan=2, sticky="ew", padx=8, pady=4)
+        ).grid(row=16, column=1, columnspan=2, sticky="ew", padx=8, pady=4)
         self.monitor = ctk.CTkLabel(self, justify="left", anchor="w")
-        self.monitor.grid(row=15, column=0, columnspan=3, sticky="ew", padx=8)
-        ctk.CTkLabel(self, text=tr("Operation Log")).grid(row=16, column=0, sticky="w", padx=8)
+        self.monitor.grid(row=17, column=0, columnspan=3, sticky="ew", padx=8)
+        ctk.CTkLabel(self, text=tr("Operation Log")).grid(row=18, column=0, sticky="w", padx=8)
         self.log = ctk.CTkTextbox(self, height=90, state="disabled", wrap="word")
-        self.log.grid(row=17, column=0, columnspan=3, sticky="ew", padx=8)
+        self.log.grid(row=19, column=0, columnspan=3, sticky="ew", padx=8)
         self._update_form()
 
     @staticmethod
@@ -189,7 +206,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             variable.set(str(values[key]))
         self._show_hardware()
 
-    def _submit(self, work, done, operation=True):
+    def _submit(self, work, done, operation=True, on_error=None):
         if self.future is not None:
             if self.future.done():
                 self._finish()
@@ -199,6 +216,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
                 self.future.cancel()
         self.future = self.app.cpu_stability_worker.submit(work)
         self.done = done
+        self.on_error = on_error
         self.operation = operation
         if operation:
             self._set_busy(True)
@@ -207,6 +225,8 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
     def _set_busy(self, busy):
         for control in (*self.buttons, self.startup_switch):
             control.configure(state="disabled" if busy else "normal")
+        if not busy:
+            self.manage_games.set(self._game_management_enabled())
 
     def _finish(self):
         future, self.future = self.future, None
@@ -217,6 +237,8 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         except Exception as error:
             self.engine.logger.warning("CPU Stability: %s", error)
             self._log(str(error))
+            if self.on_error is not None:
+                self.on_error()
 
     def _log(self, message):
         self.log.configure(state="normal")
@@ -244,6 +266,42 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         selected = self.plan_list.get()
         plan = None if selected == self.app.tr("Active Power Plan") else selected
         self._submit(lambda: self.engine.restore(plan), self._log)
+
+    def _game_management_enabled(self):
+        return self.app.opt_config.getboolean("Settings", "manage_game_cpu", fallback=True)
+
+    def _set_game_management(self):
+        enabled = self.manage_games.get()
+        def finished(pending):
+            text = ("Some settings still need restoring. See the operation log and retry." if pending
+                    else "Game rules enabled." if enabled else "Windows manages game scheduling.")
+            self.reset_status.configure(text=self.app.tr(text))
+            self._show_pending_processes(pending)
+        if not self._submit(lambda: self.app.logic.set_game_management(enabled), finished):
+            self.manage_games.set(self._game_management_enabled())
+
+    def _show_pending_processes(self, pending):
+        if pending:
+            self._log(self.app.tr("Processes still pending") + " " + ", ".join(map(str, pending)))
+
+    def _restore_windows_defaults(self):
+        def finished(result):
+            restored, errors, pending = result
+            text = self.app.tr("Power plans restored") + f"  {restored}"
+            if errors or pending:
+                text += "  •  " + self.app.tr("Some settings still need restoring. See the operation log and retry.")
+            else:
+                text += "  •  " + self.app.tr("Windows manages game scheduling.")
+            self.reset_status.configure(text=text)
+            self._log(text)
+            for error in errors:
+                self._log(error)
+            self._show_pending_processes(pending)
+            self.startup.set(False)
+        def failed():
+            self.reset_status.configure(text=self.app.tr("Some settings still need restoring. See the operation log and retry."))
+        if self._submit(self.app.logic.restore_windows_defaults, finished, on_error=failed):
+            self.reset_status.configure(text=self.app.tr("Restoring Windows settings…"))
 
     def _save_profile(self):
         def run():
@@ -357,6 +415,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
                 self.plan_list.set(plans[0])
             self.plan_list.configure(values=plans)
         self.startup.set(bool(state.get("startup")))
+        self.manage_games.set(self._game_management_enabled())
 
     def _show_monitor(self):
         if not self.samples:

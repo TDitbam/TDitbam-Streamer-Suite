@@ -248,6 +248,58 @@ class StabilityTests(unittest.TestCase):
         self.assertEqual(self.power.alt, self.power.active_plan())
         self.assertEqual([], self.power.activations)
 
+    def test_restore_all_across_restarts_keeps_active_plan_and_saved_profiles(self):
+        from copy import deepcopy
+        before = deepcopy(self.power.values)
+        self.engine.save_profile("game", Profile())
+        self.engine.apply(Profile())
+        self.power.plan = self.power.alt
+        self.start_trim()
+        self.engine.set_startup(True, Profile())
+        reapplied = StabilityEngine(self.engine.state_path.parent, self.engine.logger,
+                                    self.power, detector=lambda: self.cpu)
+        reapplied.apply_startup()
+        self.assertIsNotNone(reapplied.affinity())
+        self.power.activations.clear()
+        self.assertEqual((2, []), reapplied.restore_all())
+        self.assertEqual(before, self.power.values)
+        self.assertEqual([self.power.alt], self.power.activations)
+        self.assertIsNone(reapplied.affinity())
+        self.assertFalse(reapplied.trim_active)
+        self.assertIsNone(reapplied.apply_startup())
+        self.assertIn("game", reapplied.load(reapplied.state_path)["profiles"])
+        self.assertEqual((0, []), reapplied.restore_all())
+
+    def test_restore_all_keeps_only_failed_plan_for_retry(self):
+        self.engine.apply(Profile())
+        self.power.plan = self.power.alt
+        self.engine.apply(Profile())
+        self.power.fail_at = len(self.power.writes)
+        restored, errors = self.engine.restore_all()
+        self.assertEqual(1, restored)
+        self.assertEqual(1, len(errors))
+        self.assertIn(self.plan, errors[0])
+        self.assertEqual([self.plan], list(self.engine.load(self.engine.backup_path)))
+        self.assertEqual((1, []), self.engine.restore_all())
+        self.assertEqual(self.original, self.power.values[self.plan])
+
+    def test_restore_all_revokes_startup_and_affinity_even_without_backup(self):
+        self.engine.set_startup(True, Profile())
+        self.engine._affinity = self.plan, (0, 1)
+        self.assertEqual((0, []), self.engine.restore_all())
+        self.assertIsNone(self.engine.apply_startup())
+        self.assertIsNone(self.engine.affinity())
+        self.assertFalse(self.power.writes)
+
+    def test_running_trim_cannot_reapply_after_global_reset(self):
+        self.start_trim()
+        self.assertTrue(self.engine.trim_active)
+        self.assertEqual((1, []), self.engine.restore_all())
+        count = len(self.power.writes)
+        self.telemetry_sample(35, thermal_throttling=True)
+        self.assertFalse(self.engine.trim_active)
+        self.assertEqual(count, len(self.power.writes))
+
     def test_restore_inactive_plan(self):
         self.engine.apply(Profile())
         self.power.plan = self.power.alt

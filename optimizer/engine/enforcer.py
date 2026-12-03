@@ -39,16 +39,21 @@ class Enforcer:
                 state.original_affinity = None
                 state.applied_affinity = None
 
-            changed = self.cache.needs_update(state.identity, cores, priority)
+            changed = self.cache.needs_update(state.identity, cores, priority) or state.last_decision_id is None
             if changed:
                 if cores:
-                    original = state.original_affinity
-                    if original is None:
-                        original = tuple(proc.cpu_affinity())
+                    current = tuple(proc.cpu_affinity())
+                    original = (state.original_affinity if state.applied_affinity is not None
+                                and set(current) == set(state.applied_affinity) else current)
                     proc.cpu_affinity(cores)
                     state.original_affinity = original
                     state.applied_affinity = tuple(cores)
+                current_priority = proc.nice()
+                original_priority = (state.original_priority if current_priority == state.applied_priority
+                                     and state.applied_priority is not None else current_priority)
                 proc.nice(priority)
+                state.original_priority = original_priority
+                state.applied_priority = priority
             state.last_apply_ts = now
             state.last_decision_id = decision_id
             return changed or restored

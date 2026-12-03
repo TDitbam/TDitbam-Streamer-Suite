@@ -352,12 +352,12 @@ class StabilityEngine:
                 del state["startup"]
                 self.save(self.state_path, state)
             backups = self.load(self.backup_path)
-            original = backups.get(plan)
-            if original is None:
+            if plan not in backups:
                 if self._affinity and self._affinity[0] == plan:
                     self._affinity = None
                 return "No saved AC settings for this plan"
-            if not original.keys() <= KNOWN_SETTINGS or any(
+            original = backups[plan]
+            if not isinstance(original, dict) or not original.keys() <= KNOWN_SETTINGS or any(
                 type(value) is not int or not 0 <= value <= 0xffffffff for value in original.values()
             ):
                 raise ValueError("Invalid power settings backup")
@@ -378,6 +378,31 @@ class StabilityEngine:
             self.save(self.backup_path, backups)
             self.logger.info("Original AC settings restored (%s)", plan)
             return "Original AC settings restored"
+
+    def restore_all(self):
+        """Undo this application's recorded AC overrides in every affected plan."""
+        with self.lock:
+            self.backend.require_admin()
+            self._stop_trim()
+            self._affinity = None
+            state = self.load(self.state_path)
+            if "startup" in state:
+                del state["startup"]
+                self.save(self.state_path, state)
+            backups = self.load(self.backup_path)
+            if not isinstance(backups, dict):
+                raise ValueError("Invalid power settings backup")
+            restored = 0
+            errors = []
+            for plan in backups:
+                try:
+                    if str(UUID(plan)) != plan:
+                        raise ValueError("Invalid power settings backup")
+                    self.restore(plan)
+                    restored += 1
+                except (OSError, ValueError, RuntimeError) as error:
+                    errors.append(f"{plan} ({error})")
+            return restored, errors
 
     def affinity(self):
         override = self._affinity

@@ -14,8 +14,9 @@ def optimize_processes(stop_event, default_interval, log_callback=None,
     # Initialize v3 Engine Components
     cache = ProcessStateCache()
     registry = registry if registry is not None else ProcessRegistry()
-    registry.invalidate_decisions()
-    
+    with registry.lock:
+        registry.invalidate_decisions()
+
     # Topology Tracking
     last_exclude = None
     last_disable_smt = None
@@ -42,7 +43,7 @@ def optimize_processes(stop_event, default_interval, log_callback=None,
         except (ValueError, TypeError, KeyError):
             exclude_core_0, disable_smt, auto_cleanup, last_cleanup = True, False, False, 0
             interval = default_interval
-            
+
         # Update Topology if settings changed
         if exclude_core_0 != last_exclude or disable_smt != last_disable_smt:
             p, e = split_p_e_cores(exclude_core_0, disable_smt)
@@ -55,7 +56,7 @@ def optimize_processes(stop_event, default_interval, log_callback=None,
 
         # Policy Brain
         policy_engine = PolicyEngine(dict(get_targets(config)), list(get_paths(config)))
-            
+
         # Auto Cleanup
         current_time = time.time()
         try:
@@ -80,46 +81,56 @@ def optimize_processes(stop_event, default_interval, log_callback=None,
 
         affinity = affinity_provider() if affinity_provider else None
 
-        # Monitor & Enforce
-        active_keys = {}
-        # Fetch only PID/name for the full process list. Executable paths and
-        # creation times are relatively expensive Windows queries, so request
-        # them only for a process that can actually match a configured policy.
-        for proc in psutil.process_iter(['pid', 'name']):
-            if stop_event and stop_event.is_set():
-                break
-            try:
-                pid, name = proc.info['pid'], proc.info['name']
-                if not pid or not name: continue
-
-                exe_path = ""
-                if name.lower() not in policy_engine.targets:
-                    if not policy_engine.paths:
-                        continue
-                    exe_path = proc.exe() or ""
-                decision = policy_engine.decide(name, exe_path, disable_smt)
-                if decision is None:
-                    continue
-                create_time = proc.create_time()
-                state = registry.update_or_create(pid, create_time, exe_path)
-                
-                mode = game_affinity_mode(config, name)
-                override = affinity if mode == "profile" else None
-                if enforcer.enforce(proc, state, decision, override, mode != "false"):
-                    source = ("Off" if mode == "false" else "CPU Stability" if override is not None else "Game rule")
-                    mask = (hex(calculate_affinity_mask(state.applied_affinity))
-                            if mode != "false" and state.applied_affinity else "unmanaged")
-                    _log(f"PID: {pid} | {name} | Rule: {decision.policy_type.value} | Affinity: {source} | Mask: {mask}")
-
-                active_keys[registry.get_entry_key(pid, create_time, exe_path)] = True
-            except (psutil.AccessDenied, psutil.ZombieProcess, psutil.NoSuchProcess, OSError):
-                continue
-                
-        for stale_key in registry.remove_stale(active_keys):
-            cache.remove(stale_key)
+        with registry.lock:
+            active_keys = {}
+            if registry.management_enabled and config.getboolean("Settings", "manage_game_cpu", fallback=True):
+                active_keys = _enforce_targets(stop_event, config, policy_engine, disable_smt,
+                                              affinity, enforcer, registry, _log)
+            if not stop_event or not stop_event.is_set():
+                removed, _ = registry.release_inactive(active_keys)
+                for key in removed:
+                    cache.remove(key)
 
         if stop_event and stop_event.is_set(): break
         if stop_event:
             if stop_event.wait(interval):
                 break
         else: time.sleep(interval)
+
+
+def _enforce_targets(stop_event, config, policy_engine, disable_smt, affinity, enforcer, registry, _log):
+    active_keys = {}
+    # Fetch only PID/name for the full process list. Executable paths and
+    # creation times are relatively expensive Windows queries, so request
+    # them only for a process that can actually match a configured policy.
+    for proc in psutil.process_iter(['pid', 'name']):
+        if stop_event and stop_event.is_set():
+            break
+        try:
+            pid, name = proc.info['pid'], proc.info['name']
+            if not pid or not name: continue
+
+            exe_path = ""
+            if name.lower() not in policy_engine.targets:
+                if not policy_engine.paths:
+                    continue
+                exe_path = proc.exe() or ""
+            decision = policy_engine.decide(name, exe_path, disable_smt)
+            if decision is None:
+                continue
+            create_time = proc.create_time()
+            # A process can switch from a directory rule to a named rule mid-session.
+            state = registry.update_or_create(pid, create_time, name)
+
+            mode = game_affinity_mode(config, name)
+            override = affinity if mode == "profile" else None
+            if enforcer.enforce(proc, state, decision, override, mode != "false"):
+                source = ("Off" if mode == "false" else "CPU Stability" if override is not None else "Game rule")
+                mask = (hex(calculate_affinity_mask(state.applied_affinity))
+                        if mode != "false" and state.applied_affinity else "unmanaged")
+                _log(f"PID: {pid} | {name} | Rule: {decision.policy_type.value} | Affinity: {source} | Mask: {mask}")
+
+            active_keys[state.identity] = True
+        except (psutil.AccessDenied, psutil.ZombieProcess, psutil.NoSuchProcess, OSError):
+            continue
+    return active_keys

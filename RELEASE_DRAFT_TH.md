@@ -70,3 +70,9 @@ Development Assistance: OpenAI Codex
 
 - เลือกตามโปรไฟล์ ใช้กฎคอร์ของเกม หรือปิด affinity แยกตาม executable ได้ และตรวจชื่อกฎกับ mask ใน Optimizer Log ได้
 - เพิ่ม HWiNFO Shared Memory สำหรับค่าเซนเซอร์ CPU แบบอ่านอย่างเดียว รองรับการอ่านร่วมกับ LibreHardwareMonitor
+
+## v3.6.12 — คืนค่า Windows ทั้งเครื่อง
+
+ที่ **Optimizer → CPU Stability** กด **Restore Windows defaults** เพื่อคืนเพดานความถี่, Minimum/Maximum Processor State และ EPP ตามค่า AC ก่อนแอปปรับในทุก Power Plan ที่มีข้อมูลสำรอง ระบบอ่านค่ากลับจาก Windows ก่อนลบรายการสำรองของแต่ละแผน หากคืนบางแผนไม่ได้จะเก็บรายการนั้นไว้ให้ลองอีกครั้ง
+
+ปุ่มนี้หยุด Live Trim ปิด Auto Apply on Startup และพักการกำหนดคอร์และ Priority ของ Optimizer ทุกเกม เมื่อมีค่าเดิมจากเซสชันนี้ แอปจะคืนค่าที่แอปยังเป็นผู้กำหนดอยู่ สำหรับเกมที่เปิดค้างมาจากรุ่นเก่า ให้เปิดเกมใหม่เพื่อรับค่าเริ่มต้นจาก Windows อีกครั้ง เปิด **Apply game core and priority rules** เมื่อต้องการใช้กฎเกมที่บันทึกไว้อีกครั้ง

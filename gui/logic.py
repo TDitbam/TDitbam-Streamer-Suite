@@ -69,6 +69,30 @@ class AppLogic:
             and optimizer_thread is not threading.current_thread()
         ):
             optimizer_thread.join(timeout=1.5)
+        with self._optimizer_registry.lock:
+            self._optimizer_registry.management_enabled = False
+            _, pending = self._optimizer_registry.release_inactive({})
+            if pending:
+                self.logger.warning("Could not restore process settings for PIDs %s", pending)
+
+    def set_game_management(self, enabled):
+        """Serialize a global scheduling change with any in-flight enforcement scan."""
+        registry = self._optimizer_registry
+        with registry.lock:
+            self.app.opt_config = update_opt_config(
+                lambda cfg: cfg["Settings"].__setitem__("manage_game_cpu", str(enabled))
+            )
+            registry.management_enabled = enabled
+            if enabled:
+                return []
+            _, pending = registry.release_inactive({})
+            return pending
+
+    def restore_windows_defaults(self):
+        self.app.cpu_stability.backend.require_admin()
+        pending = self.set_game_management(False)
+        restored, errors = self.app.cpu_stability.restore_all()
+        return restored, errors, pending
 
     def toggle_tts(self):
         btn_dash = self.app.frames["dashboard"].btn_toggle_tts
@@ -395,9 +419,11 @@ class AppLogic:
             return False
 
         try:
-            config = reset_opt_config_file()
-            settings = config["Settings"]
-            self.app.opt_config = config
+            with self._optimizer_registry.lock:
+                config = reset_opt_config_file()
+                settings = config["Settings"]
+                self.app.opt_config = config
+                self._optimizer_registry.management_enabled = settings.getboolean("manage_game_cpu", fallback=True)
             self.app.opt_exclude_c0.set(
                 settings.getboolean("exclude_core_0", fallback=True)
             )
