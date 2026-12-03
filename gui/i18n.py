@@ -10,7 +10,7 @@ THAI = {
     "Windows Tools": "เครื่องมือ Windows",
     "App Settings": "ตั้งค่าแอป",
     "Personalize language, startup behavior, and Windows integration.": "ตั้งค่าภาษา การเริ่มทำงาน และการเชื่อมต่อกับ Windows",
-    "Donate TrueMoney": "โดเนท TrueMoney",
+    "Donate EasyDonate": "โดเนท EasyDonate",
     "WORKSPACE": "เมนูหลัก",
     "SYSTEM STATUS": "สถานะระบบ",
     "P-CORE USAGE": "การใช้งาน P-CORE",

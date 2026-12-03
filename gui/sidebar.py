@@ -1,4 +1,4 @@
-import tkinter.messagebox as messagebox
+import webbrowser
 
 import customtkinter as ctk
 
@@ -69,7 +69,7 @@ class SidebarFrame(ctk.CTkFrame):
         bottom.pack(side="bottom", fill="x", padx=12, pady=(0, 14))
         self.btn_donate = ctk.CTkButton(
             bottom,
-            text="Donate TrueMoney",
+            text="Donate EasyDonate",
             height=38,
             fg_color="transparent",
             border_width=1,
@@ -129,14 +129,4 @@ class SidebarFrame(ctk.CTkFrame):
         self._active_page = page
 
     def _show_donation(self):
-        try:
-            self.app.clipboard_clear()
-            self.app.clipboard_append("0646923502")
-        except Exception:
-            pass
-        messagebox.showinfo(
-            "Donate to Developer",
-            "ขอบคุณที่สนับสนุนผู้พัฒนาซอฟต์แวร์ครับ!\n\n"
-            "TrueMoney Wallet: 0646923502\n\n"
-            "คัดลอกหมายเลขลงคลิปบอร์ดแล้ว",
-        )
+        webbrowser.open("https://easydonate.app/tditbam")
