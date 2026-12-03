@@ -15,8 +15,9 @@ from .hwinfo_sensors import read_hwinfo_sensors
 class LiveTrimCollector:
     """Collect PresentMon CSV output without creating a telemetry file."""
 
-    def __init__(self, process_id=None, executable=None, executable_candidates=()):
+    def __init__(self, process_id=None, process_name=None, executable=None, executable_candidates=()):
         self.process_id = process_id
+        self.process_name = process_name
         self.executable = executable
         self.executable_candidates = tuple(executable_candidates)
         self.process = None
@@ -67,6 +68,20 @@ class LiveTrimCollector:
         return None
 
     @staticmethod
+    def game_process_name():
+        names = ("BlackDesert64.exe", "eldenring.exe", "helldivers2.exe",
+                 "VALORANT-Win64-Shipping.exe", "cs2.exe",
+                 "FortniteClient-Win64-Shipping.exe")
+        try:
+            import psutil
+            for process in psutil.process_iter(("name",)):
+                if (process.info.get("name") or "").casefold() in {name.casefold() for name in names}:
+                    return process.info.get("name")
+        except (ImportError, OSError, psutil.Error):
+            pass
+        return None
+
+    @staticmethod
     def find_presentmon():
         candidates = []
         if os.name == "nt":
@@ -83,9 +98,11 @@ class LiveTrimCollector:
         if self.thread and self.thread.is_alive():
             return True
         path = self.find_presentmon()
-        if not path or not self.process_id:
+        if not path or (not self.process_id and not self.process_name):
             return False
-        args = [path, "--process_id", str(self.process_id), "--output_stdout",
+        selector = (["--process_id", str(self.process_id)] if self.process_id
+                    else ["--process_name", self.process_name])
+        args = [path, *selector, "--output_stdout", "--no_csv",
                 "--no_console_stats", "--exclude_dropped", "--no_track_gpu",
                 "--terminate_on_proc_exit"]
         try:

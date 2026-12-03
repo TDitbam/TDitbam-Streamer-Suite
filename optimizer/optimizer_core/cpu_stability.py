@@ -334,7 +334,10 @@ class StabilityEngine:
                 if path:
                     self.trim_status = "Live trim paused: waiting for fresh telemetry"
                 else:
-                    self._collector = LiveTrimCollector(LiveTrimCollector.game_process_id())
+                    self._collector = LiveTrimCollector(
+                        LiveTrimCollector.game_process_id(),
+                        LiveTrimCollector.game_process_name(),
+                    )
                     if self._collector.start():
                         self.trim_status = "Live trim is monitoring"
                     else:
