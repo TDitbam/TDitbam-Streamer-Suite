@@ -77,6 +77,7 @@ def read_rtss_frametime(path, now):
         except StopIteration:
             return None
         values = []
+        latest = None
         for row in rows[-180:]:
             if not row or row[0].strip() != "80" or len(row) <= frame_index:
                 continue
@@ -86,13 +87,26 @@ def read_rtss_frametime(path, now):
                 continue
             if 0 < value < 2000:
                 values.append(value)
+                latest = row
         if len(values) < 30:
             return None
         middle = sorted(values)[len(values) // 2]
         variance = sum((value - middle) ** 2 for value in values) / len(values)
-        return {"timestamp": now, "thermal_throttling": False, "power_limit_throttling": False,
+        sample = {"timestamp": now, "thermal_throttling": False, "power_limit_throttling": False,
                 "cpu_bound": True, "spike_ratio": sum(value > middle * 2 for value in values) / len(values),
                 "frametime_variance_ms2": variance}
+        if latest:
+            for label, key, minimum, maximum in (("CPU temperature", "cpu_temperature_c", -50, 150),
+                                                 ("CPU power", "cpu_package_power_w", 0, 2000),
+                                                 ("CPU clock", "effective_clock_mhz", 0, 20000)):
+                try:
+                    index = next(i for i, name in enumerate(header) if name.strip().casefold() == label.casefold())
+                    number = float(latest[index].strip())
+                    if minimum <= number <= maximum:
+                        sample[key] = number
+                except (StopIteration, IndexError, ValueError):
+                    pass
+        return sample
     except OSError:
         return None
 
