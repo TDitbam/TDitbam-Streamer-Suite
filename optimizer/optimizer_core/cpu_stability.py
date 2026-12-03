@@ -359,7 +359,7 @@ class StabilityEngine:
                     raise ValueError("Live Trim requires a Custom frequency cap of at least 3100 MHz")
                 policy = TrimPolicy(initial, initial, time(), monotonic(), minimum_mhz=3100)
                 self._telemetry = None
-                trim_scope = profile.affinity if profile.mode == "Custom" else "Auto"
+                trim_scope = profile.affinity if profile.mode == "Custom" else "Both"
                 self._trim = plan, values, frequency_keys, path, policy, trim_scope
                 if path:
                     self.trim_status = "Live trim paused: waiting for fresh telemetry"
