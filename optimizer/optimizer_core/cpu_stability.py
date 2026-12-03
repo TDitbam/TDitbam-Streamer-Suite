@@ -253,7 +253,7 @@ class StabilityEngine:
         with self.lock:
             if not self._trim:
                 return {}
-            policy = self._trim[-1]
+            policy = self._trim[-2]
             return {
                 "initial_mhz": policy.initial_mhz,
                 "current_mhz": policy.current_mhz,
