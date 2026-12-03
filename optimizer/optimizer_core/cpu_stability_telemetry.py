@@ -104,7 +104,11 @@ def read_rtss_frametime(path, now):
             return None
         middle = sorted(values)[len(values) // 2]
         variance = sum((value - middle) ** 2 for value in values) / len(values)
-        sample = {"timestamp": now, "thermal_throttling": False, "power_limit_throttling": False,
+        try:
+            sample_timestamp = Path(path).stat().st_mtime
+        except OSError:
+            sample_timestamp = now
+        sample = {"timestamp": sample_timestamp, "thermal_throttling": False, "power_limit_throttling": False,
                 "cpu_bound": True, "spike_ratio": sum(value > middle * 2 for value in values) / len(values),
                 "frametime_variance_ms2": variance}
         if latest:
