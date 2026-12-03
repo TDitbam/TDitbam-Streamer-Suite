@@ -10,7 +10,7 @@ from optimizer.optimizer_core.cpu_stability import Profile
 from optimizer.optimizer_core.cpu_power_windows import SETTINGS
 from optimizer.optimizer_core.cpu_sensor_monitor import read_libre_sensors
 from optimizer.optimizer_core.hwinfo_sensors import read_hwinfo_sensors
-from optimizer.optimizer_core.cpu_stability_telemetry import read_sensor_window
+from optimizer.optimizer_core.cpu_stability_telemetry import read_sensor_window, read_rtss_frametime
 
 from .ui_theme import section_heading
 
@@ -378,8 +378,18 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         except (OSError, ValueError):
             limits = {}
         if sensor_path:
-            telemetry = read_sensor_window(sensor_path, time())
-            source = "Sensor JSON" if telemetry else "Sensor JSON unavailable or stale"
+            telemetry = (read_rtss_frametime(sensor_path, time())
+                         if sensor_path.lower().endswith((".hml", ".csv"))
+                         else read_sensor_window(sensor_path, time())) or {}
+            hwinfo = read_hwinfo_sensors()
+            for key, value in hwinfo.items():
+                telemetry.setdefault(key, value)
+            sources = []
+            if telemetry:
+                sources.append("RTSS Frametime" if sensor_path.lower().endswith((".hml", ".csv")) else "Sensor JSON")
+            if hwinfo:
+                sources.append("HWiNFO")
+            source = " + ".join(sources) if sources else "Sensor JSON unavailable or stale"
         else:
             live_sample = engine.telemetry()
             libre, source = read_libre_sensors()
