@@ -174,9 +174,9 @@ class TrimPolicy:
         p95_ms = sample.get("frametime_p95_ms", 0) or 0
         relative_jitter = (p95_ms / median_ms) if median_ms > 0 else None
         unstable = throttling or (sample["cpu_bound"] and (
-            (spikes >= 0.10 or relative_jitter >= 1.60) if relative_jitter is not None
+            (spikes >= 0.10 or relative_jitter >= 1.80) if relative_jitter is not None
             else (spikes >= 0.05 or variance >= 9.0)))
-        stable = not throttling and ((spikes <= 0.03 and relative_jitter <= 1.25)
+        stable = not throttling and ((spikes <= 0.05 and relative_jitter <= 1.60)
                                      if relative_jitter is not None
                                      else (spikes <= 0.01 and variance <= 4.0))
         self.bad_windows = self.bad_windows + 1 if unstable else 0
