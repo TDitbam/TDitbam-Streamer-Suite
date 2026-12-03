@@ -114,21 +114,16 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
                                             text=tr("Auto Apply on Startup"))
         self.startup_switch.grid(row=14, column=0, columnspan=3, sticky="w", padx=8)
         self.telemetry_path = ctk.StringVar()
-        self.telemetry_entry = ctk.CTkEntry(
-            self, textvariable=self.telemetry_path,
-            placeholder_text=tr("Live trim telemetry JSON or RTSS HML path (optional)"),
-        )
-        self.telemetry_entry.grid(row=15, column=0, columnspan=2, sticky="ew", padx=8, pady=4)
-        self.telemetry_browse = ctk.CTkButton(
-            self, text=tr("Browse"), width=90, command=self._browse_telemetry,
-        )
-        self.telemetry_browse.grid(row=15, column=2, sticky="e", padx=8, pady=4)
         self.sensor_file = ctk.StringVar()
         ctk.CTkLabel(self, text=tr("Read-only sensor JSON")).grid(row=16, column=0, sticky="w", padx=8)
         ctk.CTkEntry(
             self, textvariable=self.sensor_file,
-            placeholder_text=tr("Sensor JSON path (optional)"),
-        ).grid(row=16, column=1, columnspan=2, sticky="ew", padx=8, pady=4)
+            placeholder_text=tr("Sensor JSON or RTSS HML path (optional)"),
+        ).grid(row=16, column=1, sticky="ew", padx=8, pady=4)
+        self.telemetry_browse = ctk.CTkButton(
+            self, text=tr("Browse"), width=90, command=self._browse_telemetry,
+        )
+        self.telemetry_browse.grid(row=16, column=2, sticky="e", padx=8, pady=4)
         self.monitor = ctk.CTkLabel(self, justify="left", anchor="w")
         self.monitor.grid(row=17, column=0, columnspan=3, sticky="ew", padx=8)
         ctk.CTkLabel(self, text=tr("Operation Log")).grid(row=18, column=0, sticky="w", padx=8)
