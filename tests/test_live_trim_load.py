@@ -51,7 +51,7 @@ class LiveTrimLoadTests(unittest.TestCase):
             with patch(
                 "optimizer.optimizer_core.live_trim_collector.read_hwinfo_sensors",
                 return_value={},
-            ), patch("optimizer.optimizer_core.live_trim_collector.time.time", side_effect=[100, 101]):
+            ), patch("optimizer.optimizer_core.live_trim_collector.time.time", return_value=100):
                 with collector.lock:
                     collector.samples.extend([16.6] * 30)
                 collector.sample()
