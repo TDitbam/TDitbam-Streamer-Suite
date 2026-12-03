@@ -465,14 +465,12 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             return "N/A" if value is None else "Yes" if value else "No"
 
         trim = self.engine.trim_snapshot()
-        trim_lines = []
-        if trim:
-            trim_lines = [
-                ("Live Trim Initial Cap", f"{trim['initial_mhz']} MHz"),
-                ("Live Trim Current Cap", f"{trim['current_mhz']} MHz"),
-                ("Live Trim Minimum", f"{trim['minimum_mhz']} MHz"),
-                ("Live Trim Bad/Good Windows", f"{trim['bad_windows']}/{trim['good_windows']}"),
-            ]
+        trim_lines = [
+            ("Live Trim Initial Cap", f"{trim['initial_mhz']} MHz" if trim else "N/A"),
+            ("Live Trim Current Cap", f"{trim['current_mhz']} MHz" if trim else "N/A"),
+            ("Live Trim Minimum", f"{trim['minimum_mhz']} MHz" if trim else "N/A"),
+            ("Live Trim Bad/Good Windows", f"{trim['bad_windows']}/{trim['good_windows']}" if trim else "0/0"),
+        ]
 
         self.monitor.configure(text=self._lines(trim_lines + [
             ("CPU Usage", f"{usage:.1f}%"),
