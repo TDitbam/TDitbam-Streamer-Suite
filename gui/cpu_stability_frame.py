@@ -149,6 +149,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         )
         if path:
             self.telemetry_path.set(path)
+            self.sensor_file.set(path)
 
     @staticmethod
     def _number(value):
@@ -204,7 +205,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         if mode != "Custom":
             # Keep the selected HML/JSON path independent of the frequency mode.
             # This prevents the field from being silently cleared on restart.
-            path = self.telemetry_path.get().strip()
+            path = self.sensor_file.get().strip() or self.telemetry_path.get().strip()
             return Profile(mode=mode, telemetry_path=path)
         affinity = next(key for key in AFFINITIES if self.affinity.get() == self.app.tr(key))
         return Profile(mode=mode, affinity=affinity, sync=self.sync.get(),
@@ -222,6 +223,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         self.affinity.set(self.app.tr(profile.affinity))
         self.sync.set(profile.sync)
         self.telemetry_path.set(profile.telemetry_path)
+        self.sensor_file.set(profile.telemetry_path)
         values = asdict(profile)
         for key, (variable, _) in self.inputs.items():
             variable.set(str(values[key]))
@@ -448,6 +450,8 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         self.startup.set(bool(state.get("startup")))
         if not self.telemetry_path.get() and state.get("last_telemetry_path"):
             self.telemetry_path.set(state["last_telemetry_path"])
+        if not self.sensor_file.get() and state.get("last_telemetry_path"):
+            self.sensor_file.set(state["last_telemetry_path"])
         self.manage_games.set(self._game_management_enabled())
 
     def _show_monitor(self):
@@ -487,7 +491,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             self._finish()
         if self.future is None and self.winfo_ismapped():
             previous_plan = self.samples[1] if self.samples else None
-            sensor_path = self.sensor_file.get().strip()
+            sensor_path = self.sensor_file.get().strip() or self.telemetry_path.get().strip()
             self._submit(lambda: self._sample(previous_plan, sensor_path), self._render_sample, operation=False)
         self._timer = self.after(100 if self.future is not None and self.operation else 1500, self._tick)
 
