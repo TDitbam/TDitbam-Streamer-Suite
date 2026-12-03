@@ -361,6 +361,8 @@ class StabilityEngine:
             result = "Settings applied and verified" if changed else "Power settings already match"
             state = self.load(self.state_path)
             state["last_telemetry_path"] = profile.telemetry_path
+            if isinstance(state.get("startup"), dict) and isinstance(state["startup"].get("profile"), dict):
+                state["startup"]["profile"]["telemetry_path"] = profile.telemetry_path
             self.save(self.state_path, state)
             self.logger.info("%s (%s)", result, plan)
             return result
