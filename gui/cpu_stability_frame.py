@@ -457,9 +457,9 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             observed = details.get("observed_mhz")
             if reference is not None and observed is not None:
                 trim_lines.append(("Observed / reference clock", f"{observed / 1000:.1f} / {reference / 1000:.1f} GHz"))
-            base, probe = details.get("base_cap_mhz"), details.get("probe_cap_mhz")
-            if base is not None and probe is not None:
-                trim_lines.append(("Base / trial ceiling", f"{base / 1000:.1f} / {probe / 1000:.1f} GHz"))
+            base = details.get("base_cap_mhz")
+            if base is not None:
+                trim_lines.append(("Base ceiling", f"{base / 1000:.1f} GHz"))
 
         self.monitor.configure(text=self._lines(trim_lines + [
             ("CPU Usage", sensor("cpu_usage_percent", "%")),
