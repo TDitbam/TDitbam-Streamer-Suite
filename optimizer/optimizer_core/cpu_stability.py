@@ -271,6 +271,8 @@ class StabilityEngine:
                         "low": item.bad_windows, "high": item.good_windows,
                         "reference_mhz": item.reference_mhz,
                         "observed_mhz": item.observed_mhz,
+                        "base_cap_mhz": item.base_cap_mhz,
+                        "probe_cap_mhz": item.probe_cap_mhz,
                         "decision": item.decision,
                     } for key, item in self._trim[-2].items()
                 },
@@ -377,6 +379,8 @@ class StabilityEngine:
                     "good_windows": policy.good_windows,
                     "reference_mhz": policy.reference_mhz,
                     "observed_mhz": policy.observed_mhz,
+                    "base_cap_mhz": policy.base_cap_mhz,
+                    "probe_cap_mhz": policy.probe_cap_mhz,
                     "decision": policy.decision,
                 }
         temporary = self.realtime_path.with_suffix(".tmp")

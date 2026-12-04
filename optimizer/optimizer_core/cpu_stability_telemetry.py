@@ -213,12 +213,15 @@ class TrimPolicy:
     clock_history: list = field(default_factory=list)
     reference_mhz: float | None = None
     observed_mhz: float | None = None
+    base_cap_mhz: int | None = None
+    probe_cap_mhz: int | None = None
     decision: str = "Waiting for CPU clock"
 
     def reset_observation(self):
         self.bad_windows = self.good_windows = 0
         self.clock_history.clear()
         self.reference_mhz = self.observed_mhz = None
+        self.base_cap_mhz = self.probe_cap_mhz = None
         self.decision = "Waiting for CPU clock"
 
     def recommend(self, sample, elapsed):
@@ -243,6 +246,11 @@ class TrimPolicy:
             self.reset_observation()
             return self.current_mhz
         self.observed_mhz = clock if valid_clock else None
+        maximum = self.maximum_mhz or self.initial_mhz
+        def bounded(value):
+            return min(maximum, max(self.minimum_mhz, value))
+        self.base_cap_mhz = bounded(clock + FREQUENCY_STEP) if valid_clock else None
+        self.probe_cap_mhz = bounded(clock + 2 * FREQUENCY_STEP) if valid_clock else None
         self.reference_mhz = int(median(self.clock_history)) // 100 * 100 if self.clock_history else None
         dropped = (valid_clock and self.reference_mhz is not None
                    and clock <= self.reference_mhz * (1 - CLOCK_DROP_RATIO))
@@ -261,11 +269,21 @@ class TrimPolicy:
             self.decision = "CPU clock stable" if stable else "CPU clock varying"
         if elapsed - self.last_changed < TRIM_COOLDOWN:
             return self.current_mhz
-        floor = self.minimum_mhz
         if unstable:
-            return max(floor, self.current_mhz - FREQUENCY_STEP)
-        if self.good_windows >= GOOD_WINDOWS:
-            return min(self.maximum_mhz or self.initial_mhz, self.current_mhz + FREQUENCY_STEP)
+            return bounded(self.current_mhz - FREQUENCY_STEP)
+        if self.reference_mhz is None:
+            # The first clock only seeds the reference; comparison starts next window.
+            return self.current_mhz
+        # Ceiling follows the real clock: stable -> trial (clock + 200 MHz),
+        # varying -> base (clock + 100 MHz). Move one 100 MHz step per window
+        # toward it, so a steady clock never accumulates extra headroom.
+        stable = self.good_windows >= GOOD_WINDOWS
+        desired = self.probe_cap_mhz if stable else self.base_cap_mhz
+        # Only a stable window may raise the cap; a varying clock can only lower it.
+        if stable and desired > self.current_mhz:
+            return bounded(self.current_mhz + FREQUENCY_STEP)
+        if desired < self.current_mhz:
+            return bounded(self.current_mhz - FREQUENCY_STEP)
         return self.current_mhz
 
     def applied(self, target, elapsed):

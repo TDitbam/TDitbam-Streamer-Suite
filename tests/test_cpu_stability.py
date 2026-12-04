@@ -191,20 +191,21 @@ class StabilityTests(unittest.TestCase):
         e, p = SETTINGS["frequency"][:2]
         for i in range(1, 13):
             self.telemetry_sample(i, logical_clocks_mhz={"0": 2000, "1": 2000, "2": 3000, "3": 3000})
-        self.assertEqual((3900, 4900), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
+        self.assertEqual((3200, 3100), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
         for i in range(13, 25):
             self.telemetry_sample(i, logical_clocks_mhz={}, spike_ratio=1.0)
-        self.assertEqual(4900, self.power.read(self.plan, p))
+        self.assertEqual(3100, self.power.read(self.plan, p))
         self.assertEqual(0, self.engine.trim_snapshot()["bad_windows"])
         self.assertEqual("Live trim paused: waiting for fresh CPU clock", self.engine.trim_status)
         for i in range(25, 28):
             self.telemetry_sample(i, logical_clocks_mhz={"0": 3700, "1": 3700, "2": 3000, "3": 3000}, spike_ratio=1.0)
-        self.assertEqual(4900, self.power.read(self.plan, p))
+        # P class walks up from the floor one 100 MHz step per stable window.
+        self.assertEqual(3200, self.power.read(self.plan, p))
         self.assertEqual("Live trim is monitoring", self.engine.trim_status)
         self.engine.update_trim(now=1027, elapsed=28)
-        self.assertEqual(1, self.engine.trim_snapshot()["good_windows"])
+        self.assertEqual(3700, self.engine.trim_snapshot()["classes"]["1"]["observed_mhz"])
         self.telemetry_sample(28, logical_clocks_mhz={"0": 2500, "1": 2500, "2": 3000, "3": 3000})
-        self.assertEqual((3900, 4800), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
+        self.assertEqual((3200, 3100), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
 
     def test_trim_status_requires_usable_selected_class_clocks(self):
         from unittest.mock import patch
@@ -242,7 +243,7 @@ class StabilityTests(unittest.TestCase):
             self.telemetry_sample(seconds, logical_clocks_mhz={"0": 3300, "1": 3300, "2": 3300, "3": 3300})
         self.assertEqual(3400, self.power.read(self.plan, cap))
         self.telemetry_sample(42)
-        self.assertEqual(3400, self.power.read(self.plan, cap))
+        self.assertEqual(3300, self.power.read(self.plan, cap))
         self.engine.restore()
         self.assertFalse(self.engine.trim_active)
         self.assertEqual(self.original, self.power.values[self.plan])
@@ -251,7 +252,7 @@ class StabilityTests(unittest.TestCase):
         self.start_trim()
         for seconds in (26, 28, 30):
             self.telemetry_sample(seconds, cpu_bound=False, spike_ratio=0.15)
-        self.assertEqual(3700, self.power.read(self.plan, SETTINGS["frequency"][0]))
+        self.assertEqual(3300, self.power.read(self.plan, SETTINGS["frequency"][0]))
         old = len(self.power.writes)
         self.power.ac = False
         for seconds in (32, 34, 36):

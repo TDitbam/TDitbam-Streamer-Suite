@@ -230,6 +230,7 @@ THAI.update({
     "Clock low / near cap": "รอบความถี่ต่ำ / ใกล้เพดาน",
     "Stable clock windows": "รอบความถี่นิ่งต่อเนื่อง",
     "Observed / reference clock": "ความถี่ที่อ่านได้ / ค่าอ้างอิง",
+    "Base / trial ceiling": "เพดานฐาน / เพดานทดลอง",
     "Waiting for CPU clock": "รอความถี่ CPU",
     "CPU clock stable": "ความถี่นิ่ง",
     "CPU clock varying": "ความถี่ยังแกว่ง",
