@@ -234,11 +234,16 @@ class TrimPolicy:
         throttling = any(sample.get(key) is True for key in SENSOR_FLAGS)
         clock = sample.get("cpu_clock_mhz")
         valid_clock = _valid_metric("cpu_clock_mhz", clock) and clock > 0
+        # Compare tenths of GHz only: 3199 MHz and 3100 MHz both mean 3.1 GHz.
+        # Keep integer MHz internally for the Windows power API.
+        if valid_clock:
+            clock = int(clock) // 100 * 100
+            valid_clock = clock > 0
         if not valid_clock and not throttling:
             self.reset_observation()
             return self.current_mhz
         self.observed_mhz = clock if valid_clock else None
-        self.reference_mhz = median(self.clock_history) if self.clock_history else None
+        self.reference_mhz = int(median(self.clock_history)) // 100 * 100 if self.clock_history else None
         dropped = (valid_clock and self.reference_mhz is not None
                    and clock <= self.reference_mhz * (1 - CLOCK_DROP_RATIO))
         unstable = throttling or dropped

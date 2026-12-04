@@ -456,7 +456,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             reference = details.get("reference_mhz")
             observed = details.get("observed_mhz")
             if reference is not None and observed is not None:
-                trim_lines.append(("Observed / reference clock", f"{observed:.0f} / {reference:.0f} MHz"))
+                trim_lines.append(("Observed / reference clock", f"{observed / 1000:.1f} / {reference / 1000:.1f} GHz"))
 
         self.monitor.configure(text=self._lines(trim_lines + [
             ("CPU Usage", sensor("cpu_usage_percent", "%")),

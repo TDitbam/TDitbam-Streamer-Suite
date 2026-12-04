@@ -2,6 +2,8 @@
 
 ## v3.6.14 — MSI Afterburner CPU clock Live Trim
 
+การวัดความนิ่งตัดเศษ GHz หลังทศนิยมตำแหน่งแรก เช่น 3.100–3.199 GHz นับเป็น 3.1 GHz เหมือนกัน คำสั่ง Windows ยังคงใช้จำนวนเต็ม MHz
+
 - หน้า CPU Stability และ Live Trim อ่านไฟล์ HML ของ MSI Afterburner โดยไม่อ่าน HWiNFO หรือ LibreHardwareMonitor และไม่เริ่ม PresentMon
 - เลือกไฟล์ที่กำลังบันทึก เช่น `D:\HardwareMonitoring.hml` แล้วกด Apply Settings เพื่อใช้ Live Trim ข้อมูล clock ต้องใหม่ไม่เกิน 8 วินาที
 - แสดงความถี่ P-Core/E-Core จากเธรดที่มี clock สูงสุดในแต่ละกลุ่ม ไม่ใช้ค่าประมาณ Windows แทนเซนเซอร์; ข้อมูลทุกเธรดในกลุ่มต้องครบ

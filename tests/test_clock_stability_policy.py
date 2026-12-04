@@ -21,6 +21,13 @@ class ClockStabilityTests(unittest.TestCase):
         self.assertEqual([3500, 3500, 3600], [self.tick(1800) for _ in range(3)])
         self.assertEqual([3600, 3600, 3700], [self.tick(1800) for _ in range(3)])
 
+    def test_ignores_digits_below_one_tenth_ghz(self):
+        for clock in (3100.1, 3199.9, 3155.5):
+            self.tick(clock)
+            self.assertEqual(3100, self.policy.observed_mhz)
+        self.assertEqual(3600, self.policy.current_mhz)
+        self.assertEqual(3100, self.policy.reference_mhz)
+
     def test_first_drop_reduces_immediately_then_stable_level_recovers(self):
         self.tick(3200)
         self.tick(3200)
