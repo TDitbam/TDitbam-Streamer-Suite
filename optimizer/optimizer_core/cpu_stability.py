@@ -13,8 +13,7 @@ from .cpu_power_windows import KNOWN_SETTINGS, SETTINGS, WindowsPower, detect_cp
 
 
 from .cpu_stability_telemetry import SAMPLE_MAX_AGE, SENSOR_FLAGS, TrimPolicy, fps_ratio, read_telemetry, read_rtss_fps
-from .hwinfo_sensors import read_hwinfo_sensors
-from .live_trim_collector import LiveTrimCollector
+from .cpu_stability_telemetry import class_clock_mhz
 
 
 PLATFORM_MULTIPLIERS = {"Desktop": 95, "Laptop": 90, "Unknown": 90}
@@ -302,9 +301,6 @@ class StabilityEngine:
                     return
                 if path.lower().endswith((".csv", ".hml")):
                     sample = read_rtss_fps(path, now)
-                    if sample:
-                        sensors = read_hwinfo_sensors()
-                        sample.update({key: sensors[key] for key in SENSOR_FLAGS if key in sensors})
                 else:
                     sample = self._collector.sample() if self._collector else read_telemetry(path, now)
                 fresh_sample = None
@@ -313,8 +309,7 @@ class StabilityEngine:
                     if isinstance(sample.get("logical_clocks_mhz"), dict) or (type(clock) in (int, float) and 0 < clock <= 20000) or any(sample.get(key) is True for key in SENSOR_FLAGS):
                         fresh_sample = sample
                 self._telemetry = fresh_sample
-                self.trim_status = ("Live trim is monitoring" if fresh_sample
-                                    else "Live trim paused: waiting for fresh CPU clock")
+                monitoring = False
                 # Never feed stale HML/JSON data into the policy. It must not
                 # increment Bad/Good windows when the producer stopped.
                 keys = frequency_keys
@@ -326,15 +321,17 @@ class StabilityEngine:
                     self._display_policy = policy
                     group_sample = dict(fresh_sample) if fresh_sample else None
                     if group_sample is not None and self.hardware.hybrid:
-                        group_sample.pop("cpu_clock_mhz", None)
-                        logical = group_sample.get("logical_clocks_mhz", {})
                         band = SETTINGS["frequency"].index(key)
-                        clocks = [logical.get(str(cpu)) for cpu in self.hardware.cores[band]]
-                        if clocks and all(type(v) in (int, float) and 0 < v <= 20000 for v in clocks):
-                            group_sample["cpu_clock_mhz"] = max(clocks)
+                        group_sample["cpu_clock_mhz"] = class_clock_mhz(group_sample, self.hardware, band)
+                    if group_sample is not None:
+                        clock = group_sample.get("cpu_clock_mhz")
+                        monitoring |= ((type(clock) in (int, float) and 0 < clock <= 20000)
+                                       or any(group_sample.get(flag) is True for flag in SENSOR_FLAGS))
                     target = policy.recommend(group_sample, elapsed)
                     if target != policy.current_mhz:
                         values[key] = target
+                self.trim_status = ("Live trim is monitoring" if monitoring
+                                    else "Live trim paused: waiting for fresh CPU clock")
                 if not values:
                     return
                 if self._read(plan, expected) != expected:
@@ -435,18 +432,7 @@ class StabilityEngine:
                 self._telemetry = None
                 trim_scope = profile.affinity if profile.mode == "Custom" else "Both"
                 self._trim = plan, values, frequency_keys, path, policies, trim_scope
-                if path:
-                    self.trim_status = "Live trim paused: waiting for fresh telemetry"
-                else:
-                    self._collector = LiveTrimCollector(
-                        LiveTrimCollector.game_process_id(),
-                        LiveTrimCollector.game_process_name(),
-                    )
-                    if self._collector.start():
-                        self.trim_status = "Live trim is monitoring"
-                    else:
-                        self._collector = None
-                        self.trim_status = "Live trim paused: PresentMon unavailable"
+                self.trim_status = "Live trim paused: waiting for fresh telemetry"
             else:
                 self._stop_trim()
             cores = tuple(sorted(

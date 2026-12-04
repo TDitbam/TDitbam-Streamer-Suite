@@ -147,6 +147,21 @@ class StabilityTests(unittest.TestCase):
         self.assertEqual(3300, sample["cpu_clock_mhz"])
         self.assertNotIn("fps_median", sample)
 
+    def test_live_trim_uses_msi_only_without_hwinfo(self):
+        from unittest.mock import patch
+        self.telemetry = self.telemetry.with_suffix(".hml")
+        self.start_trim()
+        with patch("optimizer.optimizer_core.hwinfo_sensors.read_hwinfo_sensors",
+                   side_effect=AssertionError("HWiNFO must not be read")):
+            for second in (2, 4, 6):
+                stamp = datetime.fromtimestamp(1790000000 + second).strftime("%d-%m-%Y %H:%M:%S")
+                self.telemetry.write_text("02,date,CPU1 clock,CPU2 clock,CPU3 clock,CPU4 clock,Temp limit\n"
+                                          f"80,{stamp},3500,3500,3500,3500,1\n")
+                self.engine.update_trim(now=1790000000 + second, elapsed=second)
+        self.assertEqual("Live trim is monitoring", self.engine.trim_status)
+        for key in SETTINGS["frequency"][:2]:
+            self.assertEqual(3600, self.power.read(self.plan, key))
+
     def test_hml_uses_real_fps_even_without_frametime(self):
         path = self.telemetry.with_suffix(".hml")
         start = 1_790_000_000
@@ -181,11 +196,28 @@ class StabilityTests(unittest.TestCase):
             self.telemetry_sample(i, logical_clocks_mhz={}, spike_ratio=1.0)
         self.assertEqual(3700, self.power.read(self.plan, p))
         self.assertEqual(0, self.engine.trim_snapshot()["bad_windows"])
+        self.assertEqual("Live trim paused: waiting for fresh CPU clock", self.engine.trim_status)
         for i in range(25, 28):
             self.telemetry_sample(i, logical_clocks_mhz={"0": 3700, "1": 3700, "2": 3000, "3": 3000}, spike_ratio=1.0)
         self.assertEqual(3800, self.power.read(self.plan, p))
+        self.assertEqual("Live trim is monitoring", self.engine.trim_status)
         self.engine.update_trim(now=1027, elapsed=28)
         self.assertEqual(0, self.engine.trim_snapshot()["good_windows"])
+
+    def test_trim_status_requires_usable_selected_class_clocks(self):
+        from unittest.mock import patch
+        with patch("optimizer.optimizer_core.cpu_stability.time", return_value=1000), patch(
+            "optimizer.optimizer_core.cpu_stability.monotonic", return_value=0
+        ):
+            self.engine.apply(Profile(mode="Custom", affinity="P-Core", p_mhz=4100, e_mhz=3500,
+                                      telemetry_path=str(self.telemetry)))
+        for second, clocks in ((2, {}), (4, {"2": 3500, "3": 3500}), (6, {"0": 4100})):
+            self.telemetry_sample(second, logical_clocks_mhz=clocks, cpu_clock_mhz=4100)
+            self.assertEqual("Live trim paused: waiting for fresh CPU clock", self.engine.trim_status)
+        self.telemetry_sample(8, logical_clocks_mhz={"0": 4100, "1": 4100})
+        self.assertEqual("Live trim is monitoring", self.engine.trim_status)
+        self.telemetry_sample(10, logical_clocks_mhz={}, thermal_throttling=True)
+        self.assertEqual("Live trim is monitoring", self.engine.trim_status)
 
     def test_platform_multipliers(self):
         self.cpu.platform = "Laptop"

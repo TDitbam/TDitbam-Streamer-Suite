@@ -1,15 +1,17 @@
 # 🎙️ TDitbam Streamer Suite (v3.6.14)
 
-## v3.6.14 — Automatic Live Trim collection
+## v3.6.14 — MSI Afterburner CPU clock Live Trim
 
-- Adaptive Stability จะพยายามเก็บ frametime จาก PresentMon โดยอัตโนมัติเมื่อมีเกมที่รองรับอยู่ด้านหน้า โดยไม่สร้างไฟล์ telemetry บน SSD
-- รวมค่าเซนเซอร์จาก HWiNFO Shared Memory หากเปิดใช้งานไว้ และแสดงสถานะชัดเจนเมื่อไม่พบ PresentMon/เกม
+- หน้า CPU Stability และ Live Trim อ่านไฟล์ HML ของ MSI Afterburner โดยไม่อ่าน HWiNFO หรือ LibreHardwareMonitor และไม่เริ่ม PresentMon
+- เลือกไฟล์ที่กำลังบันทึก เช่น `D:\HardwareMonitoring.hml` แล้วกด Apply Settings เพื่อใช้ Live Trim ข้อมูล clock ต้องใหม่ไม่เกิน 8 วินาที
+- แสดงความถี่ P-Core/E-Core จากเธรดที่มี clock สูงสุดในแต่ละกลุ่ม ไม่ใช้ค่าประมาณ Windows แทนเซนเซอร์; ข้อมูลทุกเธรดในกลุ่มต้องครบ
+- CPU clock ต่ำไม่เกิน 75% ของเพดาน 3 รอบ ลด 100 MHz; ใกล้เพดานตั้งแต่ 95% ขึ้นไป 3 รอบ เพิ่ม 100 MHz ภายในขั้นต่ำและ Turbo สูงสุดของกลุ่ม มี cooldown 1 วินาที แต่รอบอ่านข้อมูลอาจห่างกว่านั้น
 
 ## v3.6.13 — EasyDonate
 
 ปุ่มโดเนทเปิดหน้า EasyDonate ของ TDitbam ในเบราว์เซอร์
 
-Adaptive Stability สามารถเริ่ม PresentMon ที่ติดตั้งอยู่บนเครื่องเพื่อเก็บ frametime ในหน่วยความจำ และรวมกับสถานะ CPU จาก HWiNFO เมื่อเลือก Adaptive Stability แล้วกด Apply โดยเว้นช่อง JSON ไว้ ระบบจะไม่สร้างไฟล์ telemetry ลง SSD หากไม่พบเกมหรือ PresentMon จะแสดงสถานะพักและไม่ปรับเพดาน
+ระบบเซนเซอร์ปัจจุบันใช้ MSI Afterburner ตามรายละเอียดด้านบน ข้อมูลรุ่นเก่าด้านล่างเป็นประวัติการเปลี่ยนแปลง
 
 ## v3.6.12 — คืนค่า Windows ทั้งเครื่อง
 
@@ -248,7 +250,8 @@ Windows Efficiency Class ใช้จัดกลุ่มคอร์ ส่ว
 
 ช่อง **Sensor source** แสดงว่าแอปอ่านค่าจากที่ใด การอ่านเซนเซอร์ทำงานเมื่อเปิดแท็บ CPU Stability และไม่ต้องกด Apply หรือเปิด Live Trim
 
-- หากใช้ LibreHardwareMonitor ที่เปิดเซิร์ฟเวอร์สำหรับดูเซนเซอร์อยู่ ให้จำกัดการฟังไว้ที่ `127.0.0.1:8085` แอปส่งเฉพาะคำขออ่าน `/data.json` และจะแสดง CPU Package Temperature, CPU Package Power และค่า Effective Clock เฉลี่ยเมื่อพบเซนเซอร์ที่ระบุชัดเจน [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
-- เปิด Sensors และ Shared Memory Support ใน HWiNFO ที่ติดตั้งแยกเพื่อดู Average Effective Clock และสถานะ Package/Ring Thermal Throttling กับ Power Limit Exceeded เมื่อ CPU ส่งค่า การอ่านผ่าน RAM ไม่สร้างไฟล์ log เซนเซอร์ ค่าที่ขาดจะอ่านจาก LibreHardwareMonitor ได้ รุ่น HWiNFO64 ฟรีจำกัดการเปิด shared memory ครั้งละ 12 ชั่วโมง และผู้ผลิตกำหนดสิทธิ์การใช้งานเชิงพาณิชย์แยกต่างหาก [เงื่อนไข HWiNFO](https://www.hwinfo.com/licenses/)
-- หากมีตัวเก็บเซนเซอร์ที่ส่ง JSON อยู่แล้ว กรอกพาธเต็มในช่อง **Read-only sensor JSON** ข้อมูลต้องมี `timestamp` แบบ Unix time และอัปเดตภายใน 8 วินาที โดยส่งเฉพาะฟิลด์เซนเซอร์ที่วัดได้ เช่น `cpu_temperature_c`, `effective_clock_mhz`, `cpu_package_power_w`, `thermal_throttling` และ `power_limit_throttling` สองฟิลด์สุดท้ายใช้ true/false
-- ค่าเซนเซอร์ที่แหล่งข้อมูลไม่ได้ส่งจะยังขึ้น N/A ค่าความถี่ P-Core/E-Core ที่ Windows ประมาณไว้จะแสดงในบรรทัดของตัวเอง แหล่งอ่านอย่างเดียวนี้ไม่ส่งข้อมูลเข้าสู่อัลกอริทึม Live Trim
+- เปิด Log history to file ใน MSI Afterburner และเลือกไฟล์เดียวกันในช่อง **MSI Afterburner log (.hml)** กด Apply Settings เพื่อบันทึกพาธพร้อมเปิด Live Trim
+- เปิดการตรวจวัด CPU temperature, CPU power, CPU usage และ CPU1 clock ถึง CPU N clock ให้ครบทุก logical processor แอปอ่านเฉพาะส่วนหัวและท้ายไฟล์ในขนาดจำกัด ไม่แก้ไขไฟล์ MSI
+- หากไฟล์เต็มถึงขนาด Stop logging ที่ตั้งไว้ MSI จะหยุดบันทึก ให้เริ่มบันทึกใหม่โดยใช้การสร้างไฟล์ใหม่และคงขีดจำกัดขนาดไว้เพื่อไม่ให้ไฟล์โตไม่สิ้นสุด
+- Effective Clock และ CPU throttling แสดงเฉพาะเมื่อมีคอลัมน์ CPU ที่ระบุชัดเจน ไม่แทนด้วย CPU Clock และไม่ใช้ GPU Temp limit/Power limit หากไม่มีข้อมูลจะแสดง “ไฟล์ MSI ไม่ได้ส่งค่านี้”
+- หากไฟล์หายหรือหยุดอัปเดต เซนเซอร์จะไม่แสดงค่าค้างเป็นข้อมูลสด และ Live Trim จะพักจนกว่าจะมี clock ใหม่ การอ่าน JSON ยังมีไว้สำหรับเครื่องมือทดสอบจำลองภายใน ไม่ใช่แหล่งเซนเซอร์ของหน้าจอ

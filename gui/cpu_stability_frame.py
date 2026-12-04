@@ -1,17 +1,15 @@
 """CPU Stability controls inside the Optimizer tab."""
 
 from dataclasses import asdict
+from pathlib import Path
 from time import time
 from tkinter import filedialog
 
 import customtkinter as ctk
-import psutil
 
 from optimizer.optimizer_core.cpu_stability import Profile
 from optimizer.optimizer_core.cpu_power_windows import SETTINGS
-from optimizer.optimizer_core.cpu_sensor_monitor import read_libre_sensors
-from optimizer.optimizer_core.hwinfo_sensors import read_hwinfo_sensors
-from optimizer.optimizer_core.cpu_stability_telemetry import read_sensor_window, read_rtss_fps
+from optimizer.optimizer_core.cpu_stability_telemetry import read_afterburner, class_clock_mhz
 
 from .ui_theme import section_heading
 
@@ -113,12 +111,15 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         self.startup_switch = ctk.CTkSwitch(self, variable=self.startup, command=self._set_startup,
                                             text=tr("Auto Apply on Startup"))
         self.startup_switch.grid(row=14, column=0, columnspan=3, sticky="w", padx=8)
-        self.telemetry_path = ctk.StringVar()
-        self.sensor_file = ctk.StringVar()
-        ctk.CTkLabel(self, text=tr("Read-only sensor JSON")).grid(row=16, column=0, sticky="w", padx=8)
+        saved_path = self.engine.load(self.engine.state_path).get("last_telemetry_path", "")
+        if not saved_path and Path(r"D:\HardwareMonitoring.hml").is_file():
+            saved_path = r"D:\HardwareMonitoring.hml"
+        self.telemetry_path = ctk.StringVar(value=saved_path)
+        self.sensor_file = ctk.StringVar(value=saved_path)
+        ctk.CTkLabel(self, text=tr("MSI Afterburner log (.hml)")).grid(row=16, column=0, sticky="w", padx=8)
         self.sensor_entry = ctk.CTkEntry(
             self, textvariable=self.sensor_file,
-            placeholder_text=tr("Sensor JSON or RTSS HML path (optional)"),
+            placeholder_text=tr("Select an MSI Afterburner HML log"),
         )
         self.sensor_entry.grid(row=16, column=1, sticky="ew", padx=8, pady=4)
         self.telemetry_browse = ctk.CTkButton(
@@ -136,11 +137,8 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         path = filedialog.askopenfilename(
             title=self.app.tr("Select telemetry log"),
             filetypes=(
-                ("Telemetry logs", "*.hml *.csv *.json"),
                 ("MSI Afterburner HML", "*.hml"),
                 ("CSV", "*.csv"),
-                ("JSON", "*.json"),
-                ("All files", "*.*"),
             ),
         )
         if path:
@@ -197,9 +195,12 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         self._update_sliders()
 
     def _profile(self):
+        path = self.sensor_file.get().strip() or self.telemetry_path.get().strip()
+        if path and Path(path).suffix.lower() not in (".hml", ".csv"):
+            raise ValueError(self.app.tr("Select an MSI Afterburner HML log"))
         mode = next(key for key in MODES if self.mode.get() == self.app.tr(key))
         if mode != "Custom":
-            # Keep the selected HML/JSON path independent of the frequency mode.
+            # Keep the selected MSI log independent of the frequency mode.
             # This prevents the field from being silently cleared on restart.
             path = self.sensor_file.get().strip() or self.telemetry_path.get().strip()
             return Profile(mode=mode, telemetry_path=path)
@@ -388,7 +389,6 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         hardware = engine.hardware or engine.refresh()
         plan = None
         limits = {}
-        clocks = engine.backend.clocks(hardware)
         try:
             plan = engine.backend.active_plan()
             if previous_plan is not None and previous_plan != plan:
@@ -397,33 +397,10 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
                       for band in hardware.classes if band < len(SETTINGS["frequency"])}
         except (OSError, ValueError):
             limits = {}
-        if sensor_path:
-            is_hml = sensor_path.lower().endswith((".hml", ".csv"))
-            telemetry = (read_rtss_fps(sensor_path, time())
-                         if is_hml
-                         else read_sensor_window(sensor_path, time())) or {}
-            sources = (["Afterburner HML" if is_hml else "Sensor JSON"] if telemetry else [])
-            hwinfo = read_hwinfo_sensors()
-            for key, value in hwinfo.items():
-                telemetry.setdefault(key, value)
-            if hwinfo:
-                sources.append("HWiNFO")
-            source = " + ".join(sources) if sources else "Sensor JSON unavailable or stale"
-        else:
-            live_sample = engine.telemetry()
-            libre, source = read_libre_sensors()
-            telemetry = {}
-            sources = []
-            for label, values in (("Live Trim JSON", live_sample), ("HWiNFO", read_hwinfo_sensors()),
-                                  ("LibreHardwareMonitor", libre)):
-                if values:
-                    extra = {k: v for k, v in values.items() if k not in telemetry}
-                    if extra:
-                        telemetry.update(extra)
-                        sources.append(label)
-            if sources:
-                source = " + ".join(sources)
-        return (hardware, psutil.cpu_percent(), plan, limits, clocks, telemetry, source,
+        telemetry, source = read_afterburner(sensor_path, time())
+        clocks = (class_clock_mhz(telemetry, hardware, hardware.classes[-1]),
+                  class_clock_mhz(telemetry, hardware, hardware.classes[0]) if hardware.hybrid else None)
+        return (hardware, telemetry.get("cpu_usage_percent"), plan, limits, clocks, telemetry, source,
                 engine.load(engine.state_path), engine.load(engine.backup_path))
 
     def _render_sample(self, result):
@@ -454,14 +431,15 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         if not self.samples:
             return
         usage, plan, limits, clocks, telemetry, source = self.samples
+        missing = self.app.tr("Not provided by MSI log" if telemetry else "Waiting for fresh MSI data")
 
         def sensor(key, unit):
             value = telemetry.get(key)
-            return f"{value:.1f} {unit}" if value is not None else "N/A"
+            return f"{value:.1f} {unit}" if value is not None else missing
 
         def flag(key):
             value = telemetry.get(key)
-            return "N/A" if value is None else "Yes" if value else "No"
+            return missing if value is None else "Yes" if value else "No"
 
         trim = self.engine.trim_snapshot()
         trim_lines = [
@@ -476,11 +454,11 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
                                f"low {details['low']}/3 | near cap {details['high']}/3"))
 
         self.monitor.configure(text=self._lines(trim_lines + [
-            ("CPU Usage", f"{usage:.1f}%"),
+            ("CPU Usage", sensor("cpu_usage_percent", "%")),
             ("Live trim status", self.engine.trim_status),
             ("Sensor source", source),
-            ("P-Core Clock (Windows estimate)", self._format_mhz(clocks[0])),
-            ("E-Core Clock (Windows estimate)", self._format_mhz(clocks[1])),
+            ("P-Core Clock (MSI maximum thread)", self._format_mhz(clocks[0]) if clocks[0] is not None else missing),
+            ("E-Core Clock (MSI maximum thread)", self._format_mhz(clocks[1]) if clocks[1] is not None else missing),
             ("Effective Clock", sensor("effective_clock_mhz", "MHz")),
             ("CPU Clock", sensor("cpu_clock_mhz", "MHz")),
             ("Median FPS", sensor("fps_median", "FPS")),

@@ -15,6 +15,7 @@ BAD_WINDOWS = 3
 GOOD_WINDOWS = 3
 FREQUENCY_STEP = 100
 OPTIONAL_METRICS = {
+    "cpu_usage_percent": (0, 100),
     "cpu_clock_mhz": (0, 20_000),
     "effective_clock_mhz": (0, 20_000),
     "cpu_temperature_c": (-50, 150),
@@ -101,7 +102,9 @@ def read_rtss_fps(path, now):
                 sample["timestamp"] = stamp
                 for column, key in (("cpu temperature", "cpu_temperature_c"),
                                     ("cpu power", "cpu_package_power_w"),
-                                    ("cpu clock", "cpu_clock_mhz")):
+                                    ("cpu clock", "cpu_clock_mhz"),
+                                    ("cpu usage", "cpu_usage_percent"),
+                                    ("cpu effective clock", "effective_clock_mhz")):
                     if column in indices and indices[column] < len(row):
                         try:
                             value = float(row[indices[column]])
@@ -109,6 +112,14 @@ def read_rtss_fps(path, now):
                             continue
                         if _valid_metric(key, value):
                             sample[key] = value
+                # Only explicitly CPU-labelled flags are CPU throttling signals.
+                # Afterburner's unqualified "Temp limit" / "Power limit" are GPU data.
+                for column, key in (("cpu thermal throttling", "thermal_throttling"),
+                                    ("cpu power limit throttling", "power_limit_throttling")):
+                    if column in indices and indices[column] < len(row):
+                        raw = row[indices[column]].strip().casefold()
+                        if raw in ("0", "0.0", "no", "false", "1", "1.0", "yes", "true"):
+                            sample[key] = raw in ("1", "1.0", "yes", "true")
                 clocks = {}
                 for column, index in indices.items():
                     number = column.removeprefix("cpu").removesuffix(" clock")
@@ -140,6 +151,35 @@ def read_rtss_fps(path, now):
         return sample or None
     except (OSError, ValueError, IndexError, StopIteration, csv.Error, OverflowError):
         return None
+
+
+def read_afterburner(path, now):
+    """Read MSI data only; report missing, stopped or invalid logs explicitly."""
+    if not path:
+        return {}, "Select an MSI Afterburner HML log"
+    file = Path(path)
+    if not file.is_absolute() or file.suffix.lower() not in (".hml", ".csv"):
+        return {}, "Select an MSI Afterburner HML log"
+    if not file.is_file():
+        return {}, "MSI Afterburner log not found"
+    sample = read_rtss_fps(file, now)
+    if not sample:
+        return {}, "MSI log unavailable, invalid or stopped updating; restart logging in MSI Afterburner"
+    return sample, "MSI Afterburner"
+
+
+def class_clock_mhz(sample, hardware, band):
+    """Use the fastest observed thread only when every thread in the class is present."""
+    logical = sample.get("logical_clocks_mhz", {})
+    if not isinstance(logical, dict):
+        logical = {}
+    clocks = [logical.get(str(cpu)) for cpu in hardware.cores[band]]
+    if clocks and all(_valid_metric("cpu_clock_mhz", value) and value > 0 for value in clocks):
+        return max(clocks)
+    clock = sample.get("cpu_clock_mhz")
+    if not hardware.hybrid and _valid_metric("cpu_clock_mhz", clock) and clock > 0:
+        return clock
+    return None
 
 
 def _valid_metric(key, value):
