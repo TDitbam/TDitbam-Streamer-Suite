@@ -21,6 +21,20 @@ class ClockStabilityTests(unittest.TestCase):
         self.assertEqual([3500, 3600, 3700], [self.tick(1800) for _ in range(3)])
         self.assertEqual([3800, 3900, 4000], [self.tick(1800) for _ in range(3)])
 
+    def test_one_window_rules_with_first_sample_as_reference(self):
+        # First sample only sets the reference; the cap does not move.
+        self.assertEqual(3500, self.tick(3400))
+        self.assertEqual([3400], self.policy.clock_history)
+        self.assertEqual(0, self.policy.good_windows)
+        # One stable window -> +100 MHz.
+        self.assertEqual(3600, self.tick(3400))
+        # One drop window (>=10% below reference) -> -100 MHz.
+        self.assertEqual(3500, self.tick(3000))
+        self.assertEqual("CPU clock dropped", self.policy.decision)
+        # 1 s cooldown: a second sample inside the same second cannot change the cap.
+        self.policy.recommend({"timestamp": 1000 + self.second + 0.5, "cpu_clock_mhz": 3000}, self.second + 0.5)
+        self.assertEqual(3500, self.policy.current_mhz)
+
     def test_ignores_digits_below_one_tenth_ghz(self):
         for clock in (3100.1, 3199.9, 3155.5):
             self.tick(clock)
