@@ -226,6 +226,8 @@ THAI.update({
     "Live trim is monitoring": "กำลังติดตามข้อมูลสด",
     "Live trim paused: waiting for fresh telemetry": "พักระหว่างรอข้อมูลสด",
     "Live trim paused: waiting for fresh FPS": "พักระหว่างรอข้อมูล FPS ใหม่",
+    "Live trim paused: waiting for fresh CPU clock": "พักระหว่างรอความถี่ CPU ใหม่",
+    "Clock low / near cap": "รอบความถี่ต่ำ / ใกล้เพดาน",
     "Median FPS": "FPS มัธยฐาน",
     "P5 FPS": "FPS เปอร์เซ็นไทล์ที่ 5",
     "Live trim paused: PresentMon unavailable": "พักเนื่องจากไม่พบ PresentMon หรือเกมที่กำลังทำงาน",

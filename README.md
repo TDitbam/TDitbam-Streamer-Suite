@@ -210,7 +210,7 @@ Adaptive และ Maximum Performance ใช้ Min/Max State 100%, EPP 0% แ�
 ### Two-Stage Adaptive Ceiling
 
 1. **Initial Stability Cap** ใช้ค่า Turbo ที่ยืนยันได้ คูณ 90% สำหรับโน้ตบุ๊กและเครื่องที่ระบุประเภทไม่ได้ หรือ 95% สำหรับเดสก์ท็อป แล้วปัดลงทีละ 100 MHz ด้วยจำนวนเต็ม เช่น E-Core Turbo 3,500 MHz บนโน้ตบุ๊กจะได้เพดาน 3,100 MHz
-2. **Live Trim** เลือกไฟล์ MSI Afterburner HML หรือ JSON แล้วกด Apply ใน Adaptive Stability หรือ Custom ระบบลด 100 MHz หลัง Bad 3 รอบติดกัน และคืน 100 MHz หลัง Good 12 รอบติดกัน โดยเว้นอย่างน้อย 1 วินาทีต่อการปรับ ใน Custom เพดานแต่ละกลุ่มลดได้ถึง 3100 MHz และคืนได้ถึงค่าเริ่มต้นของกลุ่มนั้น
+2. **Live Trim จาก CPU GHz** เลือกไฟล์ MSI Afterburner HML หรือ JSON แล้วกด Apply ใน Adaptive Stability หรือ Custom ความถี่ตั้งแต่ 95% ของเพดานต่อเนื่อง 3 รอบจะเพิ่ม 100 MHz ความถี่ไม่เกิน 75% ต่อเนื่อง 3 รอบจะลด 100 MHz เว้นอย่างน้อย 1 วินาทีต่อการปรับ พื้นขั้นต่ำ 3100 MHz (โปรไฟล์ที่เริ่มต่ำกว่านี้ใช้ค่าเริ่มต้นเป็นพื้น) เพิ่มได้ถึง Turbo ที่ยืนยันรายกลุ่ม โหมด Auto ประเมินแต่ละกลุ่มแยกกัน โดยใช้ความถี่สูงสุดของ logical CPU ในกลุ่ม
 
 ไฟล์ต้องอยู่บนเครื่องเดียวกันและเขียนทับแบบ atomic จากผู้เก็บข้อมูลที่เชื่อถือได้ทุกประมาณ 2 วินาที แหล่งข้อมูลภายนอกเป็นส่วนที่ต้องจัดให้พร้อมก่อนใช้ live trim รุ่นนี้ ตัวอย่างโครงสร้างข้อมูลต่อช่วง
 
@@ -219,13 +219,12 @@ Adaptive และ Maximum Performance ใช้ Min/Max State 100%, EPP 0% แ�
   "timestamp": 0,
   "thermal_throttling": false,
   "power_limit_throttling": false,
-  "cpu_bound": true,
-  "fps_median": 100,
-  "fps_p5": 98
+  "cpu_clock_mhz": 3300,
+  "logical_clocks_mhz": {"0": 3300, "1": 3300, "2": 2200, "3": 2200}
 }
 ```
 
-ใช้ Unix time ณ สิ้นช่วงเป็น `timestamp` และส่ง FPS มัธยฐานกับ FPS เปอร์เซ็นไทล์ที่ 5 จากช่วงเดียวกัน Good คือ FPS เปอร์เซ็นไทล์ที่ 5 ตั้งแต่ 95% ของมัธยฐานขึ้นไป Bad คือต่ำกว่าหรือเท่ากับ 85% หรือพบ CPU throttling ช่วงระหว่างสองเกณฑ์จะล้างตัวนับทั้งคู่ เมื่อขาด FPS ระบบรอข้อมูล เว้นแต่ตรวจพบ throttling จริง ข้อมูลอายุเกิน 8 วินาทีจะหมดอายุ
+ใช้ Unix time ณ สิ้นช่วงเป็น `timestamp` และ logical CPU index แบบเริ่มที่ 0 ใน `logical_clocks_mhz` สำหรับ CPU Hybrid ต้องมีค่าครบของกลุ่มที่ควบคุม คอลัมน์ CPU1 clock ใน HML ตรงกับ index 0 เมื่อพบ CPU throttling จะสะสมรอบลดเพดาน และพักการเพิ่มเพดาน ข้อมูลซ้ำไม่เพิ่มรอบ ข้อมูลอายุเกิน 8 วินาทีจะหมดอายุ FPS ยังคงแสดงประกอบได้
 
 Windows Efficiency Class ใช้จัดกลุ่มคอร์ ส่วนเพดาน Turbo อ่านจากรายการสเปกผู้ผลิตในแอปเท่านั้น เครื่องที่รวม LP E-Core กับ E-Core หรือเครื่อง AMD Multi-CCD ที่ไม่มีเพดานยืนยันรายกลุ่มให้ใช้ Custom โดยเลือกค่าต่ำสุดที่ยืนยันได้ในกลุ่มที่ Windows ควบคุมร่วมกัน ทั้ง IPC, cache และ CCD topology ยังมีผลต่อการเลือกคอร์ [สเปก Intel Core Ultra 7 155H](https://www.intel.com/content/www/us/en/products/sku/236847/intel-core-ultra-7-processor-155h-24m-cache-up-to-4-80-ghz/specifications.html) · [Windows PowerDeterminePlatformRoleEx](https://learn.microsoft.com/en-us/windows/desktop/api/powerbase/nf-powerbase-powerdetermineplatformroleex)
 

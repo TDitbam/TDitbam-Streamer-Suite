@@ -12,7 +12,7 @@ from statistics import median
 SAMPLE_MAX_AGE = 8
 TRIM_COOLDOWN = 1
 BAD_WINDOWS = 3
-GOOD_WINDOWS = 12
+GOOD_WINDOWS = 3
 FREQUENCY_STEP = 100
 OPTIONAL_METRICS = {
     "cpu_clock_mhz": (0, 20_000),
@@ -56,7 +56,8 @@ def fps_ratio(sample):
 
 def read_telemetry(path, now):
     sample = _read_sample(path, now)
-    if sample is None or (fps_ratio(sample) is None and
+    if sample is None or (not _valid_metric("cpu_clock_mhz", sample.get("cpu_clock_mhz")) and
+                          not isinstance(sample.get("logical_clocks_mhz"), dict) and
                           not any(sample.get(key) is True for key in SENSOR_FLAGS)):
         return None
     for key in (*SENSOR_FLAGS, "cpu_bound"):
@@ -108,6 +109,18 @@ def read_rtss_fps(path, now):
                             continue
                         if _valid_metric(key, value):
                             sample[key] = value
+                clocks = {}
+                for column, index in indices.items():
+                    number = column.removeprefix("cpu").removesuffix(" clock")
+                    if column == f"cpu{number} clock" and number.isdigit() and int(number) > 0 and index < len(row):
+                        try:
+                            value = float(row[index])
+                        except ValueError:
+                            continue
+                        if _valid_metric("cpu_clock_mhz", value) and value > 0:
+                            clocks[str(int(number) - 1)] = value
+                if clocks:
+                    sample["logical_clocks_mhz"] = clocks
             elif not 0 < previous - stamp <= SAMPLE_MAX_AGE:
                 break
             try:
@@ -154,6 +167,7 @@ class TrimPolicy:
     bad_windows: int = 0
     good_windows: int = 0
     minimum_mhz: int = 3100
+    maximum_mhz: int = 0
 
     def recommend(self, sample, elapsed):
         if sample is None:
@@ -166,8 +180,10 @@ class TrimPolicy:
             self.bad_windows = self.good_windows = 0
         self.last_sample = timestamp
         throttling = any(sample.get(key) is True for key in SENSOR_FLAGS)
-        ratio = fps_ratio(sample)
-        unstable = throttling or (ratio is not None and ratio <= 0.85)
+        clock = sample.get("cpu_clock_mhz")
+        valid_clock = _valid_metric("cpu_clock_mhz", clock) and clock > 0
+        ratio = clock / self.current_mhz if valid_clock and self.current_mhz > 0 else None
+        unstable = throttling or (ratio is not None and ratio <= 0.75)
         stable = not throttling and ratio is not None and ratio >= 0.95
         self.bad_windows = self.bad_windows + 1 if unstable else 0
         self.good_windows = self.good_windows + 1 if stable else 0
@@ -177,7 +193,7 @@ class TrimPolicy:
         if self.bad_windows >= BAD_WINDOWS:
             return max(floor, self.current_mhz - FREQUENCY_STEP)
         if self.good_windows >= GOOD_WINDOWS:
-            return min(self.initial_mhz, self.current_mhz + FREQUENCY_STEP)
+            return min(self.maximum_mhz or self.initial_mhz, self.current_mhz + FREQUENCY_STEP)
         return self.current_mhz
 
     def applied(self, target, elapsed):

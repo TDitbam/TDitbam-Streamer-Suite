@@ -468,8 +468,12 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             ("Live Trim Initial Cap", f"{trim['initial_mhz']} MHz" if trim else "N/A"),
             ("Live Trim Current Cap", f"{trim['current_mhz']} MHz" if trim else "N/A"),
             ("Live Trim Minimum", f"{trim['minimum_mhz']} MHz" if trim else "N/A"),
-            ("Live Trim Bad/Good Windows", f"{trim['bad_windows']}/{trim['good_windows']}" if trim else "0/0"),
+            ("Clock low / near cap", f"{trim['bad_windows']}/{trim['good_windows']}" if trim else "0/0"),
         ]
+        for band, details in trim.get("classes", {}).items():
+            trim_lines.append((f"CPU Class {band}",
+                               f"{details['current_mhz']} / {details['maximum_mhz']} MHz | "
+                               f"low {details['low']}/3 | near cap {details['high']}/3"))
 
         self.monitor.configure(text=self._lines(trim_lines + [
             ("CPU Usage", f"{usage:.1f}%"),

@@ -264,6 +264,13 @@ class StabilityEngine:
                 "bad_windows": policy.bad_windows,
                 "good_windows": policy.good_windows,
                 "last_changed": policy.last_changed,
+                "classes": {
+                    str(SETTINGS["frequency"].index(key)): {
+                        "current_mhz": item.current_mhz,
+                        "maximum_mhz": item.maximum_mhz or item.initial_mhz,
+                        "low": item.bad_windows, "high": item.good_windows,
+                    } for key, item in self._trim[-2].items()
+                },
             }
 
     def telemetry(self):
@@ -302,26 +309,30 @@ class StabilityEngine:
                     sample = self._collector.sample() if self._collector else read_telemetry(path, now)
                 fresh_sample = None
                 if sample and sample["timestamp"] > self._display_policy.started_at and 0 <= now - sample["timestamp"] <= SAMPLE_MAX_AGE:
-                    if fps_ratio(sample) is not None or any(sample.get(key) is True for key in SENSOR_FLAGS):
+                    clock = sample.get("cpu_clock_mhz")
+                    if isinstance(sample.get("logical_clocks_mhz"), dict) or (type(clock) in (int, float) and 0 < clock <= 20000) or any(sample.get(key) is True for key in SENSOR_FLAGS):
                         fresh_sample = sample
                 self._telemetry = fresh_sample
                 self.trim_status = ("Live trim is monitoring" if fresh_sample
-                                    else "Live trim paused: waiting for fresh FPS")
+                                    else "Live trim paused: waiting for fresh CPU clock")
                 # Never feed stale HML/JSON data into the policy. It must not
                 # increment Bad/Good windows when the producer stopped.
                 keys = frequency_keys
-                if trim_scope == "Auto" and fresh_sample:
-                    # Prefer P for FPS changes. For throttling without a known
-                    # CPU bottleneck, trim E first to keep P headroom.
-                    throttling = any(fresh_sample.get(key) is True for key in SENSOR_FLAGS)
-                    keys = frequency_keys[:1] if throttling and not fresh_sample.get("cpu_bound") else frequency_keys[-1:]
                 values = {}
                 for key, policy in policies.items():
                     if key not in keys:
                         policy.bad_windows = policy.good_windows = 0
                         continue
                     self._display_policy = policy
-                    target = policy.recommend(fresh_sample, elapsed)
+                    group_sample = dict(fresh_sample) if fresh_sample else None
+                    if group_sample is not None and self.hardware.hybrid:
+                        group_sample.pop("cpu_clock_mhz", None)
+                        logical = group_sample.get("logical_clocks_mhz", {})
+                        band = SETTINGS["frequency"].index(key)
+                        clocks = [logical.get(str(cpu)) for cpu in self.hardware.cores[band]]
+                        if clocks and all(type(v) in (int, float) and 0 < v <= 20000 for v in clocks):
+                            group_sample["cpu_clock_mhz"] = max(clocks)
+                    target = policy.recommend(group_sample, elapsed)
                     if target != policy.current_mhz:
                         values[key] = target
                 if not values:
@@ -414,8 +425,12 @@ class StabilityEngine:
             if profile.mode in ("Adaptive Stability", "Custom") and path:
                 started, elapsed = time(), monotonic()
                 policies = {key: TrimPolicy(values[key], values[key], started, elapsed,
-                                            minimum_mhz=3100 if profile.mode == "Custom" else max(500, values[key] - 300))
+                                            minimum_mhz=min(3100, values[key]))
                             for key in frequency_keys}
+                for band, maximum in zip(hardware.classes, hardware.maxima or ()):
+                    key = SETTINGS["frequency"][band]
+                    if key in policies:
+                        policies[key].maximum_mhz = max(values[key], maximum // 100 * 100)
                 self._display_policy = policies[frequency_keys[-1]]
                 self._telemetry = None
                 trim_scope = profile.affinity if profile.mode == "Custom" else "Both"

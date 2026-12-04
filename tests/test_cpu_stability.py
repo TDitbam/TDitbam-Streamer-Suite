@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from optimizer.optimizer_core.cpu_power_windows import SETTINGS
-from optimizer.optimizer_core.cpu_stability_telemetry import read_rtss_fps, read_telemetry
+from optimizer.optimizer_core.cpu_stability_telemetry import TrimPolicy, read_rtss_fps, read_telemetry
 from optimizer.optimizer_core.cpu_stability import (
     Hardware, Profile, StabilityEngine, calculate_target_frequency,
 )
@@ -84,6 +84,7 @@ class StabilityTests(unittest.TestCase):
             "cpu_bound": True,
             "fps_median": 100,
             "fps_p5": 99,
+            "logical_clocks_mhz": {"0": 3000, "1": 3000, "2": 3000, "3": 3000},
             "spike_ratio": 0.005,
             "frametime_variance_ms2": 2.0,
         }
@@ -111,6 +112,41 @@ class StabilityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 calculate_target_frequency(invalid)
 
+    def test_clock_policy_floor_ceiling_and_duplicate_samples(self):
+        policy = TrimPolicy(3500, 3500, 1000, 0, maximum_mhz=3700)
+        for second in range(1, 25):
+            sample = {"timestamp": 1000 + second, "cpu_clock_mhz": 1000}
+            target = policy.recommend(sample, second)
+            if target != policy.current_mhz:
+                policy.applied(target, second)
+        self.assertEqual(3100, policy.current_mhz)
+        for second in range(25, 49):
+            sample = {"timestamp": 1000 + second, "cpu_clock_mhz": policy.current_mhz}
+            target = policy.recommend(sample, second)
+            if target != policy.current_mhz:
+                policy.applied(target, second)
+        self.assertEqual(3700, policy.current_mhz)
+        count = policy.good_windows
+        policy.recommend(sample, 50)
+        self.assertEqual(count, policy.good_windows)
+        policy.recommend({"timestamp": 1051, "cpu_clock_mhz": float("nan")}, 51)
+        self.assertEqual((0, 0), (policy.bad_windows, policy.good_windows))
+        for second in (52, 53, 54):
+            target = policy.recommend({"timestamp": 1000 + second, "cpu_clock_mhz": 3700,
+                                       "thermal_throttling": True}, second)
+        self.assertEqual(3600, target)
+
+    def test_hml_clock_works_when_fps_is_unavailable(self):
+        path = self.telemetry.with_suffix(".hml")
+        now = 1_790_000_000
+        stamp = datetime.fromtimestamp(now).strftime("%d-%m-%Y %H:%M:%S")
+        path.write_text("02,date,Framerate,CPU clock,CPU1 clock,CPU2 clock\n"
+                        f"80,{stamp},N/A,3300,3300,2200\n")
+        sample = read_rtss_fps(path, now)
+        self.assertEqual({"0": 3300, "1": 2200}, sample["logical_clocks_mhz"])
+        self.assertEqual(3300, sample["cpu_clock_mhz"])
+        self.assertNotIn("fps_median", sample)
+
     def test_hml_uses_real_fps_even_without_frametime(self):
         path = self.telemetry.with_suffix(".hml")
         start = 1_790_000_000
@@ -130,7 +166,7 @@ class StabilityTests(unittest.TestCase):
                 self.assertNotIn("fps_p5", sensors)
                 self.assertEqual(67, sensors["cpu_temperature_c"])
 
-    def test_custom_auto_respects_class_caps_and_missing_fps(self):
+    def test_custom_auto_respects_class_clocks_and_missing_data(self):
         from unittest.mock import patch
         with patch("optimizer.optimizer_core.cpu_stability.time", return_value=1000), patch(
             "optimizer.optimizer_core.cpu_stability.monotonic", return_value=0
@@ -139,16 +175,16 @@ class StabilityTests(unittest.TestCase):
                                       telemetry_path=str(self.telemetry)))
         e, p = SETTINGS["frequency"][:2]
         for i in range(1, 13):
-            self.telemetry_sample(i, fps_p5=80)
+            self.telemetry_sample(i, logical_clocks_mhz={"0": 2000, "1": 2000, "2": 3000, "3": 3000})
         self.assertEqual((3500, 3700), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
         for i in range(13, 25):
-            self.telemetry_sample(i, fps_p5=None, spike_ratio=1.0)
+            self.telemetry_sample(i, logical_clocks_mhz={}, spike_ratio=1.0)
         self.assertEqual(3700, self.power.read(self.plan, p))
         self.assertEqual(0, self.engine.trim_snapshot()["bad_windows"])
-        for i in range(25, 37):
-            self.telemetry_sample(i, spike_ratio=1.0)
+        for i in range(25, 28):
+            self.telemetry_sample(i, logical_clocks_mhz={"0": 3700, "1": 3700, "2": 3000, "3": 3000}, spike_ratio=1.0)
         self.assertEqual(3800, self.power.read(self.plan, p))
-        self.engine.update_trim(now=1036, elapsed=37)
+        self.engine.update_trim(now=1027, elapsed=28)
         self.assertEqual(0, self.engine.trim_snapshot()["good_windows"])
 
     def test_platform_multipliers(self):
@@ -168,10 +204,10 @@ class StabilityTests(unittest.TestCase):
         for seconds in (26, 28, 30):
             self.telemetry_sample(seconds, power_limit_throttling=True)
         self.assertEqual(3300, self.power.read(self.plan, cap))
-        for seconds in range(32, 60, 2):
-            self.telemetry_sample(seconds)
+        for seconds in (32, 34, 36):
+            self.telemetry_sample(seconds, logical_clocks_mhz={"0": 3300, "1": 3300, "2": 3300, "3": 3300})
         self.assertEqual(3400, self.power.read(self.plan, cap))
-        self.telemetry_sample(60)
+        self.telemetry_sample(38)
         self.assertEqual(3400, self.power.read(self.plan, cap))
         self.engine.restore()
         self.assertFalse(self.engine.trim_active)
@@ -205,7 +241,7 @@ class StabilityTests(unittest.TestCase):
         self.start_trim()
         self.assertFalse(self.engine.backup_path.exists())
         for seconds in (26, 28, 30):
-            self.telemetry_sample(seconds, fps_p5=80)
+            self.telemetry_sample(seconds, logical_clocks_mhz={"0": 2000, "1": 2000, "2": 2000, "3": 2000})
         self.assertEqual(3400, self.power.read(self.plan, SETTINGS["frequency"][0]))
         self.engine.restore()
         self.assertEqual(baseline, self.power.values[self.plan])
