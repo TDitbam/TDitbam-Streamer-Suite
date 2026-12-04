@@ -262,12 +262,16 @@ class StabilityEngine:
                 "minimum_mhz": policy.minimum_mhz,
                 "bad_windows": policy.bad_windows,
                 "good_windows": policy.good_windows,
+                "decision": policy.decision,
                 "last_changed": policy.last_changed,
                 "classes": {
                     str(SETTINGS["frequency"].index(key)): {
                         "current_mhz": item.current_mhz,
                         "maximum_mhz": item.maximum_mhz or item.initial_mhz,
                         "low": item.bad_windows, "high": item.good_windows,
+                        "reference_mhz": item.reference_mhz,
+                        "observed_mhz": item.observed_mhz,
+                        "decision": item.decision,
                     } for key, item in self._trim[-2].items()
                 },
             }
@@ -291,7 +295,7 @@ class StabilityEngine:
                     self._telemetry = None
                     self.trim_status = "Live trim paused: AC power unavailable"
                     for policy in policies.values():
-                        policy.bad_windows = policy.good_windows = 0
+                        policy.reset_observation()
                     return
                 now = time() if now is None else now
                 elapsed = monotonic() if elapsed is None else elapsed
@@ -316,7 +320,7 @@ class StabilityEngine:
                 values = {}
                 for key, policy in policies.items():
                     if key not in keys:
-                        policy.bad_windows = policy.good_windows = 0
+                        policy.reset_observation()
                         continue
                     self._display_policy = policy
                     group_sample = dict(fresh_sample) if fresh_sample else None
@@ -371,6 +375,9 @@ class StabilityEngine:
                     "minimum_mhz": policy.minimum_mhz,
                     "bad_windows": policy.bad_windows,
                     "good_windows": policy.good_windows,
+                    "reference_mhz": policy.reference_mhz,
+                    "observed_mhz": policy.observed_mhz,
+                    "decision": policy.decision,
                 }
         temporary = self.realtime_path.with_suffix(".tmp")
         try:

@@ -3,7 +3,7 @@
 import json
 import math
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from statistics import median
@@ -11,9 +11,11 @@ from statistics import median
 
 SAMPLE_MAX_AGE = 8
 TRIM_COOLDOWN = 1
-BAD_WINDOWS = 3
 GOOD_WINDOWS = 3
 FREQUENCY_STEP = 100
+CLOCK_DROP_RATIO = 0.10
+CLOCK_STABLE_RANGE = 0.05
+CLOCK_HISTORY_SIZE = 3
 OPTIONAL_METRICS = {
     "cpu_usage_percent": (0, 100),
     "cpu_clock_mhz": (0, 20_000),
@@ -208,35 +210,62 @@ class TrimPolicy:
     good_windows: int = 0
     minimum_mhz: int = 3100
     maximum_mhz: int = 0
+    clock_history: list = field(default_factory=list)
+    reference_mhz: float | None = None
+    observed_mhz: float | None = None
+    decision: str = "Waiting for CPU clock"
+
+    def reset_observation(self):
+        self.bad_windows = self.good_windows = 0
+        self.clock_history.clear()
+        self.reference_mhz = self.observed_mhz = None
+        self.decision = "Waiting for CPU clock"
 
     def recommend(self, sample, elapsed):
         if sample is None:
-            self.bad_windows = self.good_windows = 0
+            self.reset_observation()
             return self.current_mhz
         timestamp = sample["timestamp"]
         if timestamp <= max(self.last_sample, self.started_at):
             return self.current_mhz
         if timestamp - self.last_sample > SAMPLE_MAX_AGE:
-            self.bad_windows = self.good_windows = 0
+            self.reset_observation()
         self.last_sample = timestamp
         throttling = any(sample.get(key) is True for key in SENSOR_FLAGS)
         clock = sample.get("cpu_clock_mhz")
         valid_clock = _valid_metric("cpu_clock_mhz", clock) and clock > 0
-        ratio = clock / self.current_mhz if valid_clock and self.current_mhz > 0 else None
-        unstable = throttling or (ratio is not None and ratio <= 0.75)
-        stable = not throttling and ratio is not None and ratio >= 0.95
-        self.bad_windows = self.bad_windows + 1 if unstable else 0
-        self.good_windows = self.good_windows + 1 if stable else 0
+        if not valid_clock and not throttling:
+            self.reset_observation()
+            return self.current_mhz
+        self.observed_mhz = clock if valid_clock else None
+        self.reference_mhz = median(self.clock_history) if self.clock_history else None
+        dropped = (valid_clock and self.reference_mhz is not None
+                   and clock <= self.reference_mhz * (1 - CLOCK_DROP_RATIO))
+        unstable = throttling or dropped
+        if unstable:
+            self.bad_windows, self.good_windows = 1, 0
+            self.decision = "CPU throttling" if throttling else "CPU clock dropped"
+            # Learn the new level rather than repeatedly penalizing the same drop.
+            self.clock_history = [clock] if valid_clock else []
+        else:
+            self.clock_history = [*self.clock_history, clock][-CLOCK_HISTORY_SIZE:]
+            spread = max(self.clock_history) - min(self.clock_history)
+            stable = spread <= median(self.clock_history) * CLOCK_STABLE_RANGE
+            self.bad_windows = 0
+            self.good_windows = min(GOOD_WINDOWS, self.good_windows + 1) if stable else 0
+            self.decision = "CPU clock stable" if stable else "CPU clock varying"
         if elapsed - self.last_changed < TRIM_COOLDOWN:
             return self.current_mhz
         floor = self.minimum_mhz
-        if self.bad_windows >= BAD_WINDOWS:
+        if unstable:
             return max(floor, self.current_mhz - FREQUENCY_STEP)
         if self.good_windows >= GOOD_WINDOWS:
             return min(self.maximum_mhz or self.initial_mhz, self.current_mhz + FREQUENCY_STEP)
         return self.current_mhz
 
     def applied(self, target, elapsed):
+        # A cap reduction itself can lower clock; do not interpret that as a new dip.
+        self.clock_history = [min(clock, target) for clock in self.clock_history]
         self.current_mhz = target
         self.last_changed = elapsed
         self.bad_windows = self.good_windows = 0
