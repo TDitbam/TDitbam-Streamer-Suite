@@ -10,7 +10,8 @@ class ClockStabilityTests(unittest.TestCase):
         self.second = 0
 
     def tick(self, clock, **extra):
-        self.second += 2
+        # Samples 6 s apart: past the 5 s cooldown, within SAMPLE_MAX_AGE.
+        self.second += 6
         sample = {"timestamp": 1000 + self.second, "cpu_clock_mhz": clock, **extra}
         target = self.policy.recommend(sample, self.second)
         if target != self.policy.current_mhz:
@@ -31,8 +32,8 @@ class ClockStabilityTests(unittest.TestCase):
         # One drop window (>=10% below reference) -> -100 MHz.
         self.assertEqual(3500, self.tick(3000))
         self.assertEqual("CPU clock dropped", self.policy.decision)
-        # 1 s cooldown: a second sample inside the same second cannot change the cap.
-        self.policy.recommend({"timestamp": 1000 + self.second + 0.5, "cpu_clock_mhz": 3000}, self.second + 0.5)
+        # 5 s cooldown: a sample 4 s after the last change cannot change the cap.
+        self.policy.recommend({"timestamp": 1000 + self.second + 4, "cpu_clock_mhz": 2000}, self.second + 4)
         self.assertEqual(3500, self.policy.current_mhz)
 
     def test_stable_keeps_raising_even_when_clock_is_below_cap(self):
@@ -107,7 +108,8 @@ class ClockStabilityTests(unittest.TestCase):
         self.policy = TrimPolicy(3500, 3500, 1000, 0, maximum_mhz=4700)
         for elapsed, clock in ((0.1, 3000), (0.2, 2000), (0.3, 1000)):
             self.assertEqual(3500, self.policy.recommend({"timestamp": 1000+elapsed, "cpu_clock_mhz": clock}, elapsed))
-        self.assertEqual(3400, self.policy.recommend({"timestamp": 1001, "cpu_clock_mhz": 800}, 1))
+        self.assertEqual(3500, self.policy.recommend({"timestamp": 1004.9, "cpu_clock_mhz": 800}, 4.9))
+        self.assertEqual(3400, self.policy.recommend({"timestamp": 1005, "cpu_clock_mhz": 700}, 5))
 
     def test_own_cap_reduction_is_not_counted_as_a_new_drop(self):
         self.tick(3500)

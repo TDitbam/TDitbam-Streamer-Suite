@@ -114,24 +114,24 @@ class StabilityTests(unittest.TestCase):
 
     def test_clock_policy_floor_ceiling_and_duplicate_samples(self):
         policy = TrimPolicy(3500, 3500, 1000, 0, maximum_mhz=3700)
-        for second in range(1, 25):
+        for second in range(5, 125, 5):
             sample = {"timestamp": 1000 + second, "cpu_clock_mhz": 1000, "thermal_throttling": True}
             target = policy.recommend(sample, second)
             if target != policy.current_mhz:
                 policy.applied(target, second)
         self.assertEqual(3100, policy.current_mhz)
-        for second in range(25, 49):
+        for second in range(125, 245, 5):
             sample = {"timestamp": 1000 + second, "cpu_clock_mhz": policy.current_mhz}
             target = policy.recommend(sample, second)
             if target != policy.current_mhz:
                 policy.applied(target, second)
         self.assertEqual(3700, policy.current_mhz)
         count = policy.good_windows
-        policy.recommend(sample, 50)
+        policy.recommend(sample, 242)
         self.assertEqual(count, policy.good_windows)
-        policy.recommend({"timestamp": 1051, "cpu_clock_mhz": float("nan")}, 51)
+        policy.recommend({"timestamp": 1245, "cpu_clock_mhz": float("nan")}, 245)
         self.assertEqual((0, 0), (policy.bad_windows, policy.good_windows))
-        for second in (52, 53, 54):
+        for second in (250, 255, 260):
             target = policy.recommend({"timestamp": 1000 + second, "cpu_clock_mhz": 3700,
                                        "thermal_throttling": True}, second)
         self.assertEqual(3600, target)
@@ -153,7 +153,7 @@ class StabilityTests(unittest.TestCase):
         self.start_trim()
         with patch("optimizer.optimizer_core.hwinfo_sensors.read_hwinfo_sensors",
                    side_effect=AssertionError("HWiNFO must not be read")):
-            for second in (2, 4, 6):
+            for second in (5, 11, 17):
                 stamp = datetime.fromtimestamp(1790000000 + second).strftime("%d-%m-%Y %H:%M:%S")
                 self.telemetry.write_text("02,date,CPU1 clock,CPU2 clock,CPU3 clock,CPU4 clock,Temp limit\n"
                                           f"80,{stamp},3500,3500,3500,3500,1\n")
@@ -189,21 +189,21 @@ class StabilityTests(unittest.TestCase):
             self.engine.apply(Profile(mode="Custom", affinity="Auto", p_mhz=4100, e_mhz=3500,
                                       telemetry_path=str(self.telemetry)))
         e, p = SETTINGS["frequency"][:2]
-        for i in range(1, 13):
+        for i in range(5, 65, 5):
             self.telemetry_sample(i, logical_clocks_mhz={"0": 2000, "1": 2000, "2": 3000, "3": 3000})
         self.assertEqual((3900, 4900), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
-        for i in range(13, 25):
+        for i in range(65, 125, 5):
             self.telemetry_sample(i, logical_clocks_mhz={}, spike_ratio=1.0)
         self.assertEqual(4900, self.power.read(self.plan, p))
         self.assertEqual(0, self.engine.trim_snapshot()["bad_windows"])
         self.assertEqual("Live trim paused: waiting for fresh CPU clock", self.engine.trim_status)
-        for i in range(25, 28):
+        for i in range(125, 140, 5):
             self.telemetry_sample(i, logical_clocks_mhz={"0": 3700, "1": 3700, "2": 3000, "3": 3000}, spike_ratio=1.0)
         self.assertEqual(4900, self.power.read(self.plan, p))
         self.assertEqual("Live trim is monitoring", self.engine.trim_status)
-        self.engine.update_trim(now=1027, elapsed=28)
+        self.engine.update_trim(now=1135, elapsed=137)
         self.assertEqual(1, self.engine.trim_snapshot()["good_windows"])
-        self.telemetry_sample(28, logical_clocks_mhz={"0": 2500, "1": 2500, "2": 3000, "3": 3000})
+        self.telemetry_sample(140, logical_clocks_mhz={"0": 2500, "1": 2500, "2": 3000, "3": 3000})
         self.assertEqual((3900, 4800), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
 
     def test_trim_status_requires_usable_selected_class_clocks(self):
@@ -232,16 +232,16 @@ class StabilityTests(unittest.TestCase):
     def test_trim_cooldown_hysteresis_and_revert(self):
         self.start_trim()
         cap = SETTINGS["frequency"][0]
-        for seconds in (2, 4, 6):
+        for seconds in (5, 10, 15):
             self.telemetry_sample(seconds, thermal_throttling=True)
         self.assertEqual(3200, self.power.read(self.plan, cap))
-        for seconds in (26, 28, 30):
+        for seconds in (45, 50, 55):
             self.telemetry_sample(seconds, power_limit_throttling=True)
         self.assertEqual(3100, self.power.read(self.plan, cap))
-        for seconds in (32, 34, 36, 38, 40):
+        for seconds in (60, 65, 70, 75, 80):
             self.telemetry_sample(seconds, logical_clocks_mhz={"0": 3300, "1": 3300, "2": 3300, "3": 3300})
         self.assertEqual(3400, self.power.read(self.plan, cap))
-        self.telemetry_sample(42)
+        self.telemetry_sample(85)
         self.assertEqual(3300, self.power.read(self.plan, cap))
         self.engine.restore()
         self.assertFalse(self.engine.trim_active)
@@ -249,17 +249,17 @@ class StabilityTests(unittest.TestCase):
 
     def test_trim_ignores_frame_spikes_and_holds_when_stale_or_off_ac(self):
         self.start_trim()
-        for seconds in (26, 28, 30):
+        for seconds in (26, 32, 38):
             self.telemetry_sample(seconds, cpu_bound=False, spike_ratio=0.15)
         self.assertEqual(3700, self.power.read(self.plan, SETTINGS["frequency"][0]))
         old = len(self.power.writes)
         self.power.ac = False
-        for seconds in (32, 34, 36):
+        for seconds in (44, 50, 56):
             self.telemetry_sample(seconds, thermal_throttling=True)
         self.power.ac = True
-        self.engine.update_trim(now=1060, elapsed=60)
+        self.engine.update_trim(now=1070, elapsed=70)
         self.assertEqual(old, len(self.power.writes))
-        self.assertIsNone(read_telemetry(self.telemetry, 1060))
+        self.assertIsNone(read_telemetry(self.telemetry, 1070))
 
     def test_trim_stops_on_external_change(self):
         self.start_trim()
@@ -275,7 +275,7 @@ class StabilityTests(unittest.TestCase):
         baseline = self.power.values[self.plan].copy()
         self.start_trim()
         self.assertFalse(self.engine.backup_path.exists())
-        for seconds, clock in ((26, 3500), (28, 3500), (30, 2000)):
+        for seconds, clock in ((26, 3500), (32, 3500), (38, 2000)):
             self.telemetry_sample(seconds, logical_clocks_mhz={str(i): clock for i in range(4)})
         self.assertEqual(3500, self.power.read(self.plan, SETTINGS["frequency"][0]))
         self.engine.restore()
