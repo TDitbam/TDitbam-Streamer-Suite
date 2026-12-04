@@ -11,7 +11,7 @@ from statistics import median
 
 SAMPLE_MAX_AGE = 8
 TRIM_COOLDOWN = 1
-GOOD_WINDOWS = 3
+GOOD_WINDOWS = 1
 FREQUENCY_STEP = 100
 CLOCK_DROP_RATIO = 0.10
 CLOCK_STABLE_RANGE = 0.05
@@ -255,7 +255,7 @@ class TrimPolicy:
         else:
             self.clock_history = [*self.clock_history, clock][-CLOCK_HISTORY_SIZE:]
             spread = max(self.clock_history) - min(self.clock_history)
-            stable = spread <= median(self.clock_history) * CLOCK_STABLE_RANGE
+            stable = self.reference_mhz is not None and spread <= median(self.clock_history) * CLOCK_STABLE_RANGE
             self.bad_windows = 0
             self.good_windows = min(GOOD_WINDOWS, self.good_windows + 1) if stable else 0
             self.decision = "CPU clock stable" if stable else "CPU clock varying"
