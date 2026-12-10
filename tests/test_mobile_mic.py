@@ -1,0 +1,790 @@
+"""Mock tests for the Mobile Microphone module.
+
+They cover ADB parsing, scrcpy argument building, settings migration,
+dependency verification and the controller state machine with a simulated
+phone. Real-device behaviour (USB cable, Wi-Fi, Android prompts, audio
+routing through VB-CABLE) still needs manual testing on hardware.
+"""
+
+import configparser
+import hashlib
+import io
+import logging
+import os
+import tempfile
+import threading
+import unittest
+import zipfile
+from dataclasses import replace
+
+from core.mobile_mic import adb as adb_mod
+from core.mobile_mic import controller as ctl
+from core.mobile_mic import dependencies as deps
+from core.mobile_mic import scrcpy
+from core.mobile_mic.adb import AdbDevice, MdnsService
+from core.mobile_mic.process_utils import CommandResult
+from core.mobile_mic.settings import DEFAULTS, SECTION, load_settings, migrate, store_settings
+
+HELP_V3 = """
+    --audio-bit-rate=value
+    --audio-buffer=ms
+    --audio-codec=name
+        Select an audio codec (opus, aac, flac or raw).
+    --audio-output-buffer=ms
+    --audio-source=source
+        Select the audio source. Possible values are:
+         - "output": forwards the whole audio output
+         - "mic": captures the microphone.
+         - "mic-unprocessed": captures the microphone unprocessed
+         - "mic-camcorder": ...
+         - "mic-voice-recognition": ...
+         - "mic-voice-communication": ...
+    --no-control
+    --no-video
+    --no-window
+    --require-audio
+    -e, --select-tcpip
+    -d, --select-usb
+"""
+HELP_V2 = """
+    --audio-bit-rate=value
+    --audio-buffer=ms
+    --audio-codec=name
+        Select an audio codec (opus, aac or raw).
+    --audio-source=source
+        Possible values are "output" and "mic".
+    --no-control
+    --no-video
+"""
+PHONE_IP_ADDR = """1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN
+    inet 127.0.0.1/8 scope host lo
+       valid_lft forever preferred_lft forever
+37: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc htb state UP
+    inet 192.168.1.39/24 brd 192.168.1.255 scope global dynamic wlan0
+       valid_lft 498806sec preferred_lft 498806sec
+"""
+
+
+class AdbParsingTests(unittest.TestCase):
+    def test_parse_devices_usb_wireless_mdns_and_unauthorized(self):
+        output = (
+            "List of devices attached\n"
+            "R58M123ABC             device usb:1-1 product:o1s model:SM_G991B device:o1s transport_id:2\n"
+            "192.168.1.20:37123     device product:panther model:Pixel_7 device:panther transport_id:5\n"
+            "adb-R58M123ABC-xYz12._adb-tls-connect._tcp device product:o1s model:SM_G991B transport_id:6\n"
+            "XYZ987                 unauthorized usb:1-2 transport_id:7\n"
+        )
+        devices = adb_mod.parse_devices(output)
+        self.assertEqual(devices[0].connection, "usb")
+        self.assertEqual(devices[0].display_model, "SM G991B")
+        self.assertEqual(devices[1].connection, "wireless")
+        self.assertEqual(devices[2].connection, "wireless")
+        self.assertEqual(devices[3].state, "unauthorized")
+        self.assertFalse(devices[3].ready)
+
+    def test_parse_mdns_services(self):
+        output = (
+            "List of discovered mdns services\n"
+            "adb-R58M123ABC-xYz12\t_adb-tls-connect._tcp.\t192.168.1.20:41999\n"
+            "adb-R58M123ABC-xYz12\t_adb-tls-pairing._tcp.\t192.168.1.20:38111\n"
+        )
+        services = adb_mod.parse_mdns_services(output)
+        self.assertTrue(services[0].is_connect)
+        self.assertEqual(services[0].address, "192.168.1.20:41999")
+        self.assertEqual(services[0].device_serialno, "R58M123ABC")
+        self.assertTrue(services[1].is_pairing)
+
+    def test_pair_connect_and_error_classification(self):
+        ok, guid = adb_mod.parse_pair_result("Successfully paired to 192.168.1.20:38111 [guid=adb-R58M-xYz]")
+        self.assertEqual((ok, guid), (True, "adb-R58M-xYz"))
+        self.assertTrue(adb_mod.parse_connect_result("already connected to 192.168.1.20:41999"))
+        self.assertFalse(adb_mod.parse_connect_result("failed to connect to '192.168.1.20:5555': Connection refused"))
+        self.assertEqual(adb_mod.classify_connect_error("failed to connect to x: Connection refused"), "Connection Refused")
+        self.assertEqual(adb_mod.classify_connect_error("cannot connect to x: Connection timed out"), "Connection Timeout")
+        self.assertEqual(adb_mod.classify_connect_error("cannot connect: Network is unreachable"), "Network Unreachable")
+
+    def test_ip_detection_uses_real_phone_output(self):
+        self.assertEqual(adb_mod.choose_device_ip(adb_mod.parse_ip_addresses(PHONE_IP_ADDR)), ("192.168.1.39", "wlan0"))
+
+    def test_ip_detection_skips_cellular_and_accepts_other_wifi_names(self):
+        addresses = [("rmnet_data0", "10.20.30.40"), ("swlan0", "192.168.43.1"), ("lo", "127.0.0.1")]
+        self.assertEqual(adb_mod.choose_device_ip(addresses), ("192.168.43.1", "swlan0"))
+        routes = adb_mod.parse_routes("192.168.0.0/24 dev eth0 proto kernel scope link src 192.168.0.7 \n")
+        self.assertEqual(adb_mod.choose_device_ip([], routes), ("192.168.0.7", "eth0"))
+        self.assertEqual(adb_mod.choose_device_ip([("rmnet0", "100.64.1.2")]), ("", ""))
+
+    def test_detect_ip_falls_back_when_wlan0_missing(self):
+        calls = []
+
+        def runner(args, timeout=0, input_text=None):
+            calls.append(args[1:])
+            if args[-1] == "wlan0":
+                return CommandResult(1, "", "Device \"wlan0\" does not exist.")
+            if args[-1] == "show":
+                return CommandResult(0, "4: wifi0: <UP>\n    inet 192.168.1.50/24 scope global wifi0\n", "")
+            return CommandResult(0, "", "")
+
+        client = adb_mod.AdbClient("adb", runner=runner)
+        self.assertEqual(client.detect_ip("SER"), ("192.168.1.50", "wifi0"))
+        self.assertIn(["-s", "SER", "shell", "ip", "-4", "route"], calls)
+
+    def test_tcpip_and_usb_require_confirmation_text(self):
+        def runner(args, timeout=0, input_text=None):
+            if "tcpip" in args:
+                return CommandResult(0, "restarting in TCP mode port: 5555\n", "")
+            return CommandResult(0, "error: no devices/emulators found", "")
+
+        client = adb_mod.AdbClient("adb", runner=runner)
+        self.assertTrue(client.tcpip("SER", 5555)[0])
+        self.assertFalse(client.usb("SER")[0], "exit code 0 alone is not success")
+
+    def test_address_validation(self):
+        self.assertTrue(adb_mod.valid_host("192.168.1.20"))
+        self.assertFalse(adb_mod.valid_host("192.168.1.20; rm"))
+        self.assertFalse(adb_mod.valid_port("70000"))
+        self.assertEqual(adb_mod.format_address("fe80::1", 5555), "[fe80::1]:5555")
+
+
+class ScrcpyTests(unittest.TestCase):
+    def test_capabilities_from_v3_help(self):
+        caps = scrcpy.parse_capabilities("scrcpy 3.1 <https://github.com/Genymobile/scrcpy>", HELP_V3)
+        self.assertEqual(caps.version, (3, 1))
+        self.assertTrue(caps.supports_audio)
+        self.assertEqual(set(caps.audio_sources), {v for v, _ in scrcpy.AUDIO_SOURCES})
+        self.assertEqual(set(caps.audio_codecs), {"raw", "flac", "opus", "aac"})
+
+    def test_v2_hides_unsupported_options(self):
+        caps = scrcpy.parse_capabilities("scrcpy 2.0", HELP_V2)
+        self.assertEqual(caps.audio_sources, ("mic",))
+        problems = scrcpy.validate_settings(scrcpy.AudioSettings(audio_source="mic-unprocessed", audio_codec="flac"), caps)
+        self.assertEqual(len(problems), 2)
+        args = scrcpy.build_command("scrcpy", scrcpy.AudioSettings(), caps)
+        self.assertNotIn("--no-window", args)
+        self.assertNotIn("--require-audio", args)
+
+    def test_old_scrcpy_without_audio_is_rejected(self):
+        caps = scrcpy.parse_capabilities("scrcpy 1.25", "--no-control\n")
+        self.assertFalse(caps.supports_audio)
+        self.assertTrue(scrcpy.validate_settings(scrcpy.AudioSettings(), caps))
+
+    def test_build_command_modes_and_audio_options(self):
+        caps = scrcpy.parse_capabilities("scrcpy 3.1", HELP_V3)
+        base = scrcpy.AudioSettings()
+        self.assertEqual(scrcpy.build_command("scrcpy", replace(base, connection_mode="usb"), caps)[1], "-d")
+        for mode in ("usb_tcpip", "pairing", "manual"):
+            self.assertEqual(scrcpy.build_command("scrcpy", replace(base, connection_mode=mode), caps)[1], "-e")
+        args = scrcpy.build_command("scrcpy", base, caps, serial="R58M")
+        self.assertEqual(args[1:3], ["-s", "R58M"])
+        for flag in ("--no-video", "--no-control", "--audio-source=mic", "--audio-codec=raw",
+                     "--audio-buffer=200", "--require-audio"):
+            self.assertIn(flag, args)
+        self.assertNotIn("--no-audio-playback", args)
+        self.assertFalse(any(a.startswith("--audio-bit-rate") for a in args), "no bitrate for raw PCM")
+        opus = scrcpy.build_command("scrcpy", replace(base, audio_codec="opus", audio_bitrate=96,
+                                                      audio_output_buffer=20, require_audio=False), caps)
+        self.assertIn("--audio-bit-rate=96K", opus)
+        self.assertIn("--audio-output-buffer=20", opus)
+        self.assertNotIn("--require-audio", opus)
+
+    def test_clamping(self):
+        self.assertEqual(scrcpy.clamp_buffer(5), 20)
+        self.assertEqual(scrcpy.clamp_buffer(5000), 1000)
+        self.assertEqual(scrcpy.clamp_buffer(204), 200)
+        self.assertEqual(scrcpy.clamp_output_buffer(0), 1)
+        self.assertEqual(scrcpy.clamp_bitrate(9999), 512)
+
+
+class SettingsTests(unittest.TestCase):
+    def test_defaults_match_spec(self):
+        self.assertTrue(DEFAULTS.auto_connect)
+        self.assertTrue(DEFAULTS.auto_reconnect)
+        self.assertFalse(DEFAULTS.auto_start)
+        self.assertEqual((DEFAULTS.audio_source, DEFAULTS.audio_codec, DEFAULTS.audio_buffer), ("mic", "raw", 200))
+        self.assertEqual(DEFAULTS.tcpip_port, 5555)
+
+    def test_round_trip(self):
+        config = configparser.ConfigParser()
+        self.assertEqual(load_settings(config), DEFAULTS)
+        settings = replace(DEFAULTS, connection_mode="usb_tcpip", audio_buffer=350, tcpip_port=5556,
+                           last_device_ip="10.0.0.5", last_connection_port="5556")
+        store_settings(config, settings)
+        self.assertEqual(load_settings(config), settings)
+        self.assertEqual(config.get(SECTION, "config_version"), "2")
+
+    def test_migration_from_first_version_keeps_user_choices(self):
+        config = configparser.ConfigParser()
+        config.read_string(
+            "[mobile_microphone]\nconnection_mode = wireless\nauto_connect = False\naudio_buffer = 300\n"
+            "last_serial = 192.168.1.20:41999\nlast_host = 192.168.1.20\nlast_port = 41999\n"
+            "last_mdns_name = adb-R58M-xyz\npairing_code = 123456\n")
+        settings = load_settings(config)
+        self.assertEqual(settings.connection_mode, "pairing")
+        self.assertFalse(settings.auto_connect, "a saved choice must survive the new default")
+        self.assertEqual(settings.audio_buffer, 300)
+        self.assertEqual(settings.last_device_serial, "192.168.1.20:41999")
+        self.assertEqual(settings.last_device_ip, "192.168.1.20")
+        self.assertEqual(settings.last_connection_port, "41999")
+        self.assertFalse(config.has_option(SECTION, "pairing_code"))
+        self.assertFalse(config.has_option(SECTION, "last_host"))
+
+    def test_migration_without_mdns_becomes_manual(self):
+        config = configparser.ConfigParser()
+        config.read_string("[mobile_microphone]\nconnection_mode = wireless\nlast_host = 10.0.0.2\n")
+        self.assertTrue(migrate(config))
+        self.assertEqual(config.get(SECTION, "connection_mode"), "manual")
+        self.assertFalse(migrate(config), "migration runs once")
+
+    def test_secrets_and_privacy(self):
+        config = configparser.ConfigParser()
+        store_settings(config, replace(DEFAULTS, remember_ip=False, last_device_ip="10.0.0.5", last_device_serial="S1"))
+        loaded = load_settings(config)
+        self.assertEqual(loaded.last_device_ip, "")
+        self.assertEqual(loaded.last_device_serial, "S1")
+        store_settings(config, replace(DEFAULTS, remember_device=False, last_device_serial="S1", last_device_ip="1.2.3.4"))
+        self.assertEqual(load_settings(config).last_device_serial, "")
+        text = io.StringIO()
+        config.write(text)
+        self.assertNotIn("pairing", text.getvalue())
+
+    def test_invalid_values_are_normalized(self):
+        config = configparser.ConfigParser()
+        config.read_string("[mobile_microphone]\naudio_codec = mp3\naudio_buffer = 9999\nconnection_mode = bluetooth\n"
+                           "tcpip_port = 80\nconnection_timeout = 999\n")
+        loaded = load_settings(config)
+        self.assertEqual((loaded.audio_codec, loaded.audio_buffer, loaded.connection_mode), ("raw", 1000, "auto"))
+        self.assertEqual((loaded.tcpip_port, loaded.connection_timeout), (5555, 60))
+
+
+class DependencyTests(unittest.TestCase):
+    RELEASE = {
+        "tag_name": "v3.1",
+        "assets": [{"name": "scrcpy-win64-v3.1.zip", "size": 10,
+                    "browser_download_url": "https://github.com/Genymobile/scrcpy/releases/download/v3.1/scrcpy-win64-v3.1.zip",
+                    "digest": "sha256:" + "a" * 64}],
+    }
+
+    def test_select_release_asset(self):
+        self.assertEqual(deps.select_release_asset(self.RELEASE, suffix="win64").sha256, "a" * 64)
+        release = {"tag_name": "v3.1", "assets": [
+            dict(self.RELEASE["assets"][0], digest=None),
+            {"name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/Genymobile/scrcpy/releases/download/v3.1/SHA256SUMS.txt"},
+        ]}
+        sums = "b" * 64 + "  scrcpy-win64-v3.1.zip\n"
+        self.assertEqual(deps.select_release_asset(release, suffix="win64", fetch_text=lambda _u: sums).sha256, "b" * 64)
+
+    def test_rejects_untrusted_or_unverifiable_assets(self):
+        bad = {"tag_name": "v3.1", "assets": [dict(self.RELEASE["assets"][0], browser_download_url="https://evil.example/x.zip")]}
+        with self.assertRaises(deps.DependencyError):
+            deps.select_release_asset(bad, suffix="win64")
+        with self.assertRaises(deps.DependencyError):
+            deps.select_release_asset({"tag_name": "v", "assets": [dict(self.RELEASE["assets"][0], digest=None)]}, suffix="win64")
+        with self.assertRaises(deps.DependencyError):
+            deps._check_host("http://github.com/x")
+
+    def test_download_verifies_hash_and_extracts(self):
+        payload = io.BytesIO()
+        with zipfile.ZipFile(payload, "w") as archive:
+            archive.writestr("scrcpy-win64-v3.1/scrcpy" + deps.EXE, b"binary")
+        data = payload.getvalue()
+
+        class Response(io.BytesIO):
+            def geturl(self):
+                return "https://objects.githubusercontent.com/file"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        asset = deps.ReleaseAsset("v3.1", "scrcpy-win64-v3.1.zip", self.RELEASE["assets"][0]["browser_download_url"],
+                                  len(data), hashlib.sha256(data).hexdigest())
+        with tempfile.TemporaryDirectory() as app_dir:
+            self.assertTrue(os.path.isfile(deps.download_scrcpy(asset, app_dir, opener=lambda *a, **k: Response(data))))
+            with self.assertRaises(deps.DependencyError):
+                deps.download_scrcpy(replace(asset, sha256="0" * 64), app_dir, opener=lambda *a, **k: Response(data))
+
+    def test_safe_extract_blocks_path_traversal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive_path = os.path.join(directory, "evil.zip")
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("../escape.txt", b"x")
+            with self.assertRaises(deps.DependencyError):
+                deps.safe_extract(archive_path, os.path.join(directory, "out"))
+
+    @unittest.skipUnless(os.name == "nt", "Windows package layout")
+    def test_verify_scrcpy_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            exe = os.path.join(folder, "scrcpy.exe")
+            for name in ("scrcpy.exe", "SDL2.dll", "avcodec-61.dll", "avformat-61.dll", "avutil-59.dll", "swresample-5.dll"):
+                open(os.path.join(folder, name), "wb").close()
+            self.assertEqual(deps.verify_scrcpy_files(exe), (["scrcpy-server"], True))
+            open(os.path.join(folder, "scrcpy-server"), "wb").close()
+            self.assertEqual(deps.verify_scrcpy_files(exe), ([], True))
+            os.remove(os.path.join(folder, "SDL2.dll"))
+            open(os.path.join(folder, "SDL3.dll"), "wb").close()  # scrcpy 4+ layout
+            self.assertEqual(deps.verify_scrcpy_files(exe), ([], True))
+
+
+# ======================================================== controller mocks
+class FakeClock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+        return False
+
+
+class FakePhone:
+    """A simulated Android phone + adb server."""
+
+    def __init__(self, usb_serial="USB123", serialno="SERIALNO1", ip="192.168.1.39", usb=True, authorized=True):
+        self.usb_serial = usb_serial
+        self.serialno = serialno
+        self.ip = ip
+        self.usb_attached = usb
+        self.authorized = authorized
+        self.tcpip_port = None
+        self.wireless_connected = set()
+        self.extra_devices = []
+        self.calls = []
+        self.mdns = []
+        self.refuse = False
+        self.authorize_after_polls = None
+        self._polls = 0
+
+    def version(self):
+        return "1.0.41"
+
+    def start_server(self):
+        self.calls.append(("start-server",))
+        return CommandResult(0, "", "")
+
+    def devices(self):
+        self._polls += 1
+        if self.authorize_after_polls is not None and self._polls >= self.authorize_after_polls:
+            self.authorized = True
+        result = []
+        if self.usb_attached:
+            result.append(AdbDevice(self.usb_serial, "device" if self.authorized else "unauthorized", model="CPH2781"))
+        for address in sorted(self.wireless_connected):
+            result.append(AdbDevice(address, "device", model="CPH2781"))
+        return result + list(self.extra_devices)
+
+    def mdns_services(self):
+        return list(self.mdns)
+
+    def connect(self, address, timeout=20):
+        self.calls.append(("connect", address))
+        host, port = adb_mod.split_address(address)
+        if self.refuse or host != self.ip or port != self.tcpip_port:
+            return False, f"failed to connect to '{address}': Connection refused"
+        self.wireless_connected.add(address)
+        return True, f"connected to {address}"
+
+    def disconnect(self, address):
+        self.calls.append(("disconnect", address))
+        self.wireless_connected.discard(address)
+        return True, ""
+
+    def tcpip(self, serial, port):
+        self.calls.append(("tcpip", serial, port))
+        if serial != self.usb_serial or not self.authorized:
+            return False, "error: device unauthorized"
+        self.tcpip_port = port
+        return True, f"restarting in TCP mode port: {port}"
+
+    def usb(self, serial):
+        self.calls.append(("usb", serial))
+        self.tcpip_port = None
+        self.wireless_connected.clear()
+        return True, "restarting in USB mode"
+
+    def detect_ip(self, serial):
+        self.calls.append(("detect_ip", serial))
+        return (self.ip, "wlan0") if self.ip else ("", "")
+
+    def getprop(self, serial, name):
+        return self.serialno if name == "ro.serialno" else ""
+
+    def pair(self, address, code):
+        self.calls.append(("pair", address))
+        return True, "adb-SERIALNO1-abc", "Successfully paired"
+
+    def open_settings(self, serial, screen):
+        self.calls.append(("open_settings", serial, screen))
+        return True, screen
+
+    def device_details(self, serial):
+        return {"name": "My Phone", "model": "CPH2781", "manufacturer": "OPPO", "serialno": self.serialno,
+                "android": "16", "ip": self.ip}
+
+
+class FakeProcess:
+    _next_pid = 4_000_000_000
+
+    def __init__(self):
+        FakeProcess._next_pid += 1
+        self.pid = FakeProcess._next_pid
+        self.stdout = iter(())
+        self.returncode = None
+        self._done = threading.Event()
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        self._done.wait(timeout)
+        return self.returncode
+
+    def crash(self, code=1):
+        self.returncode = code
+        self._done.set()
+
+    def terminate(self):
+        self.crash(0)
+
+    kill = terminate
+
+
+class ControllerTestBase(unittest.TestCase):
+    def make(self, phone=None, **settings):
+        self.clock = FakeClock()
+        self.phone = phone or FakePhone()
+        self.processes = []
+        self.saved = []
+
+        def popen(args, **kwargs):
+            self.assertFalse(kwargs.get("shell"))
+            process = FakeProcess()
+            process.args = args
+            process.env = kwargs.get("env")
+            self.processes.append(process)
+            return process
+
+        controller = ctl.MobileMicController(
+            "unused", replace(DEFAULTS, tcpip_warning_ack=True, **settings), logging.getLogger("test-mobile-mic"),
+            on_settings_changed=self.saved.append, popen=popen, clock=self.clock, sleep=self.clock.sleep,
+        )
+        # Commands are driven synchronously: pretend the worker runs so the
+        # public API only enqueues.
+        controller._thread = type("AliveThread", (), {"is_alive": lambda self: True})()
+        controller.adb = self.phone
+        controller.capabilities = scrcpy.parse_capabilities("scrcpy 3.1", HELP_V3)
+        controller._state.update(adb_path="adb.exe", scrcpy_path="scrcpy.exe",
+                                 audio_sources=controller.capabilities.audio_sources,
+                                 audio_codecs=controller.capabilities.audio_codecs)
+        self.addCleanup(controller._kill_process)
+        self.c = controller
+        return controller
+
+    def run_cmd(self, *command):
+        self.c._handle(command)
+        self.c._tick()
+        return self.c.snapshot()
+
+    def drain_exit(self):
+        command = self.c._commands.get(timeout=2)
+        self.assertEqual(command[0], "process_exited")
+        self.c._handle(command)
+
+
+class UsbToWifiTests(ControllerTestBase):
+    def test_one_click_usb_to_wifi_verifies_and_remembers(self):
+        self.make()
+        snap = self.run_cmd("usb_to_wifi")
+        self.assertEqual(snap["state"], ctl.WIRELESS_CONNECTED)
+        self.assertTrue(snap["can_unplug_usb"])
+        self.assertIn(("tcpip", "USB123", 5555), self.phone.calls)
+        self.assertIn(("connect", "192.168.1.39:5555"), self.phone.calls)
+        self.assertEqual(snap["device"]["serial"], "192.168.1.39:5555")
+        self.assertEqual(snap["tcpip_status"], "Enabled on port 5555")
+        settings = self.c.settings
+        self.assertEqual((settings.last_device_ip, settings.last_connection_port), ("192.168.1.39", "5555"))
+        self.assertEqual(settings.connection_mode, "usb_tcpip")
+        self.assertEqual(settings.last_serialno, "SERIALNO1")
+        steps = [m for _s, _t, _l, m in self.c.logs_since(0) if "USB to Wi-Fi" in m]
+        self.assertEqual(len(steps), len(ctl.USB_TO_WIFI_STEPS))
+
+    def test_auto_start_after_usb_to_wifi(self):
+        self.make(auto_start=True)
+        snap = self.run_cmd("usb_to_wifi")
+        self.assertEqual(snap["state"], ctl.STARTING)
+        self.assertEqual(self.processes[0].args[1:3], ["-s", "192.168.1.39:5555"])
+
+    def test_custom_port_and_disabled_auto_connect(self):
+        self.make(tcpip_port=5600, auto_connect_after_tcpip=False)
+        snap = self.run_cmd("enable_tcpip")
+        self.assertIn(("tcpip", "USB123", 5600), self.phone.calls)
+        self.assertFalse(any(call[0] == "connect" for call in self.phone.calls))
+        self.assertEqual(snap["state"], ctl.USB_CONNECTED)
+        self.assertIn("5600", snap["tcpip_status"])
+
+    def test_no_usb_device(self):
+        self.make(FakePhone(usb=False))
+        snap = self.run_cmd("usb_to_wifi")
+        self.assertEqual((snap["state"], snap["error_reason"]), (ctl.ERROR, ctl.NO_USB_DEVICE))
+
+    def test_unauthorized_waits_then_continues(self):
+        phone = FakePhone(authorized=False)
+        phone.authorize_after_polls = 4
+        self.make(phone)
+        snap = self.run_cmd("usb_to_wifi")
+        self.assertEqual(snap["state"], ctl.WIRELESS_CONNECTED)
+
+    def test_unauthorized_times_out_without_bypassing(self):
+        self.make(FakePhone(authorized=False))
+        snap = self.run_cmd("usb_to_wifi")
+        self.assertEqual(snap["error_reason"], ctl.AUTH_REQUIRED)
+        self.assertFalse(any(call[0] == "tcpip" for call in self.phone.calls))
+
+    def test_ip_not_found(self):
+        self.make(FakePhone(ip=""))
+        snap = self.run_cmd("usb_to_wifi")
+        self.assertEqual(snap["error_reason"], ctl.IP_NOT_FOUND)
+        self.assertFalse(any(call[0] == "tcpip" for call in self.phone.calls))
+
+    def test_multiple_usb_devices_need_selection(self):
+        phone = FakePhone()
+        phone.extra_devices = [AdbDevice("OTHER9", "device")]
+        self.make(phone)
+        snap = self.run_cmd("usb_to_wifi")
+        self.assertEqual(snap["error_reason"], ctl.MULTIPLE_DEVICES)
+        self.c.select_device("USB123")
+        self.assertEqual(self.run_cmd("usb_to_wifi")["state"], ctl.WIRELESS_CONNECTED)
+
+    def test_connection_refused_is_reported(self):
+        phone = FakePhone()
+        phone.refuse = True
+        self.make(phone)
+        snap = self.run_cmd("usb_to_wifi")
+        self.assertEqual(snap["error_reason"], "Connection Refused")
+
+    def test_different_phone_on_ip_is_rejected(self):
+        phone = FakePhone()
+        phone.getprop = lambda serial, name: "SOMEONE_ELSE"
+        self.make(phone)
+        snap = self.run_cmd("usb_to_wifi")
+        self.assertEqual(snap["error_reason"], ctl.DEVICE_MISMATCH)
+        self.assertIn(("disconnect", "192.168.1.39:5555"), self.phone.calls)
+
+    def test_cancel_stops_the_flow(self):
+        self.make()
+        original = self.phone.detect_ip
+
+        def detect_and_cancel(serial):
+            self.c.cancel_operation()
+            return original(serial)
+
+        self.phone.detect_ip = detect_and_cancel
+        snap = self.run_cmd("usb_to_wifi")
+        self.assertEqual(snap["message"], ctl.CANCELLED)
+        self.assertNotEqual(snap["state"], ctl.ERROR)
+        self.assertFalse(any(call[0] == "tcpip" for call in self.phone.calls))
+        self.assertIsNone(snap["operation"])
+
+
+class DisableTcpipTests(ControllerTestBase):
+    def test_disable_stops_mic_switches_to_usb_and_verifies(self):
+        self.make(auto_start=True)
+        self.run_cmd("usb_to_wifi")
+        self.assertEqual(len(self.processes), 1)
+        snap = self.run_cmd("disable_tcpip")
+        self.assertIsNotNone(self.processes[0].returncode, "scrcpy stopped first")
+        self.assertIn(("usb", "192.168.1.39:5555"), self.phone.calls)
+        self.assertEqual(snap["tcpip_status"], "Disabled")
+        self.assertEqual(snap["state"], ctl.USB_CONNECTED)
+        self.assertEqual(snap["device"]["serial"], "USB123")
+        self.assertIsNone(self.c._reconnect_at)
+        self.assertEqual(self.c.settings.connection_mode, "auto")
+
+    def test_disable_without_transport_fails_clearly(self):
+        self.make(FakePhone(usb=False))
+        snap = self.run_cmd("disable_tcpip")
+        self.assertEqual(snap["error_reason"], ctl.ADB_UNAVAILABLE)
+
+    def test_disconnect_does_not_disable_tcpip(self):
+        self.make()
+        self.run_cmd("usb_to_wifi")
+        snap = self.run_cmd("disconnect")
+        self.assertEqual(snap["state"], ctl.DISCONNECTED)
+        self.assertEqual(self.phone.tcpip_port, 5555, "phone still listens until Disable ADB TCP/IP")
+
+
+class ConnectionTests(ControllerTestBase):
+    def test_usb_start_reaches_streaming_with_explicit_serial(self):
+        self.make(connection_mode="usb")
+        snap = self.run_cmd("start_mic")
+        self.assertEqual(snap["state"], ctl.STARTING)
+        self.assertEqual(self.processes[0].args[1:3], ["-s", "USB123"])
+        self.assertEqual(self.processes[0].env["ADB"], "adb.exe")
+        self.clock.now += ctl.STREAMING_GRACE_S
+        self.c._tick()
+        snap = self.c.snapshot()
+        self.assertEqual(snap["state"], ctl.STREAMING)
+        self.assertEqual(snap["connection_type"], "USB ADB")
+
+    def test_start_twice_and_start_stop_cycles(self):
+        self.make()
+        self.run_cmd("start_mic")
+        self.run_cmd("start_mic")
+        self.assertEqual(len(self.processes), 1)
+        for _ in range(5):
+            self.run_cmd("stop_mic")
+            self.run_cmd("start_mic")
+        self.assertEqual(len(self.processes), 6)
+        self.assertEqual(sum(p.returncode is None for p in self.processes), 1)
+
+    def test_manual_ip_connection(self):
+        phone = FakePhone(usb=False)
+        phone.tcpip_port = 5555
+        self.make(phone, connection_mode="manual")
+        snap = self.run_cmd("connect_wireless", "192.168.1.39", "5555")
+        self.assertEqual(snap["state"], ctl.WIRELESS_CONNECTED)
+        self.assertEqual(snap["connection_type"], "Wi-Fi (Manual IP)")
+
+    def test_pairing_validates_and_never_logs_code(self):
+        phone = FakePhone(usb=False)
+        phone.tcpip_port = 41999
+        self.make(phone, connection_mode="pairing")
+        snap = self.run_cmd("pair", "192.168.1.39", "38111", "12ab", "")
+        self.assertEqual(snap["error_reason"], "Invalid Pairing Code")
+        snap = self.run_cmd("pair", "192.168.1.39", "38111", "123456", "38111")
+        self.assertEqual(snap["error_reason"], "Invalid Address", "pairing and connection ports differ")
+        snap = self.run_cmd("pair", "192.168.1.39", "38111", "123456", "41999")
+        self.assertEqual(snap["state"], ctl.WIRELESS_CONNECTED)
+        self.assertEqual(self.c.settings.last_mdns_name, "adb-SERIALNO1-abc")
+        self.assertFalse(any("123456" in repr(s) for s in self.saved))
+        self.assertFalse(any("123456" in entry[3] for entry in self.c.logs_since(0)))
+
+    def test_pairing_mode_never_assumes_5555_and_uses_mdns(self):
+        phone = FakePhone(usb=False)
+        phone.tcpip_port = 42123
+        phone.mdns = [MdnsService("adb-SERIALNO1-abc", "_adb-tls-connect._tcp", "192.168.1.39", 42123)]
+        self.make(phone, connection_mode="pairing", last_mdns_name="adb-SERIALNO1-abc", last_device_ip="192.168.1.39")
+        snap = self.run_cmd("connect_wireless", "", "")
+        self.assertNotIn(("connect", "192.168.1.39:5555"), self.phone.calls)
+        self.assertEqual(snap["device"]["serial"], "192.168.1.39:42123")
+
+    def test_open_android_settings(self):
+        self.make()
+        self.run_cmd("open_settings", "wireless_debugging")
+        self.assertIn(("open_settings", "USB123", "wireless_debugging"), self.phone.calls)
+
+    def test_unsupported_codec_blocks_start(self):
+        self.make()
+        self.c.capabilities = scrcpy.parse_capabilities("scrcpy 2.0", HELP_V2)
+        self.c.update_settings(replace(self.c.settings, audio_codec="flac"))
+        snap = self.run_cmd("start_mic")
+        self.assertEqual(self.processes, [])
+        self.assertEqual(snap["state"], ctl.ERROR)
+
+
+class ReconnectTests(ControllerTestBase):
+    def test_backoff_schedule(self):
+        self.assertEqual([ctl.backoff_delay(n) for n in range(1, 9)], [1, 2, 5, 10, 20, 30, 30, 30])
+
+    def test_crash_reconnects_with_same_audio_settings(self):
+        self.make(audio_codec="flac", audio_buffer=500)
+        self.run_cmd("start_mic")
+        self.processes[0].crash(1)
+        self.drain_exit()
+        self.assertEqual(self.c.snapshot()["state"], ctl.RECONNECTING)
+        self.clock.now += ctl.backoff_delay(1)
+        self.c._tick()
+        self.assertEqual(len(self.processes), 2)
+        self.assertIn("--audio-codec=flac", self.processes[1].args)
+        self.assertIn("--audio-buffer=500", self.processes[1].args)
+        self.assertEqual(self.c.snapshot()["reconnect_count"], 1)
+
+    def test_stop_cancels_reconnect(self):
+        self.make()
+        self.run_cmd("start_mic")
+        self.phone.usb_attached = False
+        self.processes[0].crash(1)
+        self.drain_exit()
+        self.c.stop_mic()
+        self.c._handle(self.c._commands.get_nowait())
+        self.clock.now += 120
+        self.c._tick()
+        self.assertEqual(len(self.processes), 1)
+        self.assertNotEqual(self.c.snapshot()["state"], ctl.RECONNECTING)
+
+    def test_tcpip_off_after_phone_restart_requires_usb_setup(self):
+        self.make()
+        self.run_cmd("usb_to_wifi")
+        self.phone.usb_attached = False
+        self.phone.tcpip_port = None  # phone restarted: legacy TCP/IP is off
+        self.phone.wireless_connected.clear()
+        snap = self.run_cmd("reconnect")
+        self.assertEqual(snap["state"], ctl.USB_SETUP_REQUIRED)
+        self.assertEqual(sum(1 for c in self.phone.calls if c[0] == "tcpip"), 1, "never re-enabled without USB")
+
+    def test_ip_change_is_recovered_by_usb_to_wifi(self):
+        self.make()
+        self.run_cmd("usb_to_wifi")
+        self.phone.ip = "192.168.1.77"
+        self.phone.wireless_connected.clear()
+        self.phone.tcpip_port = None
+        self.assertEqual(self.run_cmd("usb_to_wifi")["device"]["serial"], "192.168.1.77:5555")
+        self.assertEqual(self.c.settings.last_device_ip, "192.168.1.77")
+
+    def test_watchdog_detects_network_loss(self):
+        self.make()
+        self.run_cmd("usb_to_wifi")
+        self.run_cmd("start_mic")
+        self.phone.wireless_connected.clear()
+        self.phone.usb_attached = False
+        for _ in range(ctl.WATCHDOG_MISSES):
+            self.clock.now += ctl.DEVICE_POLL_STREAMING_S
+            self.c._tick()
+        self.assertIn(self.c.snapshot()["state"], (ctl.RECONNECTING, ctl.USB_SETUP_REQUIRED))
+        self.assertIsNotNone(self.processes[0].returncode)
+
+    def test_wifi_comes_back_and_streams_again(self):
+        self.make()
+        self.run_cmd("usb_to_wifi")
+        self.run_cmd("start_mic")
+        self.phone.usb_attached = False
+        self.processes[0].crash(1)
+        self.phone.wireless_connected.clear()
+        self.drain_exit()
+        self.clock.now += ctl.backoff_delay(1)
+        self.c._tick()  # tcpip still on -> reconnects to the same address
+        self.assertEqual(len(self.processes), 2)
+        self.assertEqual(self.processes[1].args[1:3], ["-s", "192.168.1.39:5555"])
+
+    def test_startup_auto_detect_single_device(self):
+        self.make()
+        snap = self.run_cmd("auto_connect")
+        self.assertEqual(snap["state"], ctl.USB_CONNECTED)
+        self.assertEqual(self.processes, [], "Auto Start is off by default")
+
+    def test_long_session_keeps_logs_bounded(self):
+        self.make()
+        for index in range(ctl.LOG_LIMIT * 3):
+            self.c.log("info", f"line {index}")
+        self.assertEqual(len(self.c.logs_since(0)), ctl.LOG_LIMIT)
+
+    def test_threaded_worker_starts_and_shuts_down(self):
+        self.make()
+        self.c._cmd_detect = lambda: None
+        self.c._thread = None
+        self.c.start()
+        self.c.start_mic()
+        for _ in range(100):
+            if self.processes:
+                break
+            threading.Event().wait(0.02)
+        self.assertEqual(len(self.processes), 1)
+        self.c.shutdown(timeout=2)
+        self.assertFalse(self.c._thread.is_alive())
+        self.assertIsNotNone(self.processes[0].returncode)
+
+
+if __name__ == "__main__":
+    unittest.main()

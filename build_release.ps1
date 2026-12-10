@@ -4,7 +4,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $projectRoot = $PSScriptRoot
-$AppVersion = "3.6.14"
+$AppVersion = "3.7.0"
 $InstallerBaseName = "TDitbam-Streamer-Suite-Setup-v$AppVersion"
 
 function Test-IsAdministrator {

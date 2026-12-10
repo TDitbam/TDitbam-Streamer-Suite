@@ -1,0 +1,193 @@
+"""Persistent Mobile Microphone settings stored in the app's config.ini.
+
+The pairing code is deliberately not a field here: it is single-use and must
+never be written to disk.
+"""
+
+from dataclasses import asdict, dataclass, fields, replace
+
+from .scrcpy import (
+    AUDIO_CODECS, AUDIO_SOURCES, BITRATE_DEFAULT_KBPS, BUFFER_DEFAULT_MS, CONNECTION_MODES,
+    OUTPUT_BUFFER_DEFAULT_MS, AudioSettings, clamp_bitrate, clamp_buffer, clamp_output_buffer,
+)
+
+SECTION = "mobile_microphone"
+CONFIG_VERSION = 2
+DEFAULT_TCPIP_PORT = 5555
+TIMEOUT_MIN_S, TIMEOUT_MAX_S, TIMEOUT_DEFAULT_S = 3, 60, 10
+
+
+@dataclass(frozen=True)
+class MobileMicSettings:
+    enabled: bool = True
+    connection_mode: str = "auto"
+    tcpip_port: int = DEFAULT_TCPIP_PORT
+    connection_timeout: int = TIMEOUT_DEFAULT_S
+    audio_source: str = "mic"
+    audio_codec: str = "raw"
+    audio_buffer: int = BUFFER_DEFAULT_MS
+    audio_output_buffer: int = OUTPUT_BUFFER_DEFAULT_MS
+    audio_bitrate: int = BITRATE_DEFAULT_KBPS
+    require_audio: bool = True
+    auto_detect: bool = True
+    auto_detect_ip: bool = True
+    auto_connect: bool = True
+    auto_reconnect: bool = True
+    auto_start: bool = False
+    auto_connect_after_tcpip: bool = True
+    remember_device: bool = True
+    remember_ip: bool = True
+    tcpip_warning_ack: bool = False
+    adb_path: str = ""
+    scrcpy_path: str = ""
+    # Remembered device (cleared when remember_device / remember_ip is off).
+    last_device_serial: str = ""
+    last_usb_serial: str = ""
+    last_connection: str = ""  # usb | usb_tcpip | pairing | manual
+    last_device_ip: str = ""
+    last_connection_port: str = ""
+    last_mdns_name: str = ""
+    last_serialno: str = ""
+    last_manufacturer: str = ""
+    last_model: str = ""
+    last_name: str = ""
+
+    def audio(self):
+        return AudioSettings(
+            connection_mode=self.connection_mode,
+            audio_source=self.audio_source,
+            audio_codec=self.audio_codec,
+            audio_buffer=self.audio_buffer,
+            audio_output_buffer=self.audio_output_buffer,
+            audio_bitrate=self.audio_bitrate,
+            require_audio=self.require_audio,
+        )
+
+    @property
+    def has_remembered_device(self):
+        return bool(self.last_device_serial or self.last_device_ip or self.last_mdns_name or self.last_serialno)
+
+    def forget_device(self):
+        return replace(
+            self, last_device_serial="", last_usb_serial="", last_connection="", last_mdns_name="",
+            last_serialno="", last_manufacturer="", last_model="", last_name="",
+        ).forget_ip()
+
+    def forget_ip(self):
+        return replace(self, last_device_ip="", last_connection_port="")
+
+    def reset_audio(self):
+        return replace(
+            self,
+            audio_source=DEFAULTS.audio_source, audio_codec=DEFAULTS.audio_codec,
+            audio_buffer=DEFAULTS.audio_buffer, audio_output_buffer=DEFAULTS.audio_output_buffer,
+            audio_bitrate=DEFAULTS.audio_bitrate, require_audio=DEFAULTS.require_audio,
+        )
+
+    def normalized(self):
+        source_values = {value for value, _ in AUDIO_SOURCES}
+        codec_values = {value for value, _ in AUDIO_CODECS}
+        try:
+            port = int(self.tcpip_port)
+        except (TypeError, ValueError):
+            port = DEFAULT_TCPIP_PORT
+        try:
+            timeout = int(self.connection_timeout)
+        except (TypeError, ValueError):
+            timeout = TIMEOUT_DEFAULT_S
+        return replace(
+            self,
+            connection_mode=self.connection_mode if self.connection_mode in CONNECTION_MODES else "auto",
+            tcpip_port=port if 1024 <= port <= 65535 else DEFAULT_TCPIP_PORT,
+            connection_timeout=max(TIMEOUT_MIN_S, min(TIMEOUT_MAX_S, timeout)),
+            audio_source=self.audio_source if self.audio_source in source_values else "mic",
+            audio_codec=self.audio_codec if self.audio_codec in codec_values else "raw",
+            audio_buffer=clamp_buffer(self.audio_buffer),
+            audio_output_buffer=clamp_output_buffer(self.audio_output_buffer),
+            audio_bitrate=clamp_bitrate(self.audio_bitrate),
+        )
+
+    def privacy_filtered(self):
+        settings = self
+        if not settings.remember_device:
+            settings = settings.forget_device()
+        if not settings.remember_ip:
+            settings = settings.forget_ip()
+        return settings
+
+
+DEFAULTS = MobileMicSettings()
+
+# v1 (3.7.0 preview) key -> v2 key
+RENAMED_KEYS = {
+    "last_serial": "last_device_serial",
+    "last_host": "last_device_ip",
+    "last_port": "last_connection_port",
+}
+SECRET_KEYS = ("pairing_code", "pair_code")
+
+
+def migrate(config):
+    """Upgrade an older [mobile_microphone] section in place, keeping the
+    user's choices. Returns True when something changed."""
+    if not config.has_section(SECTION):
+        return False
+    try:
+        version = config.getint(SECTION, "config_version", fallback=1)
+    except ValueError:
+        version = 1
+    changed = False
+    if version < 2:
+        for old, new in RENAMED_KEYS.items():
+            if config.has_option(SECTION, old):
+                if not config.has_option(SECTION, new):
+                    config.set(SECTION, new, config.get(SECTION, old))
+                config.remove_option(SECTION, old)
+        mode = config.get(SECTION, "connection_mode", fallback="auto")
+        if mode == "wireless":
+            mdns = config.get(SECTION, "last_mdns_name", fallback="")
+            config.set(SECTION, "connection_mode", "pairing" if mdns else "manual")
+        if config.get(SECTION, "last_connection", fallback="") == "wireless":
+            mdns = config.get(SECTION, "last_mdns_name", fallback="")
+            config.set(SECTION, "last_connection", "pairing" if mdns else "manual")
+        config.set(SECTION, "config_version", str(CONFIG_VERSION))
+        changed = True
+    for secret in SECRET_KEYS:
+        if config.has_option(SECTION, secret):
+            config.remove_option(SECTION, secret)
+            changed = True
+    return changed
+
+
+def load_settings(config):
+    migrate(config)
+    if not config.has_section(SECTION):
+        return DEFAULTS
+    values = {}
+    for item in fields(MobileMicSettings):
+        default = getattr(DEFAULTS, item.name)
+        if not config.has_option(SECTION, item.name):
+            continue
+        try:
+            if isinstance(default, bool):
+                values[item.name] = config.getboolean(SECTION, item.name)
+            elif isinstance(default, int):
+                values[item.name] = config.getint(SECTION, item.name)
+            else:
+                values[item.name] = config.get(SECTION, item.name)
+        except ValueError:
+            continue
+    return replace(DEFAULTS, **values).normalized().privacy_filtered()
+
+
+def store_settings(config, settings):
+    """Write ``settings`` into ``config`` (the caller saves the file)."""
+    if not config.has_section(SECTION):
+        config.add_section(SECTION)
+    settings = settings.privacy_filtered()
+    config.set(SECTION, "config_version", str(CONFIG_VERSION))
+    for key, value in asdict(settings).items():
+        config.set(SECTION, key, str(value))
+    for stale in SECRET_KEYS + tuple(RENAMED_KEYS):
+        if config.has_option(SECTION, stale):
+            config.remove_option(SECTION, stale)

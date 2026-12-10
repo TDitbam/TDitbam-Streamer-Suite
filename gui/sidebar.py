@@ -62,6 +62,7 @@ class SidebarFrame(ctk.CTkFrame):
             ("optimizer", "Optimizer"),
             ("cleanup", "Cleanup"),
             ("windowstools", "Windows Tools"),
+            ("mobilemic", "Mobile Microphone"),
         ):
             self._add_nav_button(page, title)
 

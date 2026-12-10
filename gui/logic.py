@@ -565,6 +565,9 @@ class AppLogic:
         if not self.app.config.has_section(s):
             self.app.config.add_section(s)
         self.app.config.set(s, "start_minimized", str(self.app.start_minimized.get()))
+        minimize_to_tray = getattr(self.app, "minimize_to_tray", None)
+        if minimize_to_tray is not None:
+            self.app.config.set(s, "minimize_to_tray", str(minimize_to_tray.get()))
         self.app.config.set(s, "run_on_startup", str(self.app.run_on_startup.get()))
         self.app.config.set(s, "auto_start_optimizer", str(self.app.auto_start_optimizer.get()))
         self.app.config.set(s, "windows_notifications", str(self.app.windows_notifications.get()))

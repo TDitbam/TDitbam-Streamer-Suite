@@ -89,6 +89,12 @@ class SettingsFrame(ctk.CTkFrame):
         )
         self._switch_row(
             behavior_inner,
+            "Minimize to System Tray",
+            "Closing the window keeps Streamer Suite running in the tray.",
+            self.app.minimize_to_tray,
+        )
+        self._switch_row(
+            behavior_inner,
             "Run on Windows Startup via Task Scheduler",
             "Launch automatically after you sign in to Windows.",
             self.app.run_on_startup,

@@ -15,6 +15,8 @@ from optimizer.optimizer_core.cpu_stability import StabilityEngine
 
 from core.app_logger import get_app_dir, get_logger, get_config_path, logger as base_logger
 from optimizer.optimizer_core.config_loader import load_config as load_opt_config
+from core.mobile_mic.controller import MobileMicController
+from core.mobile_mic.settings import load_settings as load_mobile_mic_settings, store_settings as store_mobile_mic_settings
 
 from .sidebar import SidebarFrame
 from .dashboard import DashboardFrame
@@ -23,6 +25,7 @@ from .optimizer_frame import OptimizerFrame
 from .cleanup_frame import CleanupFrame
 from .windows_tools_frame import WindowsToolsFrame
 from .settings_frame import SettingsFrame
+from .mobile_mic_frame import MobileMicFrame
 from .logic import AppLogic
 from .i18n import THAI, LANGUAGE_NAMES
 from .ui_theme import COLORS
@@ -187,8 +190,19 @@ class App(ctk.CTk):
             value=self.opt_config["Settings"].get("cleanup_interval", "1440")
         )
         
+        # Mobile Microphone runs independently of its page so Auto Connect /
+        # Auto Start work even when the page has never been opened.
+        self.mobile_mic = MobileMicController(
+            get_app_dir(),
+            load_mobile_mic_settings(self.config),
+            get_logger("Mobile Mic"),
+            on_settings_changed=lambda settings: self.call_in_ui(
+                lambda: self.save_mobile_mic_settings(settings, quiet=True)
+            ),
+        )
+
         # System Tray Setup
-        self.protocol('WM_DELETE_WINDOW', self.withdraw_to_tray)
+        self.protocol('WM_DELETE_WINDOW', self._on_close_request)
         self.create_tray_icon()
         
         # Fonts
@@ -224,6 +238,7 @@ class App(ctk.CTk):
         
         # General App Settings
         self.start_minimized = ctk.BooleanVar(value=self.config.getboolean(s, "start_minimized", fallback=False))
+        self.minimize_to_tray = ctk.BooleanVar(value=self.config.getboolean(s, "minimize_to_tray", fallback=True))
         self.run_on_startup = ctk.BooleanVar(value=self.config.getboolean(s, "run_on_startup", fallback=False))
         self._saved_run_on_startup = self.run_on_startup.get()
         self.auto_start_optimizer = ctk.BooleanVar(value=self.config.getboolean(s, "auto_start_optimizer", fallback=False))
@@ -257,6 +272,7 @@ class App(ctk.CTk):
             "optimizer": OptimizerFrame,
             "cleanup": CleanupFrame,
             "windowstools": WindowsToolsFrame,
+            "mobilemic": MobileMicFrame,
             "settings": SettingsFrame,
         }
         self.frames = {}
@@ -289,6 +305,7 @@ class App(ctk.CTk):
             self.after(800, self.logic.start_optimizer_automatically)
         if self.instance_guard:
             self.after(250, self._poll_activation_request)
+        self.after(1200, self.mobile_mic.startup)
         self.after(1500, lambda: self.notify_windows("Streamer Suite", self.tr("Application is ready")))
         if self.auto_check_updates.get():
             self.after(2200, lambda: self.logic.check_for_updates(automatic=True))
@@ -494,6 +511,10 @@ class App(ctk.CTk):
             image = Image.new('RGB', (64, 64), color=(40, 167, 69))
             
         menu = (item('Open Streamer Suite', self.show_from_tray, default=True),
+                item(
+                    lambda _item: 'Stop Mobile Microphone' if self.mobile_mic.is_mic_active() else 'Start Mobile Microphone',
+                    lambda _icon, _item: self.mobile_mic.toggle_mic(),
+                ),
                 item('Exit', self.exit_app))
         self.tray_icon = pystray.Icon("StreamerSuite", image, "Streamer Suite", menu)
         threading.Thread(target=self.tray_icon.run, daemon=True).start()
@@ -554,6 +575,25 @@ class App(ctk.CTk):
             self.tray_icon.notify(message, title)
         except Exception as error:
             self.logger.debug(f"Windows notification unavailable: {error}")
+
+    def _on_close_request(self):
+        """Window close button: hide to tray (default) or exit the app."""
+        if self.minimize_to_tray.get():
+            self.withdraw_to_tray()
+        else:
+            self.exit_app()
+
+    def save_mobile_mic_settings(self, settings, quiet=False):
+        """Persist [mobile_microphone] in the shared config.ini (UI thread)."""
+        store_mobile_mic_settings(self.config, settings)
+        try:
+            with open(get_config_path(), "w", encoding="utf-8") as config_file:
+                self.config.write(config_file)
+        except OSError as error:
+            self.logger.error(f"Could not save Mobile Microphone settings: {error}")
+            return
+        if not quiet:
+            self.logger.debug("Mobile Microphone settings saved.")
 
     def withdraw_to_tray(self):
         if not self.shutdown_event.is_set():
@@ -644,6 +684,10 @@ class App(ctk.CTk):
         self.opt_stop_event.set()
         self.cpu_monitor_stop_event.set()
         self.logic.shutdown()
+        try:
+            self.mobile_mic.shutdown()
+        except Exception:
+            self.logger.exception("Mobile Microphone shutdown failed")
         self.after_cancel(self._trim_timer)
         self.cpu_stability_worker.shutdown(wait=False, cancel_futures=True)
         for frame in tuple(self.frames.values()):
