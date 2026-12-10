@@ -1,0 +1,49 @@
+TDitbam Streamer Suite - Third-Party Notices
+============================================
+
+TDitbam Streamer Suite installs or uses the following third-party software.
+These components belong to their respective authors and are distributed
+unmodified under their own licenses. They are not property of TDitbam.
+
+
+VB-CABLE Virtual Audio Driver
+-----------------------------
+Developed by VB-Audio Software (Vincent Burel)
+License: Donationware
+Website: https://vb-audio.com/Cable/  (www.vb-cable.com)
+Licensing: https://vb-audio.com/Services/licensing.htm
+Support the developer / license: https://shop.vb-audio.com/en/win-apps/11-vb-cable.html
+
+VB-CABLE is a donationware, all participations are welcome.
+
+The standard VB-CABLE package (VBCABLE_Driver_Pack46.zip) is included AS IS,
+without modification, as allowed by VB-Audio's distribution terms. VB-CABLE
+A+B and C+D are not included. The original VB-Audio setup program and its
+digital signature are used; uninstalling TDitbam Streamer Suite does not
+remove VB-CABLE, because other programs may use it. To remove VB-CABLE, run
+VBCABLE_Setup_x64.exe from VB-Audio and choose Remove Driver.
+The VB-CABLE end-user license agreement is in third_party\vbcable\readme.txt.
+
+
+scrcpy
+------
+Copyright (C) 2018 Genymobile, Copyright (C) 2018-2026 Romain Vimont
+License: Apache License 2.0 - see third_party\scrcpy\LICENSE.txt
+Website: https://github.com/Genymobile/scrcpy
+
+The official Windows release (scrcpy-win64-v5.0.1.zip) is included unmodified.
+It contains the following components, redistributed by the scrcpy project:
+
+- Android Debug Bridge (adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll) from the
+  Android SDK Platform-Tools, Android Open Source Project, Apache License 2.0.
+  https://developer.android.com/tools/adb
+- SDL3 (SDL3.dll), zlib License. https://libsdl.org
+- FFmpeg libraries (avcodec, avformat, avutil, swresample), LGPL 2.1 or later.
+  https://ffmpeg.org
+- libusb (libusb-1.0.dll), LGPL 2.1 or later. https://libusb.info
+
+
+Python runtime and libraries
+----------------------------
+See CREDITS.md for the Python packages used by TDitbam Streamer Suite and
+their projects. Each package keeps its own license.

@@ -26,6 +26,17 @@ AI tools assisted the development process; project direction, testing decisions,
 
 These projects may include additional transitive dependencies. Their respective authors and contributors retain all rights under their own licenses.
 
+## Mobile Microphone components
+
+| Project | Used for | License |
+|---|---|---|
+| [VB-CABLE Virtual Audio Driver](https://vb-audio.com/Cable/) by VB-Audio Software | Virtual audio cable (CABLE Input → CABLE Output) | Donationware — VB-CABLE is a donationware, all participations are welcome |
+| [scrcpy](https://github.com/Genymobile/scrcpy) by Genymobile / Romain Vimont | Audio-only capture of the Android microphone | Apache 2.0 |
+| [Android Debug Bridge](https://developer.android.com/tools/adb) (AOSP, shipped inside the scrcpy release) | USB / Wi-Fi connection to the phone | Apache 2.0 |
+| SDL3, FFmpeg, libusb (shipped inside the scrcpy release) | Audio playback, decoding, USB | zlib, LGPL 2.1+ |
+
+These components are not owned by Tditbam and are included unmodified. Full notices are in `THIRD_PARTY_NOTICES.txt`.
+
 ## Voice, AI, and streaming services
 
 - **Microsoft Edge online speech service** — Edge voice synthesis through `edge-tts`.

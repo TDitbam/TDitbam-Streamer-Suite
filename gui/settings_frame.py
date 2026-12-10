@@ -1,3 +1,4 @@
+import webbrowser
 import customtkinter as ctk
 
 from core.version import APP_VERSION
@@ -184,6 +185,38 @@ class SettingsFrame(ctk.CTkFrame):
         )
         self.open_release_button.pack(side="left", fill="x", expand=True, padx=(8, 0))
 
+        about_card = card(container)
+        about_card.pack(fill="x", pady=10)
+        about_inner = ctk.CTkFrame(about_card, fg_color="transparent")
+        about_inner.pack(fill="x", padx=16, pady=14)
+        section_heading(
+            about_inner,
+            self.app,
+            "About",
+            "TDitbam Streamer Suite and the third-party software it uses.",
+        )
+        ctk.CTkLabel(
+            about_inner,
+            text="VB-CABLE Virtual Audio Driver — developed by VB-Audio Software, Donationware "
+                 "(https://vb-audio.com/Cable/). VB-CABLE is a donationware, all participations are welcome.\n"
+                 "scrcpy — Genymobile / Romain Vimont, Apache 2.0, includes Android Debug Bridge (AOSP, Apache 2.0).",
+            font=self.app.small_font,
+            text_color=COLORS["muted"],
+            justify="left",
+            wraplength=720,
+            anchor="w",
+        ).pack(fill="x", pady=(10, 6))
+        about_buttons = ctk.CTkFrame(about_inner, fg_color="transparent")
+        about_buttons.pack(fill="x")
+        for text, command in (
+            ("THIRD-PARTY NOTICES", self.open_notices),
+            ("SUPPORT VB-AUDIO", lambda: webbrowser.open("https://shop.vb-audio.com/en/win-apps/11-vb-cable.html")),
+        ):
+            ctk.CTkButton(
+                about_buttons, text=text, height=36, command=command, font=self.app.bold_font,
+                fg_color=COLORS["surface_hover"], hover_color=COLORS["border"],
+            ).pack(side="left", fill="x", expand=True, padx=(0, 8))
+
         info_card = ctk.CTkFrame(
             container,
             fg_color="#172338",
@@ -212,6 +245,18 @@ class SettingsFrame(ctk.CTkFrame):
             command=self.app.save_app_settings,
         ).pack(fill="x", pady=(10, 4))
         self.refresh_update_state()
+
+    def open_notices(self):
+        import os
+        import sys
+
+        base = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else \
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.path.join(base, "THIRD_PARTY_NOTICES.txt")
+        try:
+            os.startfile(path)
+        except OSError:
+            webbrowser.open("https://github.com/TDitbam/TDitbam-Streamer-Suite/blob/main/THIRD_PARTY_NOTICES.txt")
 
     def refresh_update_state(self):
         status_key = self.app.update_status_key

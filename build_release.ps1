@@ -4,7 +4,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $projectRoot = $PSScriptRoot
-$AppVersion = "3.7.1"
+$AppVersion = "3.8.0"
 $InstallerBaseName = "TDitbam-Streamer-Suite-Setup-v$AppVersion"
 
 function Test-IsAdministrator {
@@ -109,6 +109,12 @@ if (-not $SkipInstaller) {
 }
 
 Write-Host "[1/2] Building the separated application folder..."
+Write-Host "Fetching third-party packages (scrcpy + VB-CABLE, SHA-256 and signature verified)..."
+& $python "tools\fetch_third_party.py"
+if ($LASTEXITCODE -ne 0) {
+    throw "Fetching third-party packages failed with exit code $LASTEXITCODE"
+}
+
 & $python -m PyInstaller --clean --noconfirm "build_exe.spec"
 if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller build failed with exit code $LASTEXITCODE"

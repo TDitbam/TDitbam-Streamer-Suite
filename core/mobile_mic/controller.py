@@ -58,6 +58,7 @@ MULTIPLE_DEVICES = "Multiple Devices Detected"
 DEVICE_MISMATCH = "Different Device Detected"
 ADB_UNAVAILABLE = "ADB Not Available"
 CANCELLED = "Operation Cancelled"
+RECONNECT_LIMIT = "Reconnect Limit Reached"
 
 USB_TO_WIFI_STEPS = (
     "Detect USB Device",
@@ -1237,6 +1238,14 @@ class MobileMicController:
         if self._cancel.is_set() or self._shutdown.is_set():
             return
         self._reconnect_attempt += 1
+        limit = self._settings.reconnect_max_attempts
+        if limit and self._reconnect_attempt > limit:
+            self._reconnect_at = None
+            self._want_stream = False
+            self._want_connected = False
+            self._fail(RECONNECT_LIMIT, f"{reason}. Gave up after {limit} attempts; press Reconnect or Start "
+                                        "Microphone to try again.")
+            return
         delay = backoff_delay(self._reconnect_attempt)
         self._reconnect_at = self._clock() + delay
         self._log("info", f"{reason}. Retry {self._reconnect_attempt} in {delay} s")

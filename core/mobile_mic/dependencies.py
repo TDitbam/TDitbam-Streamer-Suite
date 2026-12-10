@@ -59,10 +59,23 @@ def _running_adb_server_path():
     return None
 
 
+def bundled_tool_dirs():
+    """Folders where the installer (or a dev checkout) keeps third-party tools."""
+    import sys
+
+    roots = []
+    if getattr(sys, "frozen", False):
+        roots.append(os.path.join(os.path.dirname(sys.executable), "third_party"))
+    roots.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                              "third_party"))
+    return roots
+
+
 def scrcpy_candidates(app_dir):
     local = os.environ.get("LOCALAPPDATA", "")
     home = os.path.expanduser("~")
-    candidates = [shutil.which("scrcpy")]
+    candidates = [os.path.join(root, "scrcpy", "scrcpy" + EXE) for root in bundled_tool_dirs()]
+    candidates.append(shutil.which("scrcpy"))
     candidates += sorted(glob.glob(os.path.join(tools_dir(app_dir), "*", "scrcpy" + EXE)), reverse=True)
     candidates += sorted(glob.glob(os.path.join(tools_dir(app_dir), "*", "*", "scrcpy" + EXE)), reverse=True)
     if local:

@@ -23,3 +23,6 @@ installer/*.exe
 installer/*.bin
 installer/*.zip
 installer/*-SHA256.txt
+
+# Third-party packages fetched by tools/fetch_third_party.py (bundled by the installer)
+third_party/

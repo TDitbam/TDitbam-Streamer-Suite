@@ -17,6 +17,9 @@ import customtkinter as ctk
 from core.app_logger import get_app_dir
 from core.mobile_mic import audio_devices
 from core.mobile_mic import controller as ctl
+from core.mobile_mic import camera as phone_camera
+from core.mobile_mic import vbcable
+from core.mobile_mic.meter import AudioMeter, to_dbfs
 from core.mobile_mic.adb import valid_host, valid_port
 from core.mobile_mic.dependencies import SCRCPY_REPOSITORY_URL, DependencyError, download_scrcpy, fetch_latest_asset
 from core.mobile_mic.process_utils import CREATE_NO_WINDOW
@@ -79,9 +82,19 @@ class MobileMicFrame(ctk.CTkFrame):
         self._device_choices = {}
         self._downloading = False
         self._cable_out = None
+        self._cable_status = None
+        self._vb_busy = False
+        self._testing = False
+        self._meter = AudioMeter()
+        self._cameras = []
+        self._camera_choices = {}
+        self._camera = phone_camera.PhoneCamera(self.controller.log,
+                                                on_change=lambda: self.app.call_in_ui(self._render_camera))
         self.setup_ui()
         self._load_settings_into_widgets()
         self.refresh_audio_outputs()
+        self.refresh_vbcable()
+        self._render_camera()
         self._schedule_tick(100)
 
     # ============================================================ layout
@@ -196,11 +209,13 @@ class MobileMicFrame(ctk.CTkFrame):
         self._build_connection(left, 1)
         self._build_tcpip(left, 2)
         self._build_pairing(left, 3)
+        self._build_camera(left, 4)
         self._build_control(right, 0)
         self._build_audio(right, 1)
-        self._build_output(right, 2)
-        self._build_status(right, 3)
-        self._build_dependencies(right, 4)
+        self._build_vbcable(right, 2)
+        self._build_output(right, 3)
+        self._build_status(right, 4)
+        self._build_dependencies(right, 5)
         self._build_log(scroll)
 
     # ---------------------------------------------------- left column
@@ -315,6 +330,17 @@ class MobileMicFrame(ctk.CTkFrame):
             ("Copy Generated Command", self.copy_command, "neutral"),
             ("Reset Settings", self.reset_settings, "neutral"),
         ), pady=(10, 0))
+        level_row = ctk.CTkFrame(inner, fg_color="transparent")
+        level_row.pack(fill="x", pady=(10, 0))
+        ctk.CTkLabel(level_row, text="Audio Level (CABLE Input)", font=self.app.small_font,
+                     text_color=COLORS["muted"]).pack(side="left")
+        self.level_value = ctk.CTkLabel(level_row, text="—", font=self.app.small_font, text_color=COLORS["muted"])
+        self.level_value.pack(side="right")
+        self.level_bar = ctk.CTkProgressBar(inner, height=12, progress_color=COLORS["success"])
+        self.level_bar.pack(fill="x", pady=(4, 0))
+        self.level_bar.set(0)
+        self.btn_test = self._button(inner, "Test Microphone", self.test_microphone, "primary")
+        self.btn_test.pack(fill="x", pady=(8, 0))
         self.command_label = ctk.CTkLabel(inner, text="", font=ctk.CTkFont(family="Consolas", size=11),
                                           text_color=COLORS["muted"], justify="left", wraplength=WRAP, anchor="w")
         self.command_label.pack(fill="x", pady=(8, 0))
@@ -334,6 +360,14 @@ class MobileMicFrame(ctk.CTkFrame):
             ("Minimize to System Tray", self.app.minimize_to_tray, self.app.save_app_settings),
             ("Launch with Windows", self.app.run_on_startup, self.app.save_app_settings),
         ))
+        limit_row = ctk.CTkFrame(inner, fg_color="transparent")
+        limit_row.pack(fill="x", pady=(8, 0))
+        ctk.CTkLabel(limit_row, text="Max Reconnect Attempts (0 = no limit)", font=self.app.default_font).pack(side="left")
+        self.entry_reconnect_limit = ctk.CTkEntry(limit_row, width=70, height=30, font=self.app.default_font,
+                                                  justify="center")
+        self.entry_reconnect_limit.pack(side="right")
+        self.entry_reconnect_limit.bind("<Return>", lambda _e: self._commit_reconnect_limit())
+        self.entry_reconnect_limit.bind("<FocusOut>", lambda _e: self._commit_reconnect_limit())
         self._note(inner, "Start Minimized, Minimize to System Tray and Launch with Windows are shared with App Settings.")
 
     def _build_audio(self, parent, row):
@@ -401,6 +435,60 @@ class MobileMicFrame(ctk.CTkFrame):
         self._note(inner, "Require Audio makes scrcpy stop with an error when audio cannot start, so failures are "
                           "visible. Bitrate applies to Opus and AAC only.")
 
+    def _build_camera(self, parent, row):
+        inner = self._card(parent, "Phone Webcam",
+                           "Use the phone camera as a webcam through scrcpy and OBS Virtual Camera.", row, 0)
+        grid = ctk.CTkFrame(inner, fg_color="transparent")
+        grid.pack(fill="x", pady=(10, 0))
+        grid.grid_columnconfigure(1, weight=1)
+        menus = {}
+        for index, (key, title) in enumerate((("camera", "Camera"), ("size", "Resolution"),
+                                              ("aspect", "Aspect Ratio"), ("fps", "Frame Rate"))):
+            ctk.CTkLabel(grid, text=title, font=self.app.default_font).grid(row=index, column=0, sticky="w", pady=4)
+            menu = ctk.CTkOptionMenu(grid, values=["—"], command=lambda _v: self._on_camera_changed(), height=32,
+                                     font=self.app.default_font, dynamic_resizing=False)
+            menu.grid(row=index, column=1, sticky="ew", padx=(12, 0), pady=4)
+            menus[key] = menu
+        self.camera_menu, self.camera_size_menu = menus["camera"], menus["size"]
+        self.camera_aspect_menu, self.camera_fps_menu = menus["aspect"], menus["fps"]
+        self.btn_camera_start, self.btn_camera_stop, self.btn_camera_list, _obs = self._button_grid(inner, (
+            ("Start Camera", self.start_camera, "success"),
+            ("Stop Camera", self.stop_camera, "danger"),
+            ("Refresh Cameras", self.refresh_cameras, "neutral"),
+            ("Open OBS + Virtual Camera", self.open_obs, "primary"),
+        ), pady=(10, 0))
+        self.camera_info = self._info_grid(inner, (("state", "Camera Status"), ("obs", "OBS Virtual Camera")), wrap=280)
+        self._note(inner,
+                   "1. Connect the phone, then press Start Camera (a window titled \"TDitbam Phone Camera\" opens)\n"
+                   "2. Press Open OBS + Virtual Camera\n"
+                   "3. In OBS add Sources > Window Capture > [scrcpy.exe]: TDitbam Phone Camera\n"
+                   "4. In Discord, Zoom or Meet choose \"OBS Virtual Camera\" as the camera")
+        self._note(inner, "Keep the camera window open (it may be behind other windows, but not minimized). "
+                          "Camera mirroring needs Android 12 or newer. The microphone keeps running separately. "
+                          "OBS is only needed when other apps must see the phone as a webcam.")
+
+    def _build_vbcable(self, parent, row):
+        inner = self._card(parent, "VB-CABLE Virtual Audio Driver",
+                           "Turns scrcpy's playback into a microphone that OBS and Discord can select.", row, 0)
+        self.vb = self._info_grid(inner, (
+            ("state", "VB-CABLE Status"), ("playback", "CABLE Input (Playback)"),
+            ("recording", "CABLE Output (Recording)"), ("driver", "Driver"),
+        ), wrap=280)
+        self.btn_install_vb, _refresh_vb = self._button_grid(inner, (
+            ("Install VB-CABLE", self.install_vbcable, "success"),
+            ("Refresh", self.refresh_vbcable, "neutral"),
+        ))
+        self.vb_progress = self._note(inner, "", pady=(4, 0))
+        self._button_grid(inner, (
+            ("VB-CABLE Website", lambda: self._open_url(vbcable.WEBSITE), "neutral"),
+            ("Support VB-Audio", lambda: self._open_url(vbcable.DONATE_URL), "neutral"),
+        ), pady=(4, 0))
+        self._note(inner, "VB-CABLE Virtual Audio Driver — developed by VB-Audio Software (www.vb-cable.com). "
+                          "License: Donationware. VB-CABLE is a donationware, all participations are welcome. "
+                          "It is not part of TDitbam Streamer Suite and is not removed when Streamer Suite is "
+                          "uninstalled. Installing it needs administrator permission and Windows asks you to "
+                          "trust the VB-Audio driver; Windows may need a restart afterwards.")
+
     def _build_output(self, parent, row):
         inner = self._card(parent, "Windows Audio Output", "scrcpy plays the phone's microphone on a Windows output device.", row, 0)
         self.btn_route = self._button(inner, "Send scrcpy Audio to CABLE Input", self.route_to_cable, "success", height=42)
@@ -412,7 +500,7 @@ class MobileMicFrame(ctk.CTkFrame):
             ("Open Windows Volume Mixer", lambda: self._open_uri(URI_VOLUME_MIXER), "primary"),
             ("Open Sound Settings", lambda: self._open_uri(URI_SOUND_SETTINGS), "neutral"),
             ("Open Recording Devices", self.open_recording_devices, "neutral"),
-            ("Refresh Audio Devices", self.refresh_audio_outputs, "neutral"),
+            ("Refresh Audio Devices", lambda: (self.refresh_audio_outputs(), self.refresh_vbcable()), "neutral"),
         ), pady=(10, 0))
         self.cable_hint = ctk.CTkLabel(inner, text="", font=self.app.small_font, justify="left", wraplength=WRAP, anchor="w")
         self.cable_hint.pack(anchor="w", fill="x", pady=(8, 4))
@@ -434,7 +522,9 @@ class MobileMicFrame(ctk.CTkFrame):
             ("adb", "ADB Server Status"), ("authorization", "Device Authorization"),
             ("usb", "USB Connection Status"), ("wireless", "Wireless Connection Status"),
             ("tcpip", "TCP/IP Activation Status"), ("ip", "Device IP Address"), ("port", "Connection Port"),
-            ("scrcpy", "scrcpy Process Status"), ("output", "scrcpy Output Device"), ("signal", "Audio Signal"), ("source", "Audio Source"),
+            ("scrcpy", "scrcpy Process Status"), ("output", "scrcpy Output Device"), ("signal", "Audio Signal"),
+            ("vbcable", "VB-CABLE Status"), ("cable_in", "Audio Output Device"), ("cable_out", "Audio Input Device"),
+            ("source", "Audio Source"),
             ("codec", "Audio Codec"), ("buffer", "Configured Audio Buffer"), ("duration", "Connected Duration"),
             ("reconnects", "Reconnection Count"), ("cpu", "Process CPU Usage"), ("ram", "Process RAM Usage"),
             ("error", "Last Error"),
@@ -489,6 +579,8 @@ class MobileMicFrame(ctk.CTkFrame):
         self._set_entry(self.entry_ip, s.last_device_ip)
         self._set_entry(self.entry_tcpip_port, str(s.tcpip_port))
         self._set_entry(self.entry_timeout, str(s.connection_timeout))
+        self._set_entry(self.entry_reconnect_limit, str(s.reconnect_max_attempts))
+        self._fill_camera_menus()
         self._set_entry(self.entry_pair_ip, s.last_device_ip)
         if s.connection_mode == "pairing":
             self._set_entry(self.entry_pair_conn_port, s.last_connection_port)
@@ -645,7 +737,7 @@ class MobileMicFrame(ctk.CTkFrame):
             return
         current = self.controller.settings
         keep = {name: getattr(current, name) for name in (
-            "adb_path", "scrcpy_path", "tcpip_warning_ack", "last_device_serial", "last_usb_serial", "last_connection",
+            "adb_path", "scrcpy_path", "tcpip_warning_ack", "vbcable_pending_boot", "last_device_serial", "last_usb_serial", "last_connection",
             "last_device_ip", "last_connection_port", "last_mdns_name", "last_serialno", "last_manufacturer",
             "last_model", "last_name")}
         self._commit(replace(DEFAULTS, **keep))
@@ -707,6 +799,19 @@ class MobileMicFrame(ctk.CTkFrame):
             self.controller.log("error", f"Could not open {uri}: {error}")
 
     def route_to_cable(self):
+        status = self._cable_status
+        if status is not None and status.playback is not None and status.playback.active:
+            if not self.controller.is_mic_active():
+                messagebox.showinfo(self.app.tr("Send scrcpy Audio to CABLE Input"),
+                                    self.app.tr("Start the microphone first: Windows only lists scrcpy while it plays audio."),
+                                    parent=self)
+                return
+            self.controller.route_output(status.playback.endpoint_id, status.playback.friendly_name or "CABLE Input")
+            return
+        if status is not None and status.state == vbcable.NOT_INSTALLED:
+            if messagebox.askyesno("VB-CABLE", self.app.tr("VB-CABLE is not installed. Install it now?"), parent=self):
+                self.install_vbcable()
+                return
         cable = self._cable_out
         if cable is None or not cable.endpoint_id:
             self.controller.log("warning", f"No virtual audio cable found. Opening {VB_CABLE_URL}")
@@ -726,6 +831,300 @@ class MobileMicFrame(ctk.CTkFrame):
                                 parent=self)
             return
         self.controller.route_output(cable.endpoint_id, cable.label)
+
+    def _open_url(self, url):
+        try:
+            webbrowser.open(url)
+        except Exception as error:
+            self.controller.log("error", f"Could not open {url}: {error}")
+
+    @staticmethod
+    def _boot_time():
+        try:
+            import psutil
+
+            return int(psutil.boot_time())
+        except Exception:
+            return 0
+
+    def refresh_vbcable(self):
+        pending = bool(self.controller.settings.vbcable_pending_boot) and \
+            self.controller.settings.vbcable_pending_boot == self._boot_time()
+
+        def worker():
+            try:
+                status = vbcable.detect(pending_reboot=pending)
+            except Exception as error:
+                status = vbcable.CableStatus(vbcable.INSTALL_FAILED, detail=str(error))
+            self.app.call_in_ui(lambda: self._show_vbcable(status))
+
+        threading.Thread(target=worker, name="vbcable-detect", daemon=True).start()
+
+    def _show_vbcable(self, status):
+        if self._vb_busy:
+            return
+        self._cable_status = status
+        tr = self.app.tr
+        colors = {vbcable.READY: COLORS["success"], vbcable.RESTART_REQUIRED: COLORS["warning"],
+                  vbcable.DEVICE_DISABLED: COLORS["warning"], vbcable.INSTALL_FAILED: COLORS["danger"],
+                  vbcable.NOT_INSTALLED: COLORS["danger"]}
+        self.vb["state"].configure(text=tr(status.state) + (f"\n{tr(status.detail)}" if status.detail else ""),
+                                   text_color=colors.get(status.state, COLORS["text"]))
+
+        def describe(endpoint):
+            if endpoint is None:
+                return "—"
+            text = f"{endpoint.friendly_name or endpoint.name}\n{tr(endpoint.state_name.capitalize())}"
+            if endpoint.sample_rate:
+                text += f" · {endpoint.sample_rate / 1000:g} kHz {endpoint.bits}-bit"
+            return text
+
+        self.vb["playback"].configure(text=describe(status.playback))
+        self.vb["recording"].configure(text=describe(status.recording))
+        self.vb["driver"].configure(text=" ".join(x for x in (status.provider, status.version) if x) or "—")
+        installed = status.state in (vbcable.READY, vbcable.DEVICE_DISABLED, vbcable.RESTART_REQUIRED)
+        self.btn_install_vb.configure(state="disabled" if installed else "normal")
+        if status.state == vbcable.READY and self.controller.settings.vbcable_pending_boot:
+            self._commit(replace(self.controller.settings, vbcable_pending_boot=0))
+
+    def install_vbcable(self):
+        if self._vb_busy:
+            return
+        if not messagebox.askyesno(
+                self.app.tr("Install VB-CABLE"),
+                self.app.tr("Install VB-CABLE Virtual Audio Driver by VB-Audio Software (donationware, "
+                            "www.vb-cable.com)?\n\nWindows will ask for administrator permission and to trust the "
+                            "VB-Audio driver. A restart may be needed. Streamer Suite runs the original VB-Audio "
+                            "setup and never changes Windows security settings."),
+                parent=self):
+            return
+        self._vb_busy = True
+        self.btn_install_vb.configure(state="disabled")
+        self.vb["state"].configure(text=self.app.tr(vbcable.INSTALLING), text_color=COLORS["text"])
+        app_dir = get_app_dir()
+
+        def progress(received, total):
+            text = f"{received / 1024:.0f} / {total / 1024:.0f} KB" if total else f"{received / 1024:.0f} KB"
+            self.app.call_in_ui(lambda: self.vb_progress.configure(text=self.app.tr("Downloading") + f" {text}"))
+
+        def worker():
+            try:
+                status = vbcable.install(app_dir, progress=progress, cancel_event=self.app.shutdown_event,
+                                         log=self.controller.log)
+                error = None
+            except vbcable.VbCableError as failure:
+                status, error = None, failure
+            except Exception as failure:
+                status, error = None, vbcable.VbCableError(str(failure))
+            self.app.call_in_ui(lambda: self._install_done(status, error))
+
+        threading.Thread(target=worker, name="vbcable-install", daemon=True).start()
+
+    def _install_done(self, status, error):
+        self._vb_busy = False
+        self.vb_progress.configure(text="")
+        tr = self.app.tr
+        if error is not None:
+            self.controller.log("error", f"VB-CABLE installation failed: {error}")
+            self._show_vbcable(vbcable.CableStatus(vbcable.INSTALL_FAILED, detail=str(error)))
+            messagebox.showerror(tr("Install VB-CABLE"),
+                                 f"{tr(str(error))}\n\n{tr(error.fix)}" if error.fix else tr(str(error)), parent=self)
+            return
+        self._show_vbcable(status)
+        if status.state == vbcable.RESTART_REQUIRED:
+            self._commit(replace(self.controller.settings, vbcable_pending_boot=self._boot_time()))
+            self.controller.log("warning", "VB-CABLE installed; restart Windows to finish.")
+            messagebox.showinfo(tr("Install VB-CABLE"),
+                                tr("VB-CABLE was installed. Restart Windows to finish, then open Mobile Microphone "
+                                   "again. Streamer Suite will not restart Windows for you."), parent=self)
+        elif status.state == vbcable.READY:
+            self.controller.log("info", "VB-CABLE is ready: CABLE Input and CABLE Output are available.")
+            self.refresh_audio_outputs()
+
+    # ------------------------------------------------------- phone webcam
+    def _camera_settings(self):
+        s = self.controller.settings
+        return phone_camera.CameraSettings(camera_id=s.camera_id, facing=s.camera_facing, max_size=s.camera_max_size,
+                                           aspect=s.camera_aspect, fps=s.camera_fps)
+
+    def _fill_camera_menus(self):
+        tr = self.app.tr
+        s = self.controller.settings
+        choices = {tr(label): ("", facing) for facing, label in phone_camera.FACINGS}
+        for info in self._cameras:
+            choices[info.label] = (info.camera_id, info.facing if info.facing in ("front", "back") else "front")
+        self._camera_choices = choices
+        self.camera_menu.configure(values=list(choices))
+        current = next((label for label, value in choices.items()
+                        if (s.camera_id and value[0] == s.camera_id) or (not s.camera_id and value == ("", s.camera_facing))),
+                       tr("Front Camera"))
+        self.camera_menu.set(current)
+        self.camera_size_menu.configure(values=[label for _v, label in phone_camera.SIZES])
+        self.camera_size_menu.set(dict(phone_camera.SIZES)[s.camera_max_size])
+        self.camera_aspect_menu.configure(values=[tr(label) for _v, label in phone_camera.ASPECTS])
+        self.camera_aspect_menu.set(tr(dict(phone_camera.ASPECTS)[s.camera_aspect]))
+        self.camera_fps_menu.configure(values=[f"{fps} fps" for fps in phone_camera.FPS_CHOICES])
+        self.camera_fps_menu.set(f"{s.camera_fps} fps")
+
+    def _on_camera_changed(self):
+        tr = self.app.tr
+        camera_id, facing = self._camera_choices.get(self.camera_menu.get(), ("", "front"))
+        size = next(v for v, label in phone_camera.SIZES if label == self.camera_size_menu.get())
+        aspect = next(v for v, label in phone_camera.ASPECTS if tr(label) == self.camera_aspect_menu.get())
+        fps = int(self.camera_fps_menu.get().split()[0])
+        self._commit(replace(self.controller.settings, camera_id=camera_id, camera_facing=facing,
+                             camera_max_size=size, camera_aspect=aspect, camera_fps=fps))
+        if self._camera.active:
+            self.controller.log("info", "Camera settings changed: press Stop Camera, then Start Camera to apply them.")
+
+    def _camera_target(self):
+        snap = self.controller.snapshot()
+        serial = (snap.get("device") or {}).get("serial")
+        return snap.get("scrcpy_path"), snap.get("adb_path"), serial
+
+    def refresh_cameras(self):
+        scrcpy_path, adb_path, serial = self._camera_target()
+        if not scrcpy_path or not serial:
+            messagebox.showinfo(self.app.tr("Phone Webcam"), self.app.tr("Connect the phone first."), parent=self)
+            return
+        self.btn_camera_list.configure(state="disabled")
+
+        def worker():
+            try:
+                cameras, output = phone_camera.list_cameras(scrcpy_path, adb_path, serial)
+                error = "" if cameras else (output.strip().splitlines() or ["No cameras listed"])[-1]
+            except Exception as failure:
+                cameras, error = [], str(failure)
+            self.app.call_in_ui(lambda: self._cameras_listed(cameras, error))
+
+        threading.Thread(target=worker, name="phone-camera-list", daemon=True).start()
+
+    def _cameras_listed(self, cameras, error):
+        self.btn_camera_list.configure(state="normal")
+        self._cameras = cameras
+        if error:
+            self.controller.log("warning", f"Could not list phone cameras: {error}")
+        else:
+            self.controller.log("info", "Phone cameras: " + "; ".join(c.label for c in cameras))
+        self._fill_camera_menus()
+
+    def start_camera(self):
+        scrcpy_path, adb_path, serial = self._camera_target()
+        if not scrcpy_path or not serial:
+            messagebox.showinfo(self.app.tr("Phone Webcam"), self.app.tr("Connect the phone first."), parent=self)
+            return
+        settings, capabilities = self._camera_settings(), self.controller.capabilities
+        self.btn_camera_start.configure(state="disabled")
+        threading.Thread(target=lambda: self._camera.start(scrcpy_path, adb_path, serial, settings, capabilities),
+                         name="phone-camera-start", daemon=True).start()
+
+    def stop_camera(self):
+        threading.Thread(target=self._camera.stop, name="phone-camera-stop", daemon=True).start()
+
+    def open_obs(self):
+        tr = self.app.tr
+        path = phone_camera.obs_path()
+        if not path:
+            if messagebox.askyesno(tr("Phone Webcam"), tr("OBS Studio is not installed. Open the OBS download page?"),
+                                   parent=self):
+                self._open_url("https://obsproject.com/download")
+            return
+        if phone_camera.obs_running():
+            messagebox.showinfo(tr("Phone Webcam"),
+                                tr("OBS is already running. Press Start Virtual Camera in OBS (Controls panel)."),
+                                parent=self)
+            return
+        try:
+            phone_camera.launch_obs(path, start_virtual_camera=True)
+            self.controller.log("info", "Opened OBS with --startvirtualcam")
+        except OSError as error:
+            self.controller.log("error", f"Could not open OBS: {error}")
+        self.after(3000, self._render_camera)
+
+    def _render_camera(self):
+        tr = self.app.tr
+        camera = self._camera
+        colors = {phone_camera.RUNNING: COLORS["success"], phone_camera.FAILED: COLORS["danger"],
+                  phone_camera.STARTING: COLORS["warning"]}
+        text = tr(camera.state) + (f"\n{tr(camera.detail)}" if camera.detail else "")
+        self.camera_info["state"].configure(text=text, text_color=colors.get(camera.state, COLORS["text"]))
+        active = camera.active
+        self.btn_camera_start.configure(state="disabled" if active else "normal")
+        self.btn_camera_stop.configure(state="normal" if active else "disabled")
+        if not phone_camera.obs_path():
+            obs = tr("OBS Studio is not installed")
+        elif not phone_camera.obs_virtual_camera_registered():
+            obs = tr("OBS is installed; Virtual Camera is not registered yet (start it once in OBS)")
+        else:
+            obs = tr("Available") + (" · " + tr("OBS is running") if phone_camera.obs_running() else "")
+        self.camera_info["obs"].configure(text=obs)
+
+    def _commit_reconnect_limit(self):
+        text = self.entry_reconnect_limit.get().strip()
+        current = self.controller.settings
+        if not text.isdigit() or int(text) > 100:
+            self._set_entry(self.entry_reconnect_limit, str(current.reconnect_max_attempts))
+            self.controller.log("warning", "Max Reconnect Attempts must be 0-100.")
+            return
+        if int(text) != current.reconnect_max_attempts:
+            self._commit(replace(current, reconnect_max_attempts=int(text)))
+
+    def _meter_endpoint(self):
+        status = self._cable_status
+        if status is None or status.playback is None or not status.playback.active:
+            return ""
+        return status.playback.endpoint_id
+
+    def test_microphone(self):
+        tr = self.app.tr
+        endpoint = self._meter_endpoint()
+        if not endpoint:
+            messagebox.showinfo(tr("Test Microphone"), tr("VB-CABLE is not ready. Install or enable it first."),
+                                parent=self)
+            return
+        if not self.controller.is_mic_active():
+            messagebox.showinfo(tr("Test Microphone"), tr("Start the microphone first."), parent=self)
+            return
+        if self._testing:
+            return
+        self._testing = True
+        self.btn_test.configure(state="disabled", text=tr("Speak into the phone… (5 s)"))
+
+        def worker():
+            peak = self._meter.measure(endpoint, 5.0, stop_event=self.app.shutdown_event)
+            self.app.call_in_ui(lambda: self._test_done(peak))
+
+        threading.Thread(target=worker, name="mobile-mic-test", daemon=True).start()
+
+    def _test_done(self, peak):
+        tr = self.app.tr
+        self._testing = False
+        self.btn_test.configure(state="normal", text=tr("Test Microphone"))
+        level = to_dbfs(peak)
+        if level > -50:
+            message = tr("Signal received on CABLE Input") + f" (peak {level:.0f} dBFS). " + \
+                tr("OBS and Discord receive it when CABLE Output is selected as their microphone.")
+            self.controller.log("info", f"Microphone test: signal on CABLE Input, peak {level:.1f} dBFS")
+            messagebox.showinfo(tr("Test Microphone"), message, parent=self)
+        else:
+            message = tr("No signal reached CABLE Input. Speak into the phone, then press Send scrcpy Audio to "
+                         "CABLE Input or set scrcpy's output to CABLE Input in the Volume Mixer.")
+            self.controller.log("warning", f"Microphone test: no signal on CABLE Input (peak {level:.1f} dBFS)")
+            messagebox.showwarning(tr("Test Microphone"), message, parent=self)
+
+    def _update_meter(self, running):
+        endpoint = self._meter_endpoint() if running else ""
+        if endpoint:
+            self._meter.enable(endpoint)
+            level = to_dbfs(self._meter.peak)
+            self.level_bar.set((level + 60) / 60)
+            self.level_value.configure(text=f"{level:.0f} dBFS" if level > -60 else "-∞ dBFS")
+        else:
+            if not self._testing:
+                self._meter.disable()
+            self.level_bar.set(0)
+            self.level_value.configure(text="—")
+        return bool(endpoint)
 
     def open_recording_devices(self):
         try:
@@ -859,6 +1258,7 @@ class MobileMicFrame(ctk.CTkFrame):
     def _tick(self):
         self._after_id = None
         visible = self.app._current_page == "mobilemic" and self.app._window_visible
+        metering = self._update_meter(visible and self.controller.is_mic_active())
         if visible:
             now = time.monotonic()
             version = self.controller.version
@@ -867,7 +1267,7 @@ class MobileMicFrame(ctk.CTkFrame):
                 self._last_tick_full = now
                 self._render(self.controller.snapshot())
                 self._append_logs()
-        self._schedule_tick(300 if visible else 1500)
+        self._schedule_tick((100 if metering else 300) if visible else 1500)
 
     def _append_logs(self):
         entries = self.controller.logs_since(self._log_seq)
@@ -961,6 +1361,11 @@ class MobileMicFrame(ctk.CTkFrame):
             "ip": device.get("ip") or "—", "port": device.get("port") or "—",
             "scrcpy": tr(s["scrcpy_status"]),
             "output": tr(s["output_route"]) if s["output_route"] else tr("Not set by Streamer Suite"),
+            "vbcable": tr(self._cable_status.state) if self._cable_status else "—",
+            "cable_in": (self._cable_status.playback.friendly_name if self._cable_status and self._cable_status.playback
+                         else "—"),
+            "cable_out": (self._cable_status.recording.friendly_name if self._cable_status and self._cable_status.recording
+                          else "—"),
             "signal": tr("Not measured (process running)") if running else "—",
             "source": tr(source), "codec": codec, "buffer": f"{s['audio_buffer']} ms",
             "duration": _format_duration(s["connected_seconds"]), "reconnects": str(s["reconnect_count"]),
@@ -997,6 +1402,8 @@ class MobileMicFrame(ctk.CTkFrame):
         self._refresh_option_lists(force=True)
 
     def shutdown(self):
+        self._meter.shutdown()
+        self._camera.stop()
         if self._after_id is not None:
             try:
                 self.after_cancel(self._after_id)

@@ -13,12 +13,15 @@ import logging
 import os
 import tempfile
 import threading
+import time
 import unittest
 import zipfile
 from dataclasses import replace
 
 from core.mobile_mic import adb as adb_mod
-from core.mobile_mic import audio_devices, audio_routing
+from core.mobile_mic import audio_devices, audio_routing, core_audio, vbcable
+from core.mobile_mic.meter import AudioMeter, to_dbfs
+from core.mobile_mic import camera as phone_camera
 from core.mobile_mic import controller as ctl
 from core.mobile_mic import dependencies as deps
 from core.mobile_mic import scrcpy
@@ -857,6 +860,230 @@ class AudioRoutingTests(ControllerTestBase):
         output, capture = audio_devices.find_virtual_cable(endpoints)
         self.assertEqual(output.endpoint_id, "{0.0.0.00000000}.{bbb}")
         self.assertEqual(capture.endpoint_id, "{0.0.1.00000000}.{ccc}")
+
+
+def _ep(name, flow, state=1, hw="VBAudioVACWDM"):
+    prefix = "{0.0.0.00000000}." if flow == "render" else "{0.0.1.00000000}."
+    return core_audio.Endpoint(prefix + "{" + name + "}", flow, state, name=name, friendly_name=name + " (VB-Audio)",
+                               hardware_id=hw, devnode="ROOT\\MEDIA\\0001", sample_rate=48000, channels=2, bits=24)
+
+
+class VbCableDetectionTests(unittest.TestCase):
+    OK_NODE = core_audio.DevNodeStatus("ROOT\\MEDIA\\0001", True, status=0x180200B, provider="VB-Audio Software",
+                                       version="3.5.2.0")
+
+    def test_ready_uses_driver_identity_not_names(self):
+        endpoints = [_ep("CABLE Input", "render"), _ep("CABLE In 16ch", "render", state=2),
+                     _ep("CABLE Output", "capture"), _ep("Speakers", "render", hw="HDAUDIO")]
+        status = vbcable.evaluate(endpoints, self.OK_NODE)
+        self.assertEqual(status.state, vbcable.READY)
+        self.assertEqual(status.playback.name, "CABLE Input")
+        fake = [_ep("CABLE Input", "render", hw="SOMEONE_ELSE"), _ep("CABLE Output", "capture", hw="SOMEONE_ELSE")]
+        self.assertEqual(vbcable.evaluate(fake, None).state, vbcable.NOT_INSTALLED, "names alone are not enough")
+
+    def test_states(self):
+        both = [_ep("CABLE Input", "render"), _ep("CABLE Output", "capture")]
+        self.assertEqual(vbcable.evaluate([], None).state, vbcable.NOT_INSTALLED)
+        self.assertEqual(vbcable.evaluate([], None, pending_reboot=True).state, vbcable.RESTART_REQUIRED)
+        self.assertEqual(vbcable.evaluate([], None, service_present=True).state, vbcable.INSTALLED)
+        restart = replace(self.OK_NODE, status=self.OK_NODE.status | core_audio.DN_NEED_RESTART)
+        self.assertEqual(vbcable.evaluate(both, restart).state, vbcable.RESTART_REQUIRED)
+        disabled = replace(self.OK_NODE, problem=core_audio.CM_PROB_DISABLED)
+        self.assertEqual(vbcable.evaluate(both, disabled).state, vbcable.DEVICE_DISABLED)
+        off = [_ep("CABLE Input", "render"), _ep("CABLE Output", "capture", state=core_audio.DEVICE_STATE_DISABLED)]
+        self.assertEqual(vbcable.evaluate(off, self.OK_NODE).state, vbcable.DEVICE_DISABLED)
+
+    def test_wave_format_and_devnode_parsing(self):
+        blob = bytes.fromhex("fe ff 02 00 80 bb 00 00 00 65 04 00 06 00 18 00")
+        self.assertEqual(core_audio.parse_wave_format(blob), (48000, 2, 24))
+        self.assertEqual(core_audio.devnode_from_property("{1}.ROOT\\MEDIA\\0001"), "ROOT\\MEDIA\\0001")
+
+
+class VbCableInstallTests(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        self.app_dir = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.app_dir, ignore_errors=True))
+        self.setup = os.path.join(self.app_dir, "VBCABLE_Setup_x64.exe")
+        open(self.setup, "wb").close()
+        self.orig_find = vbcable.find_setup
+        vbcable.find_setup = lambda _d: self.setup
+        self.addCleanup(lambda: setattr(vbcable, "find_setup", self.orig_find))
+
+    def install(self, states, signature=(True, "CN=BUREL VINCENT"), elevate=None):
+        sequence = iter(states)
+
+        def detector(pending_reboot=False):
+            self.calls.append(("detect", pending_reboot))
+            return vbcable.CableStatus(next(sequence))
+
+        def run(path, args, cancel_event=None):
+            self.calls.append(("elevate", path, args))
+            return 0
+
+        return vbcable.install(self.app_dir, detector=detector, signature_check=lambda _p: signature,
+                               elevate=elevate or run)
+
+    def test_already_installed_is_skipped(self):
+        self.assertEqual(self.install([vbcable.READY]).state, vbcable.READY)
+        self.assertFalse(any(c[0] == "elevate" for c in self.calls))
+
+    def test_silent_install_then_restart_required(self):
+        status = self.install([vbcable.NOT_INSTALLED, vbcable.INSTALLED])
+        self.assertIn(("elevate", self.setup, "-i -h"), self.calls)
+        self.assertEqual(status.state, vbcable.RESTART_REQUIRED)
+
+    def test_ready_after_install(self):
+        self.assertEqual(self.install([vbcable.NOT_INSTALLED, vbcable.READY]).state, vbcable.READY)
+
+    def test_bad_signature_is_never_run(self):
+        with self.assertRaises(vbcable.VbCableError):
+            self.install([vbcable.NOT_INSTALLED], signature=(False, "NotSigned"))
+        self.assertFalse(any(c[0] == "elevate" for c in self.calls))
+
+    def test_declined_admin_and_failed_install(self):
+        def declined(*_a, **_k):
+            raise vbcable.VbCableError("Administrator permission was declined.", "Press Install VB-CABLE again")
+
+        with self.assertRaises(vbcable.VbCableError) as caught:
+            self.install([vbcable.NOT_INSTALLED], elevate=declined)
+        self.assertTrue(caught.exception.fix)
+        with self.assertRaises(vbcable.VbCableError):
+            self.install([vbcable.NOT_INSTALLED, vbcable.NOT_INSTALLED])
+
+    def test_download_rejects_wrong_hash(self):
+        class Response(io.BytesIO):
+            headers = {}
+
+            def geturl(self):
+                return vbcable.PACK_URL
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        with self.assertRaises(vbcable.VbCableError):
+            vbcable.download_pack(self.app_dir, opener=lambda *a, **k: Response(b"not the pack"))
+
+
+class MeterTests(unittest.TestCase):
+    def test_meter_reads_peaks_and_stops(self):
+        class Meter:
+            def peak(self):
+                return 0.5
+
+            def close(self):
+                pass
+
+        class Audio:
+            def open_meter(self, endpoint_id):
+                return Meter()
+
+            def close(self):
+                pass
+
+        meter = AudioMeter(audio_factory=Audio, interval=0.01)
+        self.assertAlmostEqual(meter.measure("id", seconds=0.3), 0.5)
+        meter.shutdown()
+        self.assertEqual(round(to_dbfs(0.5)), -6)
+        self.assertEqual(to_dbfs(0), -60.0)
+
+
+class ReconnectLimitTests(ControllerTestBase):
+    def test_gives_up_after_the_limit(self):
+        self.make(reconnect_max_attempts=2)
+        self.run_cmd("start_mic")
+        self.phone.usb_attached = False
+        self.processes[0].crash(1)
+        self.drain_exit()
+        for _ in range(5):
+            self.clock.now += 60
+            self.c._tick()
+        snap = self.c.snapshot()
+        self.assertEqual(snap["state"], ctl.ERROR)
+        self.assertEqual(snap["error_reason"], ctl.RECONNECT_LIMIT)
+        self.assertIsNone(self.c._reconnect_at)
+
+
+CAMERA_LIST = """[server] INFO: List of cameras:
+    --camera-id=0    (back, 4096x3072, fps={10, 15, 20, 24, 30}, zoom-range=[1, 10])
+    --camera-id=1    (front, 2304x1728, fps={10, 15, 20, 30}, zoom-range=[1, 4])
+"""
+
+
+class PhoneCameraTests(unittest.TestCase):
+    def test_parse_camera_list(self):
+        cameras = phone_camera.parse_camera_list(CAMERA_LIST)
+        self.assertEqual([c.camera_id for c in cameras], ["0", "1"])
+        self.assertEqual(cameras[1].facing, "front")
+        self.assertEqual(cameras[0].max_fps, 30)
+        self.assertEqual(cameras[1].label, "#1 front 2304x1728, 30 fps")
+
+    def test_command_uses_only_listed_options(self):
+        args = phone_camera.build_camera_command("scrcpy.exe", phone_camera.CameraSettings(), serial="S1")
+        self.assertEqual(args[:3], ["scrcpy.exe", "-s", "S1"])
+        for needed in ("--video-source=camera", "--no-audio", "--no-control", "--camera-facing=front",
+                       "--camera-ar=16:9", "--max-size=1920", "--camera-fps=30",
+                       "--window-title=" + phone_camera.WINDOW_TITLE):
+            self.assertIn(needed, args)
+        by_id = phone_camera.build_camera_command("s", phone_camera.CameraSettings(camera_id="2", aspect="sensor"))
+        self.assertIn("--camera-id=2", by_id)
+        self.assertFalse(any(a.startswith(("--camera-facing", "--camera-ar")) for a in by_id))
+        caps = scrcpy.parse_capabilities("scrcpy 2.0", "--video-source --no-audio --no-control --max-size --window-title")
+        self.assertIn("camera-facing", phone_camera.missing_options(caps))
+
+    def test_hints(self):
+        self.assertEqual(phone_camera.hint_for_line("ERROR: Camera mirroring is not supported"),
+                         "Camera mirroring needs Android 12 or newer.")
+        self.assertIsNone(phone_camera.hint_for_line("INFO: Texture: 1920x1080"))
+
+    def test_start_reports_running_and_stop(self):
+        class Process:
+            pid = 999999
+
+            def __init__(self):
+                self.code = None
+                self.stdout = iter(["INFO: Renderer: direct3d11\n", "INFO: Texture: 1920x1080\n"])
+                self.done = threading.Event()
+
+            def poll(self):
+                return self.code
+
+            def wait(self, timeout=None):
+                self.done.wait(timeout)
+                return self.code
+
+            def terminate(self):
+                self.code = 1
+                self.done.set()
+
+            kill = terminate
+
+        process = Process()
+        logs = []
+        cam = phone_camera.PhoneCamera(lambda level, message: logs.append(message), popen=lambda *a, **k: process)
+        self.assertTrue(cam.start("scrcpy.exe", None, "S1", phone_camera.CameraSettings()))
+        for _ in range(50):
+            if cam.state == phone_camera.RUNNING:
+                break
+            time.sleep(0.01)
+        self.assertEqual(cam.state, phone_camera.RUNNING)
+        self.assertFalse(cam.start("scrcpy.exe", None, "S1", phone_camera.CameraSettings()), "only one process")
+        cam.stop()
+        for _ in range(50):
+            if cam.state == phone_camera.STOPPED:
+                break
+            time.sleep(0.01)
+        self.assertEqual(cam.state, phone_camera.STOPPED)
+        self.assertFalse(cam.active)
+
+    def test_settings_validation(self):
+        bad = replace(DEFAULTS, camera_id="x", camera_facing="side", camera_max_size=999,
+                      camera_aspect="1:1", camera_fps=120).normalized()
+        self.assertEqual((bad.camera_id, bad.camera_facing, bad.camera_max_size, bad.camera_aspect, bad.camera_fps),
+                         ("", "front", 1920, "16:9", 30))
 
 
 if __name__ == "__main__":

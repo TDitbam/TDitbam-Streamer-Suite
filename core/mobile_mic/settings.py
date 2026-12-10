@@ -15,6 +15,7 @@ SECTION = "mobile_microphone"
 CONFIG_VERSION = 2
 DEFAULT_TCPIP_PORT = 5555
 TIMEOUT_MIN_S, TIMEOUT_MAX_S, TIMEOUT_DEFAULT_S = 3, 60, 10
+RECONNECT_MAX_LIMIT, RECONNECT_DEFAULT = 100, 10  # 0 = no limit
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,13 @@ class MobileMicSettings:
     auto_detect_ip: bool = True
     auto_connect: bool = True
     auto_reconnect: bool = True
+    reconnect_max_attempts: int = RECONNECT_DEFAULT
+    camera_id: str = ""
+    camera_facing: str = "front"
+    camera_max_size: int = 1920
+    camera_aspect: str = "16:9"
+    camera_fps: int = 30
+    vbcable_pending_boot: int = 0  # boot time when VB-CABLE was installed and a restart was pending
     auto_start: bool = False
     auto_connect_after_tcpip: bool = True
     remember_device: bool = True
@@ -95,8 +103,18 @@ class MobileMicSettings:
             timeout = int(self.connection_timeout)
         except (TypeError, ValueError):
             timeout = TIMEOUT_DEFAULT_S
+        try:
+            attempts = int(self.reconnect_max_attempts)
+        except (TypeError, ValueError):
+            attempts = RECONNECT_DEFAULT
         return replace(
             self,
+            reconnect_max_attempts=max(0, min(RECONNECT_MAX_LIMIT, attempts)),
+            camera_id=self.camera_id if str(self.camera_id).isdigit() else "",
+            camera_facing=self.camera_facing if self.camera_facing in ("front", "back") else "front",
+            camera_max_size=self.camera_max_size if self.camera_max_size in (1280, 1920, 2560) else 1920,
+            camera_aspect=self.camera_aspect if self.camera_aspect in ("16:9", "4:3", "sensor") else "16:9",
+            camera_fps=self.camera_fps if self.camera_fps in (15, 24, 30, 60) else 30,
             connection_mode=self.connection_mode if self.connection_mode in CONNECTION_MODES else "auto",
             tcpip_port=port if 1024 <= port <= 65535 else DEFAULT_TCPIP_PORT,
             connection_timeout=max(TIMEOUT_MIN_S, min(TIMEOUT_MAX_S, timeout)),
