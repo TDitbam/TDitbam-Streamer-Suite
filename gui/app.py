@@ -26,6 +26,7 @@ from .cleanup_frame import CleanupFrame
 from .windows_tools_frame import WindowsToolsFrame
 from .settings_frame import SettingsFrame
 from .mobile_mic_frame import MobileMicFrame
+from .screen_share_frame import ScreenShareFrame
 from .logic import AppLogic
 from .i18n import THAI, LANGUAGE_NAMES
 from .ui_theme import COLORS
@@ -273,6 +274,7 @@ class App(ctk.CTk):
             "cleanup": CleanupFrame,
             "windowstools": WindowsToolsFrame,
             "mobilemic": MobileMicFrame,
+            "screenshare": ScreenShareFrame,
             "settings": SettingsFrame,
         }
         self.frames = {}

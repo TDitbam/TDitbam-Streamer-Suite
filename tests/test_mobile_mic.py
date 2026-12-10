@@ -25,6 +25,7 @@ from core.mobile_mic import camera as phone_camera
 from core.mobile_mic import controller as ctl
 from core.mobile_mic import dependencies as deps
 from core.mobile_mic import scrcpy
+from core.mobile_mic import screen_share as share
 from core.mobile_mic.adb import AdbDevice, MdnsService
 from core.mobile_mic.process_utils import CommandResult
 from core.mobile_mic.settings import DEFAULTS, SECTION, load_settings, migrate, store_settings
@@ -832,6 +833,16 @@ class AudioRoutingTests(ControllerTestBase):
         result = audio_routing.route_process_output(8, self.CABLE, policy_factory=Ignored)
         self.assertFalse(result.ok, "no claim of success without Windows confirming it")
 
+        class Reset(Policy):
+            def set_output(self, pid, endpoint_id):
+                self.stored[pid] = audio_routing.render_device_path(endpoint_id) if endpoint_id else ""
+
+        Reset.stored = {10: audio_routing.render_device_path(self.CABLE)}
+        self.assertTrue(audio_routing.route_process_output(10, "", policy_factory=Reset).ok,
+                        "back to the Windows default is confirmed by an empty answer")
+        Ignored.stored = {11: audio_routing.render_device_path(self.CABLE)}
+        self.assertFalse(audio_routing.route_process_output(11, "", policy_factory=Ignored).ok)
+
         class Unavailable(Policy):
             def __enter__(self):
                 raise audio_routing.AudioRoutingError("not offered")
@@ -1084,6 +1095,143 @@ class PhoneCameraTests(unittest.TestCase):
                       camera_aspect="1:1", camera_fps=120).normalized()
         self.assertEqual((bad.camera_id, bad.camera_facing, bad.camera_max_size, bad.camera_aspect, bad.camera_fps),
                          ("", "front", 1920, "16:9", 30))
+
+
+class _ShareProcess:
+    pid = 4242
+
+    def __init__(self, lines=("INFO: Renderer: direct3d11\n", "INFO: Texture: 1080x2400\n")):
+        self.code = None
+        self.stdout = iter(lines)
+        self.done = threading.Event()
+
+    def poll(self):
+        return self.code
+
+    def wait(self, timeout=None):
+        self.done.wait(timeout)
+        return self.code
+
+    def terminate(self):
+        self.code = 1
+        self.done.set()
+
+    kill = terminate
+
+
+def _wait_for(predicate, tries=200):
+    for _ in range(tries):
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return predicate()
+
+
+class ScreenShareTests(unittest.TestCase):
+    HELP = ("--max-size --max-fps --video-bit-rate --window-title --no-audio --audio-source --audio-dup "
+            "--no-control --stay-awake --turn-screen-off")
+
+    def test_default_command(self):
+        args = share.build_share_command("scrcpy.exe", share.ScreenShareSettings(), serial="S1")
+        self.assertEqual(args, ["scrcpy.exe", "-s", "S1", "--max-size=1920", "--max-fps=60", "--video-bit-rate=8M",
+                                "--audio-source=output", "--stay-awake", "--window-title=" + share.WINDOW_TITLE])
+        self.assertFalse(any("video-source" in a or "camera" in a for a in args), "display is scrcpy's default")
+
+    def test_audio_and_control_variants(self):
+        build = lambda **kw: share.build_share_command("s", share.ScreenShareSettings(**kw))
+        self.assertIn("--no-audio", build(audio="off"))
+        dup = build(audio="dup")
+        self.assertIn("--audio-source=playback", dup)
+        self.assertIn("--audio-dup", dup)
+        self.assertNotIn("--audio-dup", build(audio="playback"))
+        original = build(max_size=0)
+        self.assertFalse(any(a.startswith("--max-size") for a in original))
+        no_control = build(control=False, stay_awake=True, screen_off=True)
+        self.assertIn("--no-control", no_control)
+        self.assertNotIn("--stay-awake", no_control, "scrcpy refuses --stay-awake without control")
+        self.assertNotIn("--turn-screen-off", no_control)
+        self.assertIn("--turn-screen-off", build(screen_off=True))
+
+    def test_every_option_is_checked_against_help(self):
+        caps = scrcpy.parse_capabilities("scrcpy 5.0.1", self.HELP)
+        for audio in ("output", "playback", "dup", "off"):
+            for control in (True, False):
+                settings = share.ScreenShareSettings(audio=audio, control=control, screen_off=True)
+                self.assertEqual(share.missing_options(caps, settings), [])
+                used = {a[2:].split("=")[0] for a in share.build_share_command("s", settings) if a.startswith("--")}
+                self.assertTrue(used <= caps.options, used - caps.options)
+        old = scrcpy.parse_capabilities("scrcpy 2.0", self.HELP.replace("--audio-dup ", ""))
+        self.assertEqual(share.missing_options(old, share.ScreenShareSettings(audio="dup")), ["audio-dup"])
+
+    def test_hints(self):
+        self.assertEqual(share.hint_for_line("ERROR: Audio capture is not supported before Android 11"),
+                         "The phone refused to share its sound (Android 11+ is needed). Try another sound option.")
+        self.assertIsNone(share.hint_for_line("INFO: Texture: 1080x2400"))
+
+    def test_start_runs_and_routes_selected_output(self):
+        process = _ShareProcess()
+        routes = []
+
+        def router(pid, endpoint_id):
+            routes.append((pid, endpoint_id))
+            ok = len(routes) >= 2  # Windows refuses until scrcpy opens audio
+            return audio_routing.RouteResult(ok, "confirmed" if ok else "E_INVALIDARG")
+
+        logs = []
+        screen = share.ScreenShare(lambda level, message: logs.append(message), router=router,
+                                   sleep=lambda _s: None, popen=lambda *a, **k: process)
+        settings = share.ScreenShareSettings(output_id="{0.0.0.00000000}.{speakers}")
+        self.assertTrue(screen.start("scrcpy.exe", None, "S1", settings))
+        self.assertTrue(_wait_for(lambda: screen.output_route == settings.output_id))
+        self.assertEqual(screen.state, phone_camera.RUNNING)
+        self.assertEqual(routes, [(4242, settings.output_id)] * 2)
+        self.assertTrue(screen.route_output(""))
+        self.assertEqual(routes[-1], (4242, ""))
+        screen.stop()
+        self.assertTrue(_wait_for(lambda: screen.state == phone_camera.STOPPED))
+        self.assertTrue(any(m.startswith("Starting screen share:") for m in logs))
+
+    def test_no_routing_without_sound(self):
+        routes = []
+        screen = share.ScreenShare(lambda *_a: None, router=lambda *a: routes.append(a),
+                                   popen=lambda *a, **k: _ShareProcess())
+        screen.start("scrcpy.exe", None, "S1", share.ScreenShareSettings(audio="off", output_id="{0.0.0.00000000}.{x}"))
+        self.assertTrue(_wait_for(lambda: screen.state == phone_camera.RUNNING))
+        time.sleep(0.05)
+        self.assertEqual(routes, [])
+        screen.stop()
+
+    def test_missing_options_block_start(self):
+        screen = share.ScreenShare(lambda *_a: None, popen=lambda *a, **k: self.fail("must not start"))
+        caps = scrcpy.parse_capabilities("scrcpy 2.0", "--max-size --window-title")
+        self.assertFalse(screen.start("scrcpy.exe", None, "S1", share.ScreenShareSettings(), caps))
+        self.assertEqual(screen.state, phone_camera.FAILED)
+        self.assertIn("--max-fps", screen.detail)
+
+    def test_private_copy_skips_adb_and_updates(self):
+        with tempfile.TemporaryDirectory() as root:
+            source, target = os.path.join(root, "scrcpy"), os.path.join(root, "private")
+            os.makedirs(source)
+            for name in ("scrcpy.exe", "SDL3.dll", "scrcpy-server", "scrcpy.png", "adb.exe", "AdbWinApi.dll", "README.txt"):
+                with open(os.path.join(source, name), "w") as handle:
+                    handle.write(name)
+            path = share.private_scrcpy(os.path.join(source, "scrcpy.exe"), target)
+            self.assertEqual(path, os.path.join(target, "scrcpy.exe"))
+            self.assertEqual(sorted(os.listdir(target)), ["SDL3.dll", "scrcpy-server", "scrcpy.exe", "scrcpy.png"])
+            with open(os.path.join(source, "scrcpy-server"), "w") as handle:
+                handle.write("new server version")
+            share.private_scrcpy(os.path.join(source, "scrcpy.exe"), target)
+            with open(os.path.join(target, "scrcpy-server")) as handle:
+                self.assertEqual(handle.read(), "new server version")
+            self.assertEqual(share.private_scrcpy(os.path.join(root, "missing.exe"), target),
+                             os.path.join(root, "missing.exe"))
+
+    def test_settings_validation(self):
+        bad = replace(DEFAULTS, share_max_size=999, share_fps=7, share_bitrate=3, share_audio="loud",
+                      share_output_id="not-an-endpoint").normalized()
+        self.assertEqual((bad.share_max_size, bad.share_fps, bad.share_bitrate, bad.share_audio, bad.share_output_id),
+                         (1920, 60, 8, "output", ""))
+        self.assertEqual(replace(DEFAULTS, share_max_size=0).normalized().share_max_size, 0)
 
 
 if __name__ == "__main__":

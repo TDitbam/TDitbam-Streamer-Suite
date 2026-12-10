@@ -63,6 +63,7 @@ class SidebarFrame(ctk.CTkFrame):
             ("cleanup", "Cleanup"),
             ("windowstools", "Windows Tools"),
             ("mobilemic", "Mobile Microphone"),
+            ("screenshare", "Screen Share"),
         ):
             self._add_nav_button(page, title)
 

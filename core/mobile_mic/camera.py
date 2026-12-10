@@ -171,7 +171,15 @@ def launch_obs(path, start_virtual_camera=True, popen=subprocess.Popen):
 
 
 class PhoneCamera:
-    """Owns at most one scrcpy camera process."""
+    """Owns at most one scrcpy camera process.
+
+    Subclasses (Screen Share) reuse the process handling and override
+    ``NAME``, ``missing``, ``build`` and ``on_running``.
+    """
+
+    NAME = "camera"
+    TITLE = "Phone camera"
+    UNSUPPORTED = "This scrcpy cannot mirror cameras (needs scrcpy 2.2 or newer). Missing: "
 
     def __init__(self, log, on_change=None, popen=subprocess.Popen, clock=time.monotonic):
         self._log = log
@@ -201,17 +209,16 @@ class PhoneCamera:
         if not scrcpy_path:
             self._set(FAILED, "scrcpy was not found.")
             return False
-        missing = missing_options(capabilities)
+        missing = self.missing(capabilities, settings)
         if missing:
-            self._set(FAILED, "This scrcpy cannot mirror cameras (needs scrcpy 2.2 or newer). Missing: "
-                      + ", ".join("--" + m for m in missing))
+            self._set(FAILED, self.UNSUPPORTED + ", ".join("--" + m for m in missing))
             return False
-        args = build_camera_command(scrcpy_path, settings, serial)
+        args = self.build(scrcpy_path, settings, serial)
         env = os.environ.copy()
         if adb_path:
             env["ADB"] = adb_path  # same adb server as the microphone
         self.command = " ".join(f'"{a}"' if " " in a else a for a in args)
-        self._log("info", "Starting camera: " + self.command)
+        self._log("info", f"Starting {self.NAME}: " + self.command)
         try:
             process = self._popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding="utf-8", errors="replace", env=env, shell=False,
@@ -224,8 +231,26 @@ class PhoneCamera:
             self._stopping = False
         self.started_at = self._clock()
         self._set(STARTING, "")
-        threading.Thread(target=self._read_output, args=(process,), name="phone-camera", daemon=True).start()
+        threading.Thread(target=self._read_output, args=(process,), name=f"phone-{self.NAME}", daemon=True).start()
         return True
+
+    def missing(self, capabilities, _settings=None):
+        return missing_options(capabilities)
+
+    def build(self, scrcpy_path, settings, serial):
+        return build_camera_command(scrcpy_path, settings, serial)
+
+    def hint(self, line):
+        return hint_for_line(line)
+
+    def on_running(self, process):
+        """Called once on the reader thread when the window is up."""
+
+    @property
+    def pid(self):
+        with self._lock:
+            process = self._process
+        return process.pid if process is not None and process.poll() is None else None
 
     def _read_output(self, process):
         hint = ""
@@ -237,10 +262,14 @@ class PhoneCamera:
                 lowered = line.lower()
                 level = "error" if ("error" in lowered or "fatal" in lowered) else (
                     "warning" if "warn" in lowered else "debug")
-                self._log(level, f"camera: {line}")
-                hint = hint_for_line(line) or hint
+                self._log(level, f"{self.NAME}: {line}")
+                hint = self.hint(line) or hint
                 if self.state == STARTING and ("texture:" in lowered or "renderer:" in lowered):
                     self._set(RUNNING, "")
+                    try:
+                        self.on_running(process)
+                    except Exception as error:  # never break the reader
+                        self._log("warning", f"{self.TITLE}: {error}")
         except (ValueError, OSError):
             pass
         code = process.wait()
@@ -250,11 +279,11 @@ class PhoneCamera:
                 self._process = None
         self.started_at = None
         if stopping or code == 0:
-            self._log("info", "Phone camera stopped")
+            self._log("info", f"{self.TITLE} stopped")
             self._set(STOPPED, "")
         else:
-            message = hint or f"scrcpy camera exited with code {code}. See the log for details."
-            self._log("error", f"Phone camera stopped: {message}")
+            message = hint or f"scrcpy {self.NAME} exited with code {code}. See the log for details."
+            self._log("error", f"{self.TITLE} stopped: {message}")
             self._set(FAILED, message)
 
     def stop(self, timeout=3.0):

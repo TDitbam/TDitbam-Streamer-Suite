@@ -1,6 +1,6 @@
 """Application version and official update endpoints."""
 
-APP_VERSION = "3.8.0"
+APP_VERSION = "3.8.1"
 GITHUB_REPOSITORY = "TDitbam/TDitbam-Streamer-Suite"
 GITHUB_REPOSITORY_URL = f"https://github.com/{GITHUB_REPOSITORY}"
 GITHUB_TAGS_API_URL = (

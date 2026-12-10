@@ -176,4 +176,6 @@ def route_process_output(pid, endpoint_id, policy_factory=AudioPolicy):
         return RouteResult(False, str(error))
     if same_endpoint(reported, endpoint_id):
         return RouteResult(True, "Windows confirmed the output device")
+    if not endpoint_id and not reported:
+        return RouteResult(True, "Windows confirmed the default output")
     return RouteResult(False, f"Windows reports a different device: {reported or 'default'}")

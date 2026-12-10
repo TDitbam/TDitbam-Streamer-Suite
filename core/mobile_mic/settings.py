@@ -40,6 +40,14 @@ class MobileMicSettings:
     camera_max_size: int = 1920
     camera_aspect: str = "16:9"
     camera_fps: int = 30
+    share_max_size: int = 1920  # Screen Share; 0 = phone resolution
+    share_fps: int = 60
+    share_bitrate: int = 8
+    share_audio: str = "output"  # output | playback | dup | off
+    share_control: bool = True
+    share_stay_awake: bool = True
+    share_screen_off: bool = False
+    share_output_id: str = ""  # Windows render endpoint id, "" = default
     vbcable_pending_boot: int = 0  # boot time when VB-CABLE was installed and a restart was pending
     auto_start: bool = False
     auto_connect_after_tcpip: bool = True
@@ -115,6 +123,11 @@ class MobileMicSettings:
             camera_max_size=self.camera_max_size if self.camera_max_size in (1280, 1920, 2560) else 1920,
             camera_aspect=self.camera_aspect if self.camera_aspect in ("16:9", "4:3", "sensor") else "16:9",
             camera_fps=self.camera_fps if self.camera_fps in (15, 24, 30, 60) else 30,
+            share_max_size=self.share_max_size if self.share_max_size in (0, 1280, 1920, 2560) else 1920,
+            share_fps=self.share_fps if self.share_fps in (30, 60, 90, 120) else 60,
+            share_bitrate=self.share_bitrate if self.share_bitrate in (4, 8, 16, 24) else 8,
+            share_audio=self.share_audio if self.share_audio in ("output", "playback", "dup", "off") else "output",
+            share_output_id=self.share_output_id if str(self.share_output_id).startswith("{0.0.0.") else "",
             connection_mode=self.connection_mode if self.connection_mode in CONNECTION_MODES else "auto",
             tcpip_port=port if 1024 <= port <= 65535 else DEFAULT_TCPIP_PORT,
             connection_timeout=max(TIMEOUT_MIN_S, min(TIMEOUT_MAX_S, timeout)),
