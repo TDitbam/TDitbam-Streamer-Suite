@@ -20,6 +20,14 @@ class AudioEndpoint:
     adapter: str
     flow: str  # "render" (output) or "capture" (input)
     active: bool
+    guid: str = ""  # registry key name, e.g. "{a1b2...}"
+
+    @property
+    def endpoint_id(self):
+        """The MMDevice id Windows uses, e.g. ``{0.0.0.00000000}.{guid}``."""
+        if not self.guid:
+            return ""
+        return ("{0.0.0.00000000}." if self.flow == "render" else "{0.0.1.00000000}.") + self.guid.lower()
 
     @property
     def label(self):
@@ -55,7 +63,7 @@ def _read_flow(winreg, flow):
             except OSError:
                 continue
             if name:
-                endpoints.append(AudioEndpoint(name, adapter, flow, state == DEVICE_STATE_ACTIVE))
+                endpoints.append(AudioEndpoint(name, adapter, flow, state == DEVICE_STATE_ACTIVE, device_id))
     return endpoints
 
 
@@ -80,6 +88,11 @@ def list_endpoints(active_only=True):
 
 def find_virtual_cable(endpoints):
     """Return ``(output, input)`` virtual cable endpoints, if present."""
-    output = next((e for e in endpoints if e.flow == "render" and e.is_virtual_cable), None)
-    capture = next((e for e in endpoints if e.flow == "capture" and e.is_virtual_cable), None)
+    def pick(flow, preferred):
+        cables = [e for e in endpoints if e.flow == flow and e.is_virtual_cable]
+        exact = [e for e in cables if e.name.lower().startswith(preferred)]
+        return (exact or cables or [None])[0]
+
+    output = pick("render", "cable input")
+    capture = pick("capture", "cable output")
     return output, capture

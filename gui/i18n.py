@@ -556,3 +556,17 @@ THAI.update({
     "Legacy ADB TCP/IP lets any device on the same network try to connect to the phone's debugging port until you disable it or restart the phone. Use it only on a private, trusted network. Wireless debugging with pairing is more secure.\n\nContinue?": 'ADB TCP/IP แบบเดิมทำให้อุปกรณ์อื่นในเครือข่ายเดียวกันพยายามเชื่อมต่อพอร์ตดีบักของโทรศัพท์ได้ จนกว่าจะปิดหรือรีสตาร์ทโทรศัพท์ ใช้เฉพาะเครือข่ายส่วนตัวที่เชื่อถือได้ Wireless debugging แบบจับคู่ปลอดภัยกว่า\n\nดำเนินการต่อหรือไม่?',
     "No virtual audio cable found. Without one, the phone's microphone plays on your speakers. Install VB-CABLE yourself if apps should receive it as a microphone.": 'ไม่พบสายเสียงเสมือน',
 })
+
+# Mobile Microphone: per-app output routing
+THAI.update({
+    'Send scrcpy Audio to CABLE Input': 'ส่งเสียง scrcpy ไปที่ CABLE Input',
+    "Sets scrcpy's own output device the same way the Windows Volume Mixer does. The default device and other apps are not changed. The microphone must be running. If no virtual cable is installed, the VB-CABLE download page opens.": 'ตั้งอุปกรณ์เอาต์พุตเฉพาะของ scrcpy แบบเดียวกับ Volume Mixer ของ Windows ไม่เปลี่ยนอุปกรณ์เสียงเริ่มต้นและโปรแกรมอื่น ต้องเริ่มไมโครโฟนก่อน หากยังไม่มีสายเสียงเสมือนจะเปิดหน้าดาวน์โหลด VB-CABLE',
+    "1. Start Mobile Microphone\n2. Press Send scrcpy Audio to CABLE Input\n   (or set scrcpy's Output device to CABLE Input in the Volume Mixer)\n3. Choose CABLE Output as the microphone in OBS or Discord": '1. เริ่มไมโครโฟนมือถือ\n2. กด ส่งเสียง scrcpy ไปที่ CABLE Input\n   (หรือตั้ง Output ของ scrcpy เป็น CABLE Input ใน Volume Mixer)\n3. เลือก CABLE Output เป็นไมโครโฟนใน OBS หรือ Discord',
+    'Pipeline: Android mic → USB / Wi-Fi ADB → scrcpy → Windows audio routing → CABLE Input → CABLE Output → OBS / Discord. Streamer Suite does not change your default device or install drivers.': 'เส้นทางเสียง: ไมค์ Android → ADB ผ่าน USB/Wi-Fi → scrcpy → ระบบเสียง Windows → CABLE Input → CABLE Output → OBS/Discord โปรแกรมไม่เปลี่ยนอุปกรณ์เสียงเริ่มต้นและไม่ติดตั้งไดรเวอร์',
+    'scrcpy Output Device': 'อุปกรณ์เอาต์พุตของ scrcpy',
+    'Not set by Streamer Suite': 'ยังไม่ได้ตั้งจากโปรแกรม',
+    'Start the microphone first': 'เริ่มไมโครโฟนก่อน',
+    'Not set (use the Volume Mixer)': 'ตั้งไม่สำเร็จ (ใช้ Volume Mixer)',
+    'Start the microphone first: Windows only lists scrcpy while it plays audio.': 'เริ่มไมโครโฟนก่อน เพราะ Windows จะเห็น scrcpy เฉพาะตอนที่กำลังเล่นเสียง',
+    'VB-CABLE is not installed. Install it from the page that just opened, restart Windows if the installer asks, then press Refresh Audio Devices.': 'ยังไม่ได้ติดตั้ง VB-CABLE ติดตั้งจากหน้าเว็บที่เปิดขึ้น รีสตาร์ท Windows หากตัวติดตั้งแจ้ง แล้วกดรีเฟรชอุปกรณ์เสียง',
+})

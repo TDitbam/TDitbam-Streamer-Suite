@@ -6,6 +6,7 @@ adb/scrcpy call ever runs on Tk's main thread.
 
 import os
 import subprocess
+import webbrowser
 import threading
 import time
 from dataclasses import replace
@@ -48,6 +49,7 @@ STATE_STYLE = {
 }
 URI_VOLUME_MIXER = "ms-settings:apps-volume"
 URI_SOUND_SETTINGS = "ms-settings:sound"
+VB_CABLE_URL = "https://vb-audio.com/Cable/"
 WRAP = 430
 
 
@@ -76,6 +78,7 @@ class MobileMicFrame(ctk.CTkFrame):
         self._codec_values = ()
         self._device_choices = {}
         self._downloading = False
+        self._cable_out = None
         self.setup_ui()
         self._load_settings_into_widgets()
         self.refresh_audio_outputs()
@@ -400,6 +403,11 @@ class MobileMicFrame(ctk.CTkFrame):
 
     def _build_output(self, parent, row):
         inner = self._card(parent, "Windows Audio Output", "scrcpy plays the phone's microphone on a Windows output device.", row, 0)
+        self.btn_route = self._button(inner, "Send scrcpy Audio to CABLE Input", self.route_to_cable, "success", height=42)
+        self.btn_route.pack(fill="x", pady=(10, 0))
+        self._note(inner, "Sets scrcpy's own output device the same way the Windows Volume Mixer does. The default "
+                          "device and other apps are not changed. The microphone must be running. If no virtual "
+                          "cable is installed, the VB-CABLE download page opens.", pady=(4, 0))
         self._button_grid(inner, (
             ("Open Windows Volume Mixer", lambda: self._open_uri(URI_VOLUME_MIXER), "primary"),
             ("Open Sound Settings", lambda: self._open_uri(URI_SOUND_SETTINGS), "neutral"),
@@ -413,11 +421,12 @@ class MobileMicFrame(ctk.CTkFrame):
                                          font=ctk.CTkFont(family="Consolas", size=12))
         self.output_box.pack(fill="x")
         self._note(inner,
-                   "1. Start Mobile Microphone\n2. Open Windows Volume Mixer\n3. Find scrcpy\n"
-                   "4. Set its Output device to CABLE Input\n5. Choose CABLE Output as the microphone in OBS or Discord")
+                   "1. Start Mobile Microphone\n2. Press Send scrcpy Audio to CABLE Input\n"
+                   "   (or set scrcpy's Output device to CABLE Input in the Volume Mixer)\n"
+                   "3. Choose CABLE Output as the microphone in OBS or Discord")
         self._note(inner, "Pipeline: Android mic → USB / Wi-Fi ADB → scrcpy → Windows audio routing → "
                           "CABLE Input → CABLE Output → OBS / Discord. Streamer Suite does not change your default "
-                          "device or install drivers, and cannot confirm which output scrcpy uses: check it in the Volume Mixer.")
+                          "device or install drivers.")
 
     def _build_status(self, parent, row):
         inner = self._card(parent, "Status Monitoring", "Only values that are actually measured are shown.", row, 0)
@@ -425,7 +434,7 @@ class MobileMicFrame(ctk.CTkFrame):
             ("adb", "ADB Server Status"), ("authorization", "Device Authorization"),
             ("usb", "USB Connection Status"), ("wireless", "Wireless Connection Status"),
             ("tcpip", "TCP/IP Activation Status"), ("ip", "Device IP Address"), ("port", "Connection Port"),
-            ("scrcpy", "scrcpy Process Status"), ("signal", "Audio Signal"), ("source", "Audio Source"),
+            ("scrcpy", "scrcpy Process Status"), ("output", "scrcpy Output Device"), ("signal", "Audio Signal"), ("source", "Audio Source"),
             ("codec", "Audio Codec"), ("buffer", "Configured Audio Buffer"), ("duration", "Connected Duration"),
             ("reconnects", "Reconnection Count"), ("cpu", "Process CPU Usage"), ("ram", "Process RAM Usage"),
             ("error", "Last Error"),
@@ -697,6 +706,27 @@ class MobileMicFrame(ctk.CTkFrame):
         except (AttributeError, OSError) as error:
             self.controller.log("error", f"Could not open {uri}: {error}")
 
+    def route_to_cable(self):
+        cable = self._cable_out
+        if cable is None or not cable.endpoint_id:
+            self.controller.log("warning", f"No virtual audio cable found. Opening {VB_CABLE_URL}")
+            try:
+                webbrowser.open(VB_CABLE_URL)
+            except Exception as error:
+                self.controller.log("error", f"Could not open {VB_CABLE_URL}: {error}")
+            messagebox.showinfo(
+                "VB-CABLE",
+                self.app.tr("VB-CABLE is not installed. Install it from the page that just opened, restart Windows "
+                            "if the installer asks, then press Refresh Audio Devices."),
+                parent=self)
+            return
+        if not self.controller.is_mic_active():
+            messagebox.showinfo(self.app.tr("Send scrcpy Audio to CABLE Input"),
+                                self.app.tr("Start the microphone first: Windows only lists scrcpy while it plays audio."),
+                                parent=self)
+            return
+        self.controller.route_output(cable.endpoint_id, cable.label)
+
     def open_recording_devices(self):
         try:
             subprocess.Popen(["control.exe", "mmsys.cpl,,1"], shell=False, creationflags=CREATE_NO_WINDOW)
@@ -806,6 +836,7 @@ class MobileMicFrame(ctk.CTkFrame):
         self.output_box.insert("1.0", "\n".join(lines))
         self.output_box.configure(state="disabled")
         cable_out, cable_in = audio_devices.find_virtual_cable(endpoints)
+        self._cable_out = cable_out
         if cable_out:
             self.cable_hint.configure(
                 text=self.app.tr("Virtual cable found") + f": {cable_out.label}" + (f" → {cable_in.label}" if cable_in else ""),
@@ -929,6 +960,7 @@ class MobileMicFrame(ctk.CTkFrame):
             "usb": tr(s["usb_status"]), "wireless": tr(s["wireless_status"]), "tcpip": tr(s["tcpip_status"]),
             "ip": device.get("ip") or "—", "port": device.get("port") or "—",
             "scrcpy": tr(s["scrcpy_status"]),
+            "output": tr(s["output_route"]) if s["output_route"] else tr("Not set by Streamer Suite"),
             "signal": tr("Not measured (process running)") if running else "—",
             "source": tr(source), "codec": codec, "buffer": f"{s['audio_buffer']} ms",
             "duration": _format_duration(s["connected_seconds"]), "reconnects": str(s["reconnect_count"]),

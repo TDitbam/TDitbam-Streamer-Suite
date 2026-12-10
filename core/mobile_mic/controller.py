@@ -25,6 +25,7 @@ from .adb import (
     AdbClient, AdbError, classify_connect_error, format_address, is_wireless_serial,
     split_address, valid_host, valid_port,
 )
+from .audio_routing import route_process_output
 from .dependencies import locate_adb, locate_scrcpy, verify_scrcpy_files
 from .process_utils import CREATE_NO_WINDOW, run_hidden
 from .scrcpy import WIRELESS_MODES, build_command, detect_capabilities, display_command, hint_for_line, validate_settings
@@ -101,8 +102,9 @@ class MobileMicController:
 
     def __init__(self, app_dir, settings, logger, on_settings_changed=None,
                  runner=run_hidden, popen=subprocess.Popen, clock=time.monotonic,
-                 adb_factory=AdbClient, sleep=None):
+                 adb_factory=AdbClient, sleep=None, router=route_process_output):
         self.app_dir = app_dir
+        self._route = router
         self.logger = logger
         self.on_settings_changed = on_settings_changed
         self._runner = runner
@@ -167,6 +169,7 @@ class MobileMicController:
             "ram": None,
             "pid": None,
             "command": "",
+            "output_route": "",
             "audio_sources": (),
             "audio_codecs": (),
             "can_unplug_usb": False,
@@ -244,6 +247,10 @@ class MobileMicController:
 
     def open_android_settings(self, screen):
         self._enqueue("open_settings", screen)
+
+    def route_output(self, endpoint_id, label):
+        """Ask Windows to play scrcpy's audio on ``endpoint_id`` (per app)."""
+        self._enqueue("route_output", endpoint_id, label)
 
     def disconnect(self):
         self._cancel.set()  # interrupt a running operation or reconnect at once
@@ -772,6 +779,21 @@ class MobileMicController:
             self._log("info", f"Opened {detail} on the phone")
         else:
             self._log("warning", f"The phone did not open that screen: {detail}. Open Settings > Developer options manually.")
+
+    def _cmd_route_output(self, endpoint_id, label):
+        process = self._process
+        if process is None or process.poll() is not None:
+            self._log("warning", "Start the microphone first: Windows only lists scrcpy while it plays audio.")
+            self._set(output_route="Start the microphone first")
+            return
+        result = self._route(process.pid, endpoint_id)
+        if result.ok:
+            self._log("info", f"scrcpy output set to {label} ({result.detail})")
+            self._set(output_route=label)
+        else:
+            self._log("error", f"Could not set scrcpy output to {label}: {result.detail}. "
+                               "Set it in the Windows Volume Mixer instead.")
+            self._set(output_route="Not set (use the Volume Mixer)")
 
     def _cmd_disconnect(self):
         self._kill_process()

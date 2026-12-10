@@ -18,6 +18,7 @@ import zipfile
 from dataclasses import replace
 
 from core.mobile_mic import adb as adb_mod
+from core.mobile_mic import audio_devices, audio_routing
 from core.mobile_mic import controller as ctl
 from core.mobile_mic import dependencies as deps
 from core.mobile_mic import scrcpy
@@ -466,9 +467,17 @@ class ControllerTestBase(unittest.TestCase):
             self.processes.append(process)
             return process
 
+        self.routes = []
+
+        def router(pid, endpoint_id):
+            self.routes.append((pid, endpoint_id))
+            return audio_routing.RouteResult(self.route_ok, "test")
+
+        self.route_ok = True
         controller = ctl.MobileMicController(
             "unused", replace(DEFAULTS, tcpip_warning_ack=True, **settings), logging.getLogger("test-mobile-mic"),
             on_settings_changed=self.saved.append, popen=popen, clock=self.clock, sleep=self.clock.sleep,
+            router=router,
         )
         # Commands are driven synchronously: pretend the worker runs so the
         # public API only enqueues.
@@ -784,6 +793,70 @@ class ReconnectTests(ControllerTestBase):
         self.c.shutdown(timeout=2)
         self.assertFalse(self.c._thread.is_alive())
         self.assertIsNotNone(self.processes[0].returncode)
+
+
+class AudioRoutingTests(ControllerTestBase):
+    CABLE = "{0.0.0.00000000}.{185a00c0-3398-4892-b770-96289f352327}"
+
+    def test_device_path_and_comparison(self):
+        path = audio_routing.render_device_path(self.CABLE)
+        self.assertEqual(path, "\\\\?\\SWD#MMDEVAPI#" + self.CABLE + "#{e6327cad-dcec-4949-ae8a-991e976a79d2}")
+        self.assertTrue(audio_routing.same_endpoint(path.upper(), self.CABLE))
+        self.assertFalse(audio_routing.same_endpoint("", self.CABLE))
+
+    def test_route_reads_back_before_reporting_success(self):
+        class Policy:
+            stored = {}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def set_output(self, pid, endpoint_id):
+                self.stored[pid] = audio_routing.render_device_path(endpoint_id)
+
+            def get_output(self, pid):
+                return self.stored.get(pid, "")
+
+        self.assertTrue(audio_routing.route_process_output(7, self.CABLE, policy_factory=Policy).ok)
+
+        class Ignored(Policy):
+            def set_output(self, pid, endpoint_id):
+                pass
+
+        result = audio_routing.route_process_output(8, self.CABLE, policy_factory=Ignored)
+        self.assertFalse(result.ok, "no claim of success without Windows confirming it")
+
+        class Unavailable(Policy):
+            def __enter__(self):
+                raise audio_routing.AudioRoutingError("not offered")
+
+        self.assertFalse(audio_routing.route_process_output(9, self.CABLE, policy_factory=Unavailable).ok)
+
+    def test_controller_routes_only_the_running_scrcpy(self):
+        self.make()
+        snap = self.run_cmd("route_output", self.CABLE, "CABLE Input")
+        self.assertEqual(self.routes, [], "nothing to route before Start")
+        self.assertEqual(snap["output_route"], "Start the microphone first")
+        self.run_cmd("start_mic")
+        snap = self.run_cmd("route_output", self.CABLE, "CABLE Input")
+        self.assertEqual(self.routes, [(self.processes[0].pid, self.CABLE)])
+        self.assertEqual(snap["output_route"], "CABLE Input")
+        self.route_ok = False
+        snap = self.run_cmd("route_output", self.CABLE, "CABLE Input")
+        self.assertIn("Volume Mixer", snap["output_route"])
+
+    def test_endpoint_ids_and_cable_preference(self):
+        endpoints = [
+            audio_devices.AudioEndpoint("CABLE-A Input", "VB-Audio Cable A", "render", True, "{AAA}"),
+            audio_devices.AudioEndpoint("CABLE Input", "VB-Audio Virtual Cable", "render", True, "{BBB}"),
+            audio_devices.AudioEndpoint("CABLE Output", "VB-Audio Virtual Cable", "capture", True, "{CCC}"),
+        ]
+        output, capture = audio_devices.find_virtual_cable(endpoints)
+        self.assertEqual(output.endpoint_id, "{0.0.0.00000000}.{bbb}")
+        self.assertEqual(capture.endpoint_id, "{0.0.1.00000000}.{ccc}")
 
 
 if __name__ == "__main__":
