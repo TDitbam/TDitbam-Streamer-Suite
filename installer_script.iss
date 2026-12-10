@@ -1,5 +1,5 @@
 #define MyAppName "TDitbam Streamer Suite"
-#define MyAppVersion "3.7.0"
+#define MyAppVersion "3.7.1"
 #define MyAppPublisher "Tditbam"
 #define MyAppURL "https://github.com/TDitbam/TDitbam-Streamer-Suite"
 #define MyAppExeName "StreamerSuite.exe"
