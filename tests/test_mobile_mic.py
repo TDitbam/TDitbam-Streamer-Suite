@@ -947,6 +947,25 @@ class VbCableInstallTests(unittest.TestCase):
     def test_ready_after_install(self):
         self.assertEqual(self.install([vbcable.NOT_INSTALLED, vbcable.READY]).state, vbcable.READY)
 
+    def test_signature_check_ignores_powershell7_module_path(self):
+        seen = {}
+
+        def fake_run(args, **kwargs):
+            seen.update(kwargs["env"])
+            return CommandResult(0, "Valid|CN=BUREL VINCENT Entrepreneur individuel", "")
+
+        original_run = vbcable.subprocess.run
+        os.environ["PSModulePath"] = r"C:\Program Files\PowerShell\7\Modules"
+        vbcable.subprocess.run = fake_run
+        try:
+            ok, _detail = vbcable.verify_signature(r"C:\x\VBCABLE_Setup_x64.exe")
+        finally:
+            vbcable.subprocess.run = original_run
+            os.environ.pop("PSModulePath", None)
+        self.assertTrue(ok)
+        self.assertFalse([key for key in seen if key.upper() == "PSMODULEPATH"])
+        self.assertEqual(seen["VB_SETUP"], r"C:\x\VBCABLE_Setup_x64.exe")
+
     def test_bad_signature_is_never_run(self):
         with self.assertRaises(vbcable.VbCableError):
             self.install([vbcable.NOT_INSTALLED], signature=(False, "NotSigned"))

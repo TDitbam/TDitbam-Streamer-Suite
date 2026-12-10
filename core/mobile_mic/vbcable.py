@@ -155,7 +155,10 @@ def verify_signature(path, runner=None):
     """
     script = ("$s = Get-AuthenticodeSignature -LiteralPath $env:VB_SETUP; "
               "Write-Output ($s.Status.ToString() + '|' + $s.SignerCertificate.Subject)")
-    env = dict(os.environ, VB_SETUP=path)
+    # A PSModulePath inherited from PowerShell 7 makes Windows PowerShell 5.1
+    # load the wrong Microsoft.PowerShell.Security module; let it use its own.
+    env = {key: value for key, value in os.environ.items() if key.upper() != "PSMODULEPATH"}
+    env["VB_SETUP"] = path
     run = runner or (lambda: subprocess.run(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True, text=True,
         env=env, timeout=60, shell=False, creationflags=CREATE_NO_WINDOW))
