@@ -193,6 +193,8 @@ class PhoneCamera:
         self.detail = ""
         self.command = ""
         self.started_at = None
+        self.serial = None  # the adb transport this process uses
+        self.exit_code = None
 
     @property
     def active(self):
@@ -214,6 +216,8 @@ class PhoneCamera:
             self._set(FAILED, self.UNSUPPORTED + ", ".join("--" + m for m in missing))
             return False
         args = self.build(scrcpy_path, settings, serial)
+        self.serial = serial
+        self.exit_code = None
         env = os.environ.copy()
         if adb_path:
             env["ADB"] = adb_path  # same adb server as the microphone
@@ -273,6 +277,7 @@ class PhoneCamera:
         except (ValueError, OSError):
             pass
         code = process.wait()
+        self.exit_code = code
         with self._lock:
             stopping = self._stopping
             if self._process is process:

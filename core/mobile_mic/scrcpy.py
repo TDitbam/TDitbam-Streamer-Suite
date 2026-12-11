@@ -20,7 +20,7 @@ AUDIO_CODECS = (
     ("opus", "Opus"),
     ("aac", "AAC"),
 )
-BUFFER_MIN_MS = 20
+BUFFER_MIN_MS = 10
 BUFFER_MAX_MS = 1000
 BUFFER_STEP_MS = 10
 BUFFER_DEFAULT_MS = 200

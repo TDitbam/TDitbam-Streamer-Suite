@@ -16,6 +16,7 @@ from optimizer.optimizer_core.cpu_stability import StabilityEngine
 from core.app_logger import get_app_dir, get_logger, get_config_path, logger as base_logger
 from optimizer.optimizer_core.config_loader import load_config as load_opt_config
 from core.mobile_mic.controller import MobileMicController
+from core.mobile_mic.voice_alerts import VoiceAlerts
 from core.mobile_mic.settings import load_settings as load_mobile_mic_settings, store_settings as store_mobile_mic_settings
 
 from .sidebar import SidebarFrame
@@ -201,6 +202,17 @@ class App(ctk.CTk):
                 lambda: self.save_mobile_mic_settings(settings, quiet=True)
             ),
         )
+        # Spoken alerts (gTTS) for USB / Wi-Fi changes, microphone, screen
+        # share and webcam events.
+        self.mobile_voice = VoiceAlerts(
+            os.path.join(get_app_dir(), "voice_alerts"),
+            enabled=lambda: self.mobile_mic.settings.voice_alerts,
+            language=lambda: "th" if self.language_code == "th" else "en",
+            log=self.mobile_mic.log,
+        )
+        self.mobile_mic.announce = self.mobile_voice.say
+        self.mobile_mic.extra_activity = lambda: any(
+            getattr(frame, "phone_busy", lambda: False)() for frame in tuple(self.frames.values()))
 
         # System Tray Setup
         self.protocol('WM_DELETE_WINDOW', self._on_close_request)
@@ -690,6 +702,7 @@ class App(ctk.CTk):
             self.mobile_mic.shutdown()
         except Exception:
             self.logger.exception("Mobile Microphone shutdown failed")
+        self.mobile_voice.shutdown()
         self.after_cancel(self._trim_timer)
         self.cpu_stability_worker.shutdown(wait=False, cancel_futures=True)
         for frame in tuple(self.frames.values()):

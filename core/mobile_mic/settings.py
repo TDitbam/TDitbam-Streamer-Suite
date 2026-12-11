@@ -16,6 +16,7 @@ CONFIG_VERSION = 2
 DEFAULT_TCPIP_PORT = 5555
 TIMEOUT_MIN_S, TIMEOUT_MAX_S, TIMEOUT_DEFAULT_S = 3, 60, 10
 RECONNECT_MAX_LIMIT, RECONNECT_DEFAULT = 100, 10  # 0 = no limit
+USB_BUFFER_DEFAULT_MS = 10
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,12 @@ class MobileMicSettings:
     auto_connect: bool = True
     auto_reconnect: bool = True
     reconnect_max_attempts: int = RECONNECT_DEFAULT
+    # USB first, Wi-Fi standby: switch to Wi-Fi when USB is unplugged and back
+    # to USB when it returns. Off until the user turns it on, because it keeps
+    # ADB TCP/IP enabled on the phone.
+    wifi_failover: bool = False
+    usb_audio_buffer: int = USB_BUFFER_DEFAULT_MS  # audio buffer while on USB
+    voice_alerts: bool = True  # spoken gTTS alerts for mobile events
     camera_id: str = ""
     camera_facing: str = "front"
     camera_max_size: int = 1920
@@ -118,6 +125,7 @@ class MobileMicSettings:
         return replace(
             self,
             reconnect_max_attempts=max(0, min(RECONNECT_MAX_LIMIT, attempts)),
+            usb_audio_buffer=clamp_buffer(self.usb_audio_buffer),
             camera_id=self.camera_id if str(self.camera_id).isdigit() else "",
             camera_facing=self.camera_facing if self.camera_facing in ("front", "back") else "front",
             camera_max_size=self.camera_max_size if self.camera_max_size in (1280, 1920, 2560) else 1920,

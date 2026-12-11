@@ -100,6 +100,7 @@ class ScreenShareSettings:
     stay_awake: bool = True
     screen_off: bool = False
     output_id: str = ""  # Windows render endpoint id, "" = Windows default
+    audio_buffer: int = 0  # ms; 0 = scrcpy's default (USB uses a small buffer)
 
 
 def required_options(settings):
@@ -110,6 +111,8 @@ def required_options(settings):
         names.append("no-audio")
     else:
         names.append("audio-source")
+        if settings.audio_buffer:
+            names.append("audio-buffer")
         if settings.audio == "dup":
             names.append("audio-dup")
     if not settings.control:
@@ -143,6 +146,8 @@ def build_share_command(scrcpy_path, settings, serial=None):
         args.append("--audio-source=playback")
         if settings.audio == "dup":
             args.append("--audio-dup")
+    if settings.audio != "off" and settings.audio_buffer:
+        args.append(f"--audio-buffer={int(settings.audio_buffer)}")
     if not settings.control:
         args.append("--no-control")  # --stay-awake and --turn-screen-off need control
     else:

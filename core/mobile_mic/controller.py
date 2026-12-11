@@ -76,6 +76,10 @@ USB_TO_WIFI_STEPS = (
 )
 
 STREAMING_GRACE_S = 3.0
+FAILOVER_POLL_S = 1.0  # USB <-> Wi-Fi check while Wi-Fi backup is on
+STANDBY_RETRY_S = 15.0  # how often a missing Wi-Fi standby is retried
+TCPIP_SETTLE_S = 8.0  # adbd restarts after "adb tcpip": USB drops briefly
+QUICK_CONNECT_S = 3
 DEVICE_POLL_STREAMING_S = 5.0
 DEVICE_POLL_IDLE_S = 10.0
 METRICS_POLL_S = 2.0
@@ -106,8 +110,13 @@ class MobileMicController:
 
     def __init__(self, app_dir, settings, logger, on_settings_changed=None,
                  runner=run_hidden, popen=subprocess.Popen, clock=time.monotonic,
-                 adb_factory=AdbClient, sleep=None, router=route_process_output):
+                 adb_factory=AdbClient, sleep=None, router=route_process_output, announce=None):
         self.app_dir = app_dir
+        # Spoken alerts (gTTS) are optional: the GUI passes VoiceAlerts.say.
+        self.announce = announce or (lambda key: None)
+        # True while Screen Share or the Phone Webcam use the phone, so the
+        # Wi-Fi standby never restarts adbd under them.
+        self.extra_activity = lambda: False
         self._route = router
         self.logger = logger
         self.on_settings_changed = on_settings_changed
@@ -138,6 +147,10 @@ class MobileMicController:
         self._reconnect_attempt = 0
         self._next_device_poll = 0.0
         self._next_metrics = 0.0
+        self._next_failover = 0.0
+        self._next_standby_try = 0.0
+        self._failover_grace_until = 0.0
+        self._standby_announced = ""
         self._watchdog_misses = 0
         self._selected_serial = ""
 
@@ -163,6 +176,7 @@ class MobileMicController:
             "usb_status": "Not connected",
             "wireless_status": "Not connected",
             "tcpip_status": "Unknown",
+            "wifi_standby": "Off",
             "audio_codec": settings.audio_codec,
             "audio_buffer": settings.audio_buffer,
             "audio_source": settings.audio_source,
@@ -401,6 +415,10 @@ class MobileMicController:
 
     def _tick(self):
         now = self._clock()
+        if self._failover_active() and now >= self._next_failover and now >= self._failover_grace_until \
+                and self._state["device"].get("serial") and self._reconnect_at is None:
+            self._next_failover = now + FAILOVER_POLL_S
+            self._failover_check()
         process = self._process
         if process is not None:
             if self._state["state"] == STARTING and now - self._process_started_at >= STREAMING_GRACE_S:
@@ -410,6 +428,7 @@ class MobileMicController:
                               message="scrcpy is running; the audio signal itself is not measured",
                               next_retry_in=None)
                     self._log("info", "scrcpy audio session running")
+                    self.announce("mic_started")
             if now >= self._next_metrics:
                 self._sample_metrics()
                 self._next_metrics = now + METRICS_POLL_S
@@ -852,6 +871,7 @@ class MobileMicController:
                   streaming_since=None, next_retry_in=None, operation=None)
         if stopped:
             self._log("info", "Microphone stopped")
+            self.announce("mic_stopped")
         self._cancel.clear()
 
     def _cmd_restart_mic(self):
@@ -869,6 +889,9 @@ class MobileMicController:
         if not self._want_stream:
             return
         self._log("warning", f"scrcpy stopped unexpectedly (exit code {code})")
+        if self._failover_active() and self._failover_check():
+            return  # USB unplugged: already running again over Wi-Fi
+        self.announce("mic_error")
         if self.settings.auto_reconnect:
             self._want_connected = True
             self._schedule_reconnect("Audio stopped; reconnecting")
@@ -961,6 +984,7 @@ class MobileMicController:
             return device
         self._set(state=WAITING_AUTH, authorization="Unauthorized",
                   message="Unlock the phone and tap Allow on the USB debugging prompt")
+        self.announce("auth_needed")
         self._log("info", "Waiting for USB debugging authorization on the phone")
         timeout = max(AUTH_WAIT_S, int(self.settings.connection_timeout))
         if not self._wait_for(lambda devs: any(d.serial == device.serial and d.ready for d in devs), timeout):
@@ -1167,13 +1191,150 @@ class MobileMicController:
         self._on_connected(hit)
         return True
 
+    # ======================================================== USB / Wi-Fi
+    def _failover_active(self):
+        settings = self.settings
+        return bool(settings.wifi_failover) and settings.connection_mode in USB_FIRST_MODES and self.adb is not None
+
+    def _standby_address(self):
+        settings = self.settings
+        if not valid_host(settings.last_device_ip):
+            return ""
+        port = settings.last_connection_port if valid_port(settings.last_connection_port) else str(settings.tcpip_port)
+        return format_address(settings.last_device_ip, port)
+
+    def _phone_busy(self):
+        try:
+            extra = bool(self.extra_activity())
+        except Exception:
+            extra = False
+        return self._process is not None or extra
+
+    def _failover_check(self):
+        """USB first, Wi-Fi as a ready standby. Returns True when it switched.
+
+        - on USB and USB still there: keep the Wi-Fi standby connected
+        - on USB and USB gone: move to Wi-Fi at once (the microphone restarts on it)
+        - on Wi-Fi and the same phone is plugged in: move back to USB at once
+        """
+        serial = self._state["device"].get("serial", "")
+        if not serial or self.adb is None:
+            return False
+        try:
+            devices = self.adb.devices()
+        except AdbError:
+            return False
+        address = self._standby_address()
+        usb_ready = [d for d in devices if d.connection == "usb" and d.ready]
+        usb = next((d for d in usb_ready if d.serial == serial), None) or self._usb_for_remembered_phone(usb_ready)
+        wifi = next((d for d in devices if address and d.serial == address and d.ready), None)
+        if not is_wireless_serial(serial):
+            if usb is not None and usb.serial == serial:
+                self._keep_standby(usb, wifi, address)
+                return False
+            if usb is not None:  # same phone, new USB serial form
+                self._switch_to(usb, None, f"Using USB ADB ({usb.serial})")
+                return True
+            if wifi is None and address:
+                wifi = self._quick_connect(address)
+            if wifi is not None:
+                self._switch_to(wifi, "usb_lost_wifi", f"USB unplugged: switched to Wi-Fi ({wifi.serial})")
+                return True
+            self._set(wifi_standby="Not available")
+            self.announce("usb_lost_no_wifi")
+            self._log("warning", "USB unplugged and the Wi-Fi backup is not available")
+            return False
+        if usb is not None:
+            self._switch_to(usb, "usb_back", f"USB is back: switched to USB ADB ({usb.serial})")
+            return True
+        return False
+
+    def _switch_to(self, device, alert, message):
+        streaming = self._want_stream
+        self._log("info", message)
+        if streaming:
+            self._kill_process()  # the old transport's scrcpy; the new one starts right away
+        self._on_connected(device, announce=alert is None)
+        if alert:
+            self.announce(alert)
+        self._reconnect_at = None
+        self._reconnect_attempt = 0
+        self._watchdog_misses = 0
+        if streaming:
+            self._launch_scrcpy()
+
+    def _quick_connect(self, address):
+        """``adb connect`` to the remembered address and check it is our phone."""
+        try:
+            ok, output = self.adb.connect(address, timeout=QUICK_CONNECT_S)
+        except AdbError as error:
+            ok, output = False, str(error)
+        if not ok:
+            self._log("debug", f"Wi-Fi standby {address}: {(output or '').strip() or 'no answer'}")
+            return None
+        device = next((d for d in self._devices() if d.serial == address and d.ready), None)
+        if device is None:
+            return None
+        expected = self.settings.last_serialno
+        if expected:
+            actual = self.adb.getprop(address, "ro.serialno")
+            if actual and actual != expected:
+                self.adb.disconnect(address)
+                self._log("warning", f"{address} is a different phone; it is not used as the Wi-Fi backup")
+                return None
+        return device
+
+    def _keep_standby(self, usb, wifi, address):
+        if wifi is not None:
+            if self._standby_announced != wifi.serial:
+                self._standby_announced = wifi.serial
+                self._log("info", f"Wi-Fi backup ready at {wifi.serial}")
+                self.announce("wifi_ready")
+            self._set(wifi_standby=f"Ready ({wifi.serial})")
+            return
+        self._standby_announced = ""
+        now = self._clock()
+        if now < self._next_standby_try:
+            return
+        self._next_standby_try = now + STANDBY_RETRY_S
+        if address and self._quick_connect(address) is not None:
+            return  # reported as ready on the next check
+        if self._phone_busy():
+            # Turning TCP/IP on restarts adbd and would cut the running audio
+            # or screen: wait until the phone is idle.
+            self._set(wifi_standby="Waiting (phone in use)")
+            return
+        self._enable_standby(usb)
+
+    def _enable_standby(self, usb):
+        """Turn ADB TCP/IP on over the authorized USB cable (Wi-Fi backup is
+        on, so the user asked for it) and remember the address."""
+        settings = self.settings
+        ip = settings.last_device_ip if (valid_host(settings.last_device_ip) and not settings.auto_detect_ip) else ""
+        if not ip:
+            ip, _iface = self.adb.detect_ip(usb.serial)
+        if not ip:
+            self._set(wifi_standby="No Wi-Fi on the phone")
+            return
+        port = int(settings.tcpip_port)
+        accepted, output = self.adb.tcpip(usb.serial, port)
+        if not accepted:
+            self._set(wifi_standby="TCP/IP refused")
+            self._log("warning", f"Wi-Fi backup: adb tcpip {port}: {(output or '').strip()}")
+            return
+        self._log("info", f"Wi-Fi backup: ADB TCP/IP enabled on {ip}:{port}")
+        self._remember(last_device_ip=ip, last_connection_port=str(port), last_usb_serial=usb.serial)
+        self._failover_grace_until = self._clock() + TCPIP_SETTLE_S
+        self._next_standby_try = self._failover_grace_until  # connect right after adbd is back
+        self._set(wifi_standby="Connecting", tcpip_status=f"Enabled on port {port}")
+
     def _device_ready(self, serial):
         try:
             return any(d.serial == serial and d.ready for d in self.adb.devices())
         except AdbError:
             return False
 
-    def _on_connected(self, device):
+    def _on_connected(self, device, announce=True):
         details = self.adb.device_details(device.serial)
         host, port = split_address(device.serial)
         ip = host or details.get("ip", "")
@@ -1205,6 +1366,8 @@ class MobileMicController:
         self._next_device_poll = self._clock() + DEVICE_POLL_IDLE_S
         self._watchdog_misses = 0
         self._log("info", f"Connected: {info['name']} ({device.serial}), Android {info['android'] or '?'}")
+        if announce:
+            self.announce("wifi_connected" if wireless else "usb_connected")
         try:
             if info["android"] and int(info["android"].split(".")[0]) < 11:
                 self._log("warning", "Android 11 or newer is required for audio capture.")
@@ -1231,12 +1394,16 @@ class MobileMicController:
     def _launch_scrcpy(self):
         settings = self.settings
         device = self._state["device"]
-        args = build_command(self._state["scrcpy_path"], settings.audio(), self.capabilities, serial=device.get("serial"))
+        audio = settings.audio()
+        on_usb = bool(device.get("serial")) and not is_wireless_serial(device["serial"])
+        if on_usb:
+            audio = replace(audio, audio_buffer=settings.usb_audio_buffer)  # a cable needs almost no buffer
+        args = build_command(self._state["scrcpy_path"], audio, self.capabilities, serial=device.get("serial"))
         env = os.environ.copy()
         if self._state["adb_path"]:
             env["ADB"] = self._state["adb_path"]  # same adb as ours: no server restarts
         self._set(state=STARTING, message="Starting audio...", busy=False, command=display_command(args),
-                  audio_codec=settings.audio_codec, audio_buffer=settings.audio_buffer,
+                  audio_codec=settings.audio_codec, audio_buffer=audio.audio_buffer,
                   audio_source=settings.audio_source, error_reason="", last_error="")
         self._log("info", "Starting: " + display_command(args))
         try:
@@ -1292,6 +1459,8 @@ class MobileMicController:
                                         "Microphone to try again.")
             return
         delay = backoff_delay(self._reconnect_attempt)
+        if self._reconnect_attempt == 1:
+            self.announce("reconnecting")
         self._reconnect_at = self._clock() + delay
         self._log("info", f"{reason}. Retry {self._reconnect_attempt} in {delay} s")
         keep = self._state["state"] in (USB_SETUP_REQUIRED, WAITING_AUTH)
@@ -1334,15 +1503,19 @@ class MobileMicController:
         serial = self._state["device"].get("serial")
         if not serial or self.adb is None:
             return
+        if self._clock() < self._failover_grace_until:
+            return  # adbd is restarting after "adb tcpip"
         if self._device_ready(serial):
             self._watchdog_misses = 0
-            self._prefer_usb_when_idle(serial)
+            if not self._failover_active():
+                self._prefer_usb_when_idle(serial)
             return
         self._watchdog_misses += 1
         if self._watchdog_misses < WATCHDOG_MISSES:
             return
         self._watchdog_misses = 0
         self._log("warning", f"Device {serial} is no longer available")
+        self.announce("phone_lost")
         self._kill_process()
         self._set(authorization="Not connected")
         if self.settings.auto_reconnect and (self._want_stream or self._want_connected):

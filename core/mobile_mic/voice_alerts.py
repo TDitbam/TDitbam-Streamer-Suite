@@ -1,0 +1,122 @@
+"""Spoken alerts for the mobile features, using the program's gTTS voice.
+
+Every phrase is generated once with gTTS and cached as an MP3 in the app
+folder, so later alerts play instantly and also work offline. Playback uses
+its own pygame mixer channel (``mixer.Sound``), so it never stops the chat
+reader, which plays through ``mixer.music``.
+"""
+
+import hashlib
+import os
+import queue
+import threading
+import time
+
+# key -> (English, Thai)
+PHRASES = {
+    "usb_connected": ("Phone connected by USB", "เชื่อมต่อมือถือผ่าน USB แล้ว"),
+    "wifi_connected": ("Phone connected by Wi-Fi", "เชื่อมต่อมือถือผ่าน Wi-Fi แล้ว"),
+    "usb_lost_wifi": ("USB unplugged. Switched to Wi-Fi", "USB หลุด สลับไปใช้ Wi-Fi แล้ว"),
+    "usb_back": ("USB is back. Switched to USB", "USB กลับมาแล้ว สลับกลับไปใช้ USB"),
+    "usb_lost_no_wifi": ("USB unplugged. Wi-Fi is not available", "USB หลุด และใช้ Wi-Fi ไม่ได้"),
+    "phone_lost": ("Phone disconnected", "มือถือหลุดการเชื่อมต่อ"),
+    "reconnecting": ("Reconnecting to the phone", "กำลังเชื่อมต่อมือถือใหม่"),
+    "wifi_ready": ("Wi-Fi backup is ready", "Wi-Fi สำรองพร้อมใช้งาน"),
+    "auth_needed": ("Allow USB debugging on the phone", "กดอนุญาต USB debugging บนมือถือ"),
+    "mic_started": ("Microphone started", "เริ่มไมโครโฟนแล้ว"),
+    "mic_stopped": ("Microphone stopped", "หยุดไมโครโฟนแล้ว"),
+    "mic_error": ("Microphone error", "ไมโครโฟนมีปัญหา"),
+    "share_started": ("Screen share started", "เริ่มแชร์หน้าจอแล้ว"),
+    "share_stopped": ("Screen share stopped", "หยุดแชร์หน้าจอแล้ว"),
+    "share_error": ("Screen share error", "แชร์หน้าจอมีปัญหา"),
+    "camera_started": ("Phone camera started", "เริ่มกล้องมือถือแล้ว"),
+    "camera_stopped": ("Phone camera stopped", "หยุดกล้องมือถือแล้ว"),
+    "camera_error": ("Phone camera error", "กล้องมือถือมีปัญหา"),
+}
+REPEAT_GAP_S = 4.0  # the same alert is not repeated within this time
+
+
+def _default_synth(text, language, path):
+    from gtts import gTTS
+
+    gTTS(text=text, lang=language).save(path)
+
+
+def _default_play(path, stop_event):
+    from pygame import mixer
+
+    if not mixer.get_init():
+        mixer.init()
+    sound = mixer.Sound(path)
+    channel = sound.play()
+    while channel is not None and channel.get_busy() and not stop_event.is_set():
+        time.sleep(0.03)
+
+
+class VoiceAlerts:
+    def __init__(self, cache_dir, enabled=lambda: True, language=lambda: "th", log=None,
+                 synth=_default_synth, play=_default_play, clock=time.monotonic):
+        self.cache_dir = cache_dir
+        self._enabled = enabled
+        self._language = language
+        self._log = log or (lambda level, message: None)
+        self._synth = synth
+        self._play = play
+        self._clock = clock
+        self._queue = queue.Queue()
+        self._stop = threading.Event()
+        self._last = {}
+        self._thread = None
+        self.spoken = []  # keys actually played (for tests and diagnostics)
+
+    def text_for(self, key):
+        english, thai = PHRASES[key]
+        return thai if self._language() == "th" else english
+
+    def say(self, key):
+        """Queue alert ``key``; returns False when muted or a recent repeat."""
+        if key not in PHRASES or not self._enabled():
+            return False
+        now = self._clock()
+        if now - self._last.get(key, -REPEAT_GAP_S - 1) < REPEAT_GAP_S:
+            return False
+        self._last[key] = now
+        self._ensure_thread()
+        self._queue.put(key)
+        return True
+
+    def _ensure_thread(self):
+        if self._thread is None or not self._thread.is_alive():
+            self._thread = threading.Thread(target=self._run, name="mobile-voice-alerts", daemon=True)
+            self._thread.start()
+
+    def _path_for(self, key):
+        language = "th" if self._language() == "th" else "en"
+        text = self.text_for(key)
+        digest = hashlib.sha1(f"{language}|{text}".encode("utf-8")).hexdigest()[:16]
+        return os.path.join(self.cache_dir, f"{key}-{language}-{digest}.mp3"), text, language
+
+    def speak_now(self, key):
+        """Generate (if needed) and play one alert on the calling thread."""
+        path, text, language = self._path_for(key)
+        if not os.path.isfile(path):
+            os.makedirs(self.cache_dir, exist_ok=True)
+            partial = path + ".part"
+            self._synth(text, language, partial)
+            os.replace(partial, path)
+        self._play(path, self._stop)
+        self.spoken.append(key)
+
+    def _run(self):
+        while not self._stop.is_set():
+            try:
+                key = self._queue.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                self.speak_now(key)
+            except Exception as error:  # no internet for gTTS, no audio device...
+                self._log("warning", f"Voice alert '{key}' could not play: {error}")
+
+    def shutdown(self):
+        self._stop.set()

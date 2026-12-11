@@ -21,6 +21,7 @@ from core.mobile_mic import camera as phone_camera
 from core.mobile_mic import vbcable
 from core.mobile_mic.meter import AudioMeter, to_dbfs
 from core.mobile_mic.adb import valid_host, valid_port
+from core.mobile_mic.follow import PhoneProcessFollower
 from core.mobile_mic.dependencies import SCRCPY_REPOSITORY_URL, DependencyError, download_scrcpy, fetch_latest_asset
 from core.mobile_mic.process_utils import CREATE_NO_WINDOW
 from core.mobile_mic.scrcpy import (
@@ -90,6 +91,11 @@ class MobileMicFrame(ctk.CTkFrame):
         self._camera_choices = {}
         self._camera = phone_camera.PhoneCamera(self.controller.log,
                                                 on_change=lambda: self.app.call_in_ui(self._render_camera))
+        voice = getattr(app, "mobile_voice", None)
+        self._camera_follow = PhoneProcessFollower(
+            self._camera, lambda: (self.controller.snapshot().get("device") or {}).get("serial"),
+            self._start_camera_on, voice.say if voice else (lambda key: None),
+            ("camera_started", "camera_stopped", "camera_error"), log=self.controller.log)
         self.setup_ui()
         self._load_settings_into_widgets()
         self.refresh_audio_outputs()
@@ -360,6 +366,24 @@ class MobileMicFrame(ctk.CTkFrame):
             ("Minimize to System Tray", self.app.minimize_to_tray, self.app.save_app_settings),
             ("Launch with Windows", self.app.run_on_startup, self.app.save_app_settings),
         ))
+        ctk.CTkLabel(inner, text="USB first, Wi-Fi backup", font=self.app.bold_font).pack(anchor="w", pady=(10, 0))
+        self.var_failover = ctk.BooleanVar()
+        self.var_voice = ctk.BooleanVar()
+        self._checkbox_grid(inner, (
+            ("Wi-Fi backup when USB is unplugged", self.var_failover, self._on_failover_toggled),
+            ("Voice alerts (gTTS)", self.var_voice, self._on_toggle),
+        ))
+        usb_row = ctk.CTkFrame(inner, fg_color="transparent")
+        usb_row.pack(fill="x", pady=(6, 0))
+        ctk.CTkLabel(usb_row, text="USB Audio Buffer (ms)", font=self.app.default_font).pack(side="left")
+        self.entry_usb_buffer = ctk.CTkEntry(usb_row, width=70, height=30, font=self.app.default_font, justify="center")
+        self.entry_usb_buffer.pack(side="right")
+        self.entry_usb_buffer.bind("<Return>", lambda _e: self._commit_usb_buffer())
+        self.entry_usb_buffer.bind("<FocusOut>", lambda _e: self._commit_usb_buffer())
+        self._note(inner, "USB is always used first. With Wi-Fi backup on, the phone stays reachable over Wi-Fi "
+                          "(ADB TCP/IP is turned on over USB while the phone is idle): when the cable is pulled the "
+                          "microphone, Screen Share and Phone Webcam move to Wi-Fi at once, and back to USB when it "
+                          "returns. USB uses its own small audio buffer; Wi-Fi uses the Audio Buffer above.")
         limit_row = ctk.CTkFrame(inner, fg_color="transparent")
         limit_row.pack(fill="x", pady=(8, 0))
         ctk.CTkLabel(limit_row, text="Max Reconnect Attempts (0 = no limit)", font=self.app.default_font).pack(side="left")
@@ -521,7 +545,7 @@ class MobileMicFrame(ctk.CTkFrame):
         self.status = self._info_grid(inner, (
             ("adb", "ADB Server Status"), ("authorization", "Device Authorization"),
             ("usb", "USB Connection Status"), ("wireless", "Wireless Connection Status"),
-            ("tcpip", "TCP/IP Activation Status"), ("ip", "Device IP Address"), ("port", "Connection Port"),
+            ("tcpip", "TCP/IP Activation Status"), ("standby", "Wi-Fi Backup"), ("ip", "Device IP Address"), ("port", "Connection Port"),
             ("scrcpy", "scrcpy Process Status"), ("output", "scrcpy Output Device"), ("signal", "Audio Signal"),
             ("vbcable", "VB-CABLE Status"), ("cable_in", "Audio Output Device"), ("cable_out", "Audio Input Device"),
             ("source", "Audio Source"),
@@ -580,6 +604,9 @@ class MobileMicFrame(ctk.CTkFrame):
         self._set_entry(self.entry_tcpip_port, str(s.tcpip_port))
         self._set_entry(self.entry_timeout, str(s.connection_timeout))
         self._set_entry(self.entry_reconnect_limit, str(s.reconnect_max_attempts))
+        self.var_failover.set(s.wifi_failover)
+        self.var_voice.set(s.voice_alerts)
+        self._set_entry(self.entry_usb_buffer, str(s.usb_audio_buffer))
         self._fill_camera_menus()
         self._set_entry(self.entry_pair_ip, s.last_device_ip)
         if s.connection_mode == "pairing":
@@ -701,8 +728,28 @@ class MobileMicFrame(ctk.CTkFrame):
             remember_device=self.var_remember.get(),
             remember_ip=self.var_remember_ip.get(),
             auto_detect_ip=self.var_auto_detect_ip.get(),
+            voice_alerts=self.var_voice.get(),
         )
         self._commit(settings.privacy_filtered())
+
+    def _on_failover_toggled(self):
+        if self.var_failover.get() and not self._confirm_tcpip_security():
+            self.var_failover.set(False)
+            return
+        self._commit(replace(self.controller.settings, wifi_failover=bool(self.var_failover.get())))
+        if self.var_failover.get():
+            self.controller.log("info", "Wi-Fi backup on: USB first, Wi-Fi when the cable is unplugged.")
+
+    def _standby_text(self, value):
+        if value.startswith("Ready ("):
+            return self.app.tr("Wi-Fi backup ready") + value[5:]
+        return self.app.tr(value)
+
+    def _commit_usb_buffer(self):
+        value = clamp_buffer(self.entry_usb_buffer.get() or self.controller.settings.usb_audio_buffer)
+        self._set_entry(self.entry_usb_buffer, str(value))
+        if value != self.controller.settings.usb_audio_buffer:
+            self._commit(replace(self.controller.settings, usb_audio_buffer=value))
 
     def _refresh_option_lists(self, force=False, snapshot=None):
         snapshot = snapshot or self.controller.snapshot()
@@ -1013,12 +1060,19 @@ class MobileMicFrame(ctk.CTkFrame):
         if not scrcpy_path or not serial:
             messagebox.showinfo(self.app.tr("Phone Webcam"), self.app.tr("Connect the phone first."), parent=self)
             return
-        settings, capabilities = self._camera_settings(), self.controller.capabilities
         self.btn_camera_start.configure(state="disabled")
-        threading.Thread(target=lambda: self._camera.start(scrcpy_path, adb_path, serial, settings, capabilities),
-                         name="phone-camera-start", daemon=True).start()
+        self._camera_follow.started()
+        threading.Thread(target=lambda: self._start_camera_on(serial), name="phone-camera-start", daemon=True).start()
+
+    def _start_camera_on(self, serial):
+        scrcpy_path, adb_path, _serial = self._camera_target()
+        return self._camera.start(scrcpy_path, adb_path, serial, self._camera_settings(), self.controller.capabilities)
+
+    def phone_busy(self):
+        return self._camera.active
 
     def stop_camera(self):
+        self._camera_follow.stopped()
         threading.Thread(target=self._camera.stop, name="phone-camera-stop", daemon=True).start()
 
     def open_obs(self):
@@ -1258,6 +1312,7 @@ class MobileMicFrame(ctk.CTkFrame):
     def _tick(self):
         self._after_id = None
         visible = self.app._current_page == "mobilemic" and self.app._window_visible
+        self._camera_follow.poll()  # also while hidden: follow USB <-> Wi-Fi
         metering = self._update_meter(visible and self.controller.is_mic_active())
         if visible:
             now = time.monotonic()
@@ -1357,7 +1412,7 @@ class MobileMicFrame(ctk.CTkFrame):
         source = dict(AUDIO_SOURCES).get(s["audio_source"], s["audio_source"])
         status = {
             "adb": tr(s["adb_status"]), "authorization": tr(s["authorization"]) if s["authorization"] else "—",
-            "usb": tr(s["usb_status"]), "wireless": tr(s["wireless_status"]), "tcpip": tr(s["tcpip_status"]),
+            "usb": tr(s["usb_status"]), "wireless": tr(s["wireless_status"]), "tcpip": tr(s["tcpip_status"]), "standby": self._standby_text(s.get("wifi_standby", "Off")),
             "ip": device.get("ip") or "—", "port": device.get("port") or "—",
             "scrcpy": tr(s["scrcpy_status"]),
             "output": tr(s["output_route"]) if s["output_route"] else tr("Not set by Streamer Suite"),
@@ -1403,6 +1458,7 @@ class MobileMicFrame(ctk.CTkFrame):
 
     def shutdown(self):
         self._meter.shutdown()
+        self._camera_follow.stopped()
         self._camera.stop()
         if self._after_id is not None:
             try:

@@ -709,3 +709,20 @@ THAI.update({
     'Allow USB debugging on the phone, then try again.': 'กดอนุญาต USB debugging บนมือถือ แล้วลองใหม่',
     'The phone cannot encode this size. Choose a lower resolution.': 'มือถือเข้ารหัสภาพขนาดนี้ไม่ได้ เลือกความละเอียดที่ต่ำลง',
 })
+
+# USB first, Wi-Fi backup, voice alerts
+THAI.update({
+    'USB first, Wi-Fi backup': 'USB ก่อน, Wi-Fi สำรอง',
+    'Wi-Fi backup when USB is unplugged': 'สลับไป Wi-Fi เมื่อ USB หลุด',
+    'Voice alerts (gTTS)': 'เสียงแจ้งเตือน (gTTS)',
+    'USB Audio Buffer (ms)': 'บัฟเฟอร์เสียงตอนใช้ USB (ms)',
+    'USB is always used first. With Wi-Fi backup on, the phone stays reachable over Wi-Fi (ADB TCP/IP is turned on over USB while the phone is idle): when the cable is pulled the microphone, Screen Share and Phone Webcam move to Wi-Fi at once, and back to USB when it returns. USB uses its own small audio buffer; Wi-Fi uses the Audio Buffer above.': 'ใช้ USB ก่อนเสมอ ถ้าเปิด "สลับไป Wi-Fi เมื่อ USB หลุด" มือถือจะต่อ Wi-Fi สำรองไว้ด้วย (เปิด ADB TCP/IP ผ่าน USB ตอนที่มือถือว่าง) เมื่อดึงสายออก ไมโครโฟน แชร์หน้าจอ และเว็บแคม จะย้ายไปใช้ Wi-Fi ทันที และกลับมาใช้ USB เมื่อเสียบสายกลับ ตอนใช้ USB จะใช้บัฟเฟอร์เสียงขนาดเล็กของ USB ส่วน Wi-Fi ใช้บัฟเฟอร์เสียงด้านบน',
+    'Wi-Fi Backup': 'Wi-Fi สำรอง',
+    'Off': 'ปิด',
+    'Not available': 'ใช้ไม่ได้',
+    'Waiting (phone in use)': 'รอ (มือถือกำลังใช้งาน)',
+    'No Wi-Fi on the phone': 'มือถือไม่ได้ต่อ Wi-Fi',
+    'TCP/IP refused': 'มือถือไม่ยอมเปิด TCP/IP',
+    'Connecting': 'กำลังเชื่อมต่อ',
+    'Wi-Fi backup ready': 'Wi-Fi สำรองพร้อม',
+})

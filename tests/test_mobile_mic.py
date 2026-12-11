@@ -26,6 +26,8 @@ from core.mobile_mic import controller as ctl
 from core.mobile_mic import dependencies as deps
 from core.mobile_mic import scrcpy
 from core.mobile_mic import screen_share as share
+from core.mobile_mic import voice_alerts
+from core.mobile_mic.follow import PhoneProcessFollower
 from core.mobile_mic.adb import AdbDevice, MdnsService
 from core.mobile_mic.process_utils import CommandResult
 from core.mobile_mic.settings import DEFAULTS, SECTION, load_settings, migrate, store_settings
@@ -192,7 +194,7 @@ class ScrcpyTests(unittest.TestCase):
         self.assertNotIn("--require-audio", opus)
 
     def test_clamping(self):
-        self.assertEqual(scrcpy.clamp_buffer(5), 20)
+        self.assertEqual(scrcpy.clamp_buffer(5), 10)
         self.assertEqual(scrcpy.clamp_buffer(5000), 1000)
         self.assertEqual(scrcpy.clamp_buffer(204), 200)
         self.assertEqual(scrcpy.clamp_output_buffer(0), 1)
@@ -783,8 +785,9 @@ class ReconnectTests(ControllerTestBase):
         self.assertEqual([ctl.backoff_delay(n) for n in range(1, 9)], [1, 2, 5, 10, 20, 30, 30, 30])
 
     def test_crash_reconnects_with_same_audio_settings(self):
-        self.make(audio_codec="flac", audio_buffer=500)
+        self.make(audio_codec="flac", audio_buffer=500, usb_audio_buffer=30)
         self.run_cmd("start_mic")
+        self.assertIn("--audio-buffer=30", self.processes[0].args, "USB uses the USB buffer")
         self.processes[0].crash(1)
         self.drain_exit()
         self.assertEqual(self.c.snapshot()["state"], ctl.RECONNECTING)
@@ -792,7 +795,7 @@ class ReconnectTests(ControllerTestBase):
         self.c._tick()
         self.assertEqual(len(self.processes), 2)
         self.assertIn("--audio-codec=flac", self.processes[1].args)
-        self.assertIn("--audio-buffer=500", self.processes[1].args)
+        self.assertIn("--audio-buffer=30", self.processes[1].args)
         self.assertEqual(self.c.snapshot()["reconnect_count"], 1)
 
     def test_stop_cancels_reconnect(self):
@@ -1332,6 +1335,271 @@ class ScreenShareTests(unittest.TestCase):
         self.assertEqual((bad.share_max_size, bad.share_fps, bad.share_bitrate, bad.share_audio, bad.share_output_id),
                          (1920, 60, 8, "output", ""))
         self.assertEqual(replace(DEFAULTS, share_max_size=0).normalized().share_max_size, 0)
+
+
+class FailoverTests(ControllerTestBase):
+    WIFI = "192.168.1.39:5555"
+
+    def setup_failover(self, usb=True, wifi=True, **extra):
+        phone = FakePhone(usb=usb)
+        if wifi:
+            phone.tcpip_port = 5555
+            phone.wireless_connected.add(self.WIFI)
+        values = dict(connection_mode="usb_tcpip", wifi_failover=True, last_device_ip="192.168.1.39",
+                      last_connection_port="5555", last_usb_serial="USB123", last_serialno="SERIALNO1",
+                      audio_buffer=200)
+        values.update(extra)
+        self.make(phone, **values)
+        self.alerts = []
+        self.c.announce = self.alerts.append
+        return phone
+
+    def tick_failover(self):
+        self.clock.now += ctl.FAILOVER_POLL_S
+        self.c._tick()
+
+    def test_usb_unplugged_moves_microphone_to_wifi_at_once(self):
+        phone = self.setup_failover()
+        self.run_cmd("start_mic")
+        self.assertIn("-s", self.processes[0].args)
+        self.assertEqual(self.processes[0].args[2], "USB123")
+        self.assertIn("--audio-buffer=10", self.processes[0].args, "USB uses 10 ms")
+        phone.usb_attached = False
+        self.tick_failover()
+        self.assertEqual(self.c.snapshot()["device"]["serial"], self.WIFI)
+        self.assertEqual(len(self.processes), 2)
+        self.assertEqual(self.processes[1].args[2], self.WIFI)
+        self.assertIn("--audio-buffer=200", self.processes[1].args, "Wi-Fi keeps the normal buffer")
+        self.assertIsNotNone(self.processes[0].returncode, "the USB scrcpy was stopped")
+        self.assertIn("usb_lost_wifi", self.alerts)
+
+    def test_usb_back_moves_microphone_to_usb_at_once(self):
+        phone = self.setup_failover(usb=False)
+        self.run_cmd("start_mic")
+        self.assertEqual(self.processes[0].args[2], self.WIFI)
+        phone.usb_attached = True
+        self.tick_failover()
+        self.assertEqual(self.c.snapshot()["device"]["serial"], "USB123")
+        self.assertEqual(self.processes[-1].args[2], "USB123")
+        self.assertIn("--audio-buffer=10", self.processes[-1].args)
+        self.assertIn("usb_back", self.alerts)
+
+    def test_scrcpy_exit_after_unplug_restarts_on_wifi_without_waiting(self):
+        phone = self.setup_failover()
+        self.run_cmd("start_mic")
+        phone.usb_attached = False
+        self.processes[0].crash(1)
+        self.drain_exit()
+        self.assertNotEqual(self.c.snapshot()["state"], ctl.RECONNECTING)
+        self.assertEqual(self.processes[-1].args[2], self.WIFI)
+        self.assertNotIn("mic_error", self.alerts)
+
+    def test_standby_turns_tcpip_on_only_while_idle(self):
+        phone = self.setup_failover(wifi=False, last_device_ip="", last_connection_port="")
+        self.c._on_connected(phone.devices()[0])
+        self.c._want_connected = True
+        self.c._process = FakeProcess()  # microphone running
+        self.tick_failover()
+        self.assertFalse(any(call[0] == "tcpip" for call in phone.calls), "never cut a running stream")
+        self.assertEqual(self.c.snapshot()["wifi_standby"], "Waiting (phone in use)")
+        self.c._process = None
+        self.clock.now += ctl.STANDBY_RETRY_S
+        self.tick_failover()
+        self.assertIn(("tcpip", "USB123", 5555), phone.calls)
+        self.clock.now += ctl.TCPIP_SETTLE_S
+        self.tick_failover()
+        self.tick_failover()
+        self.assertIn(("connect", self.WIFI), phone.calls)
+        self.assertEqual(self.c.snapshot()["wifi_standby"], f"Ready ({self.WIFI})")
+        self.assertIn("wifi_ready", self.alerts)
+        self.assertEqual(self.c.snapshot()["device"]["serial"], "USB123", "still on USB")
+
+    def test_screen_share_counts_as_busy(self):
+        phone = self.setup_failover(wifi=False, last_device_ip="", last_connection_port="")
+        self.c._on_connected(phone.devices()[0])
+        self.c.extra_activity = lambda: True
+        self.tick_failover()
+        self.assertFalse(any(call[0] == "tcpip" for call in phone.calls))
+
+    def test_without_wifi_backup_nothing_switches(self):
+        phone = self.setup_failover(wifi_failover=False)
+        self.run_cmd("start_mic")
+        phone.usb_attached = False
+        self.tick_failover()
+        self.assertEqual(self.c.snapshot()["device"]["serial"], "USB123")
+        self.assertEqual(len(self.processes), 1)
+
+    def test_no_wifi_available_is_announced(self):
+        phone = self.setup_failover(wifi=False)
+        phone.refuse = True
+        self.run_cmd("start_mic")
+        phone.usb_attached = False
+        self.tick_failover()
+        self.assertIn("usb_lost_no_wifi", self.alerts)
+        self.assertEqual(self.c.snapshot()["wifi_standby"], "Not available")
+
+    def test_mic_events_are_announced(self):
+        self.setup_failover()
+        self.run_cmd("start_mic")
+        self.clock.now += ctl.STREAMING_GRACE_S
+        self.c._tick()
+        self.run_cmd("stop_mic")
+        self.assertIn("usb_connected", self.alerts)
+        self.assertIn("mic_started", self.alerts)
+        self.assertIn("mic_stopped", self.alerts)
+
+
+class VoiceAlertTests(unittest.TestCase):
+    def make(self, language="th", enabled=True):
+        self.dir = tempfile.mkdtemp()
+        self.synth_calls, self.played = [], []
+        self.now = [100.0]
+
+        def synth(text, lang, path):
+            self.synth_calls.append((text, lang))
+            with open(path, "wb") as handle:
+                handle.write(b"mp3")
+
+        alerts = voice_alerts.VoiceAlerts(self.dir, enabled=lambda: enabled, language=lambda: language,
+                                          synth=synth, play=lambda path, _stop: self.played.append(path),
+                                          clock=lambda: self.now[0])
+        return alerts
+
+    def test_thai_phrase_cached_and_played(self):
+        alerts = self.make()
+        alerts.speak_now("usb_lost_wifi")
+        alerts.speak_now("usb_lost_wifi")
+        self.assertEqual(self.synth_calls, [("USB หลุด สลับไปใช้ Wi-Fi แล้ว", "th")], "generated once, then cached")
+        self.assertEqual(len(self.played), 2)
+
+    def test_english_and_repeat_gap(self):
+        alerts = self.make(language="en")
+        self.assertEqual(alerts.text_for("usb_back"), "USB is back. Switched to USB")
+        alerts._ensure_thread = lambda: None
+        self.assertTrue(alerts.say("usb_back"))
+        self.assertFalse(alerts.say("usb_back"), "no repeat within the gap")
+        self.now[0] += voice_alerts.REPEAT_GAP_S + 0.1
+        self.assertTrue(alerts.say("usb_back"))
+        self.assertFalse(alerts.say("unknown_key"))
+
+    def test_muted(self):
+        alerts = self.make(enabled=False)
+        self.assertFalse(alerts.say("mic_started"))
+
+    def test_worker_plays_queued_alert(self):
+        alerts = self.make()
+        alerts.say("mic_started")
+        self.assertTrue(_wait_for(lambda: alerts.spoken == ["mic_started"]))
+        alerts.shutdown()
+
+    def test_every_phrase_has_both_languages(self):
+        for key, (english, thai) in voice_alerts.PHRASES.items():
+            self.assertTrue(english and thai, key)
+
+
+class _FollowProcess:
+    TITLE = "Screen Share"
+
+    def __init__(self):
+        self.state = phone_camera.STOPPED
+        self.active = False
+        self.serial = None
+        self.exit_code = None
+        self.starts = []
+        self.stops = 0
+        self.broken = False
+
+    def start_on(self, serial):
+        self.starts.append(serial)
+        if self.broken:
+            self.state, self.exit_code = phone_camera.FAILED, 1
+            return False
+        self.serial, self.active, self.state, self.exit_code = serial, True, phone_camera.RUNNING, None
+        return True
+
+    def stop(self):
+        self.stops += 1
+        self.active, self.state, self.exit_code = False, phone_camera.STOPPED, 1
+
+    def drop(self, code):
+        self.active, self.exit_code = False, code
+        self.state = phone_camera.STOPPED if code == 0 else phone_camera.FAILED
+
+
+class FollowerTests(unittest.TestCase):
+    def make(self):
+        self.proc = _FollowProcess()
+        self.serial = ["USB123"]
+        self.alerts = []
+        self.now = [0.0]
+        follower = PhoneProcessFollower(self.proc, lambda: self.serial[0], self.proc.start_on, self.alerts.append,
+                                        ("share_started", "share_stopped", "share_error"), clock=lambda: self.now[0])
+        return follower
+
+    def settle(self, follower):
+        self.now[0] += 4
+        follower.poll()
+        self.assertTrue(_wait_for(lambda: not follower._busy.locked()))
+        follower.poll()
+
+    def test_moves_to_the_new_transport(self):
+        follower = self.make()
+        follower.started()
+        self.proc.start_on("USB123")
+        follower.poll()
+        self.serial[0] = "192.168.1.39:5555"
+        self.settle(follower)
+        self.assertEqual(self.proc.starts, ["USB123", "192.168.1.39:5555"])
+        self.assertEqual(self.proc.stops, 1)
+        self.assertIn("share_started", self.alerts)
+        self.assertNotIn("share_stopped", self.alerts, "a move is not a stop")
+
+    def test_restarts_after_the_cable_is_pulled(self):
+        follower = self.make()
+        follower.started()
+        self.proc.start_on("USB123")
+        follower.poll()
+        self.proc.drop(2)  # scrcpy: device disconnected
+        self.serial[0] = "192.168.1.39:5555"
+        self.settle(follower)
+        self.assertEqual(self.proc.starts[-1], "192.168.1.39:5555")
+
+    def test_window_closed_by_user_stays_closed(self):
+        follower = self.make()
+        follower.started()
+        self.proc.start_on("USB123")
+        follower.poll()
+        self.proc.drop(0)
+        self.settle(follower)
+        self.assertEqual(self.proc.starts, ["USB123"])
+        self.assertFalse(follower.want)
+        self.assertIn("share_stopped", self.alerts)
+
+    def test_user_stop_is_announced_and_not_restarted(self):
+        follower = self.make()
+        follower.started()
+        self.proc.start_on("USB123")
+        follower.poll()
+        follower.stopped()
+        self.proc.stop()
+        self.settle(follower)
+        self.assertEqual(self.proc.starts, ["USB123"])
+        self.assertIn("share_stopped", self.alerts)
+
+    def test_gives_up_and_announces_error(self):
+        follower = self.make()
+        follower.started()
+        self.proc.broken = True  # never comes up
+        self.proc.state = phone_camera.FAILED
+        for _ in range(follower_module_max() + 2):
+            self.settle(follower)
+        self.assertFalse(follower.want)
+        self.assertIn("share_error", self.alerts)
+
+
+def follower_module_max():
+    from core.mobile_mic import follow
+    return follow.MAX_RETRIES
 
 
 if __name__ == "__main__":

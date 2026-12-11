@@ -16,6 +16,8 @@ from core.app_logger import get_app_dir
 from core.mobile_mic import audio_devices
 from core.mobile_mic import camera as phone_camera
 from core.mobile_mic import screen_share as share
+from core.mobile_mic.adb import is_wireless_serial
+from core.mobile_mic.follow import PhoneProcessFollower
 from core.mobile_mic.camera import FAILED, RUNNING, STARTING
 
 from .mobile_mic_frame import MobileMicFrame
@@ -46,6 +48,10 @@ class ScreenShareFrame(ctk.CTkFrame):
         self._after_id = None
         self._outputs = {}
         self._share = share.ScreenShare(self.controller.log, on_change=lambda: self.app.call_in_ui(self._render))
+        voice = getattr(app, "mobile_voice", None)
+        self._follow = PhoneProcessFollower(
+            self._share, self._current_serial, self._start_on, voice.say if voice else (lambda key: None),
+            ("share_started", "share_stopped", "share_error"), log=self.controller.log)
         self.setup_ui()
         self._fill_menus()
         self.refresh_outputs()
@@ -213,27 +219,40 @@ class ScreenShareFrame(ctk.CTkFrame):
         device = snap.get("device") or {}
         return snap.get("scrcpy_path"), snap.get("adb_path"), device.get("serial"), device
 
+    def _current_serial(self):
+        return (self.controller.snapshot().get("device") or {}).get("serial")
+
+    def phone_busy(self):
+        return self._share.active
+
     def start_share(self):
-        scrcpy_path, adb_path, serial, _device = self._target()
+        scrcpy_path, _adb_path, serial, _device = self._target()
         if not scrcpy_path or not serial:
             if messagebox.askyesno(self.app.tr("Screen Share"),
                                    self.app.tr("Connect the phone first. Open the Mobile Microphone page now?"),
                                    parent=self):
                 self.app.show_frame("mobilemic")
             return
-        settings, capabilities = self._settings(), self.controller.capabilities
         self.btn_start.configure(state="disabled")
+        self._follow.started()
+        threading.Thread(target=lambda: self._start_on(serial), name="screen-share-start", daemon=True).start()
 
-        def worker():
-            path = share.private_scrcpy(scrcpy_path, private_scrcpy_dir())
-            if path == scrcpy_path:
-                self.controller.log("warning", "Screen Share uses the shared scrcpy.exe: its sound output may follow "
-                                               "the microphone's output setting.")
-            self._share.start(path, adb_path, serial, settings, capabilities)
-
-        threading.Thread(target=worker, name="screen-share-start", daemon=True).start()
+    def _start_on(self, serial):
+        """Start on ``serial`` (helper thread). USB gets the small USB audio buffer."""
+        scrcpy_path, adb_path, _serial, _device = self._target()
+        if not scrcpy_path:
+            return False
+        settings = self._settings()
+        if not is_wireless_serial(serial):
+            settings = replace(settings, audio_buffer=self.controller.settings.usb_audio_buffer)
+        path = share.private_scrcpy(scrcpy_path, private_scrcpy_dir())
+        if path == scrcpy_path:
+            self.controller.log("warning", "Screen Share uses the shared scrcpy.exe: its sound output may follow "
+                                           "the microphone's output setting.")
+        return self._share.start(path, adb_path, serial, settings, self.controller.capabilities)
 
     def stop_share(self):
+        self._follow.stopped()
         threading.Thread(target=self._share.stop, name="screen-share-stop", daemon=True).start()
 
     def apply_output(self):
@@ -300,15 +319,17 @@ class ScreenShareFrame(ctk.CTkFrame):
     def _tick(self):
         self._after_id = None
         visible = self.app._current_page == "screenshare" and self.app._window_visible
+        self._follow.poll()  # also while hidden: follow USB <-> Wi-Fi
         if visible:
             self._render()
-        self._schedule_tick(1000 if visible else 2000)
+        self._schedule_tick(1000)
 
     def apply_language(self):
         self._fill_menus()
         self._render()
 
     def shutdown(self):
+        self._follow.stopped()
         self._share.stop()
         if self._after_id is not None:
             try:
