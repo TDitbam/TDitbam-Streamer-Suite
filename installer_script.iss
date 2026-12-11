@@ -1,5 +1,5 @@
 #define MyAppName "TDitbam Streamer Suite"
-#define MyAppVersion "3.8.3"
+#define MyAppVersion "3.8.4"
 #define MyAppPublisher "Tditbam"
 #define MyAppURL "https://github.com/TDitbam/TDitbam-Streamer-Suite"
 #define MyAppExeName "StreamerSuite.exe"
@@ -26,6 +26,8 @@ Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=admin
+; Never fall back to a per-user (non-admin) install: the app needs admin rights.
+PrivilegesRequiredOverridesAllowed=
 ; The PyInstaller build is 64-bit, so install it under Program Files, not (x86).
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -64,7 +66,10 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\third_party\vbcable\VBCABLE_Setup_x64.exe"; Parameters: "-i -h"; WorkingDir: "{app}\third_party\vbcable"; StatusMsg: "Installing VB-CABLE Virtual Audio Driver (VB-Audio Software)..."; Tasks: vbcable; Flags: waituntilterminated; Check: VbCableSignatureOk; AfterInstall: VbCableAfterInstall
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; StreamerSuite.exe requires administrator rights. A postinstall entry runs as the
+; original (non-elevated) user by default, which fails with error 740, so it is
+; started with the installer's own administrator rights instead.
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [Dirs]
 Name: "{app}\logs"
