@@ -108,6 +108,12 @@ class SettingsFrame(ctk.CTkFrame):
         )
         self._switch_row(
             behavior_inner,
+            "Always run as administrator",
+            "Start with admin rights every time. Off: Streamer Suite asks only when a feature needs them (Optimizer, CPU Stability, Windows startup).",
+            self.app.run_as_admin,
+        )
+        self._switch_row(
+            behavior_inner,
             "Windows Notifications",
             "Show tray notifications for important service events.",
             self.app.windows_notifications,

@@ -725,4 +725,12 @@ THAI.update({
     'TCP/IP refused': 'มือถือไม่ยอมเปิด TCP/IP',
     'Connecting': 'กำลังเชื่อมต่อ',
     'Wi-Fi backup ready': 'Wi-Fi สำรองพร้อม',
+    'Administrator rights needed': 'ต้องใช้สิทธิ์ผู้ดูแลระบบ',
+    '{feature} needs administrator rights. Restart Streamer Suite as administrator now?': '{feature} ต้องใช้สิทธิ์ผู้ดูแลระบบ (admin) เปิด Streamer Suite ใหม่ด้วยสิทธิ์ admin ตอนนี้ไหม?',
+    'Windows did not start Streamer Suite as administrator. The app keeps running as a normal user.': 'Windows ไม่ได้เปิด Streamer Suite ด้วยสิทธิ์ admin โปรแกรมจะทำงานต่อแบบผู้ใช้ทั่วไป',
+    'Always run as administrator': 'เปิดด้วยสิทธิ์ผู้ดูแลระบบเสมอ',
+    'Start with admin rights every time. Off: Streamer Suite asks only when a feature needs them (Optimizer, CPU Stability, Windows startup).': 'ขอสิทธิ์ admin ทุกครั้งที่เปิด ถ้าปิดไว้ โปรแกรมจะขอเฉพาะตอนใช้ฟีเจอร์ที่ต้องใช้ (Optimizer, CPU Stability, เปิดพร้อม Windows)',
+    'Windows startup': 'เปิดพร้อม Windows',
+    'CPU Stability': 'CPU Stability',
+    'Skipping C:\\Windows\\Temp (needs administrator rights)': 'ข้าม C:\\Windows\\Temp (ต้องใช้สิทธิ์ admin)',
 })

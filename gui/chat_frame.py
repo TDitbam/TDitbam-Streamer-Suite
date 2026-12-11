@@ -467,8 +467,8 @@ class ChatFrame(ctk.CTkFrame):
             try:
                 with open(profanity_file, "r", encoding="utf-8") as file:
                     self.app.textbox_filter.insert("1.0", file.read())
-            except Exception:
-                pass
+            except (OSError, UnicodeDecodeError) as error:
+                self.app.logger.warning("Could not load the bad-words list %s: %s", profanity_file, error)
 
         ctk.CTkButton(
             self.scroll,

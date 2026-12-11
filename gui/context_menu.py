@@ -81,7 +81,7 @@ class ContextMenu:
                 widget.delete(0, "end")
                 
             widget.configure(state=old_state)
-        except Exception:
+        except (tk.TclError, ValueError, AttributeError):
             try:
                 target = ContextMenu._get_internal_widget(widget)
                 target.configure(state="normal")
@@ -90,5 +90,5 @@ class ContextMenu:
                         target.delete("1.0", "end")
                     else:
                         target.delete(0, "end")
-            except:
-                pass
+            except (tk.TclError, AttributeError):
+                pass  # not an editable widget
