@@ -30,6 +30,9 @@ from .dependencies import locate_adb, locate_scrcpy, verify_scrcpy_files
 from .process_utils import CREATE_NO_WINDOW, run_hidden
 from .scrcpy import WIRELESS_MODES, build_command, detect_capabilities, display_command, hint_for_line, validate_settings
 
+# Modes that use USB ADB first and Wi-Fi only as the fallback.
+USB_FIRST_MODES = ("usb", "auto", "usb_tcpip")
+
 DISCONNECTED = "Disconnected"
 DETECTING = "Detecting Device"
 WAITING_AUTH = "Waiting for Authorization"
@@ -1051,33 +1054,46 @@ class MobileMicController:
         def ready(serial):
             return next((d for d in devices if serial and d.serial == serial and d.ready), None)
 
-        # 1. Already connected (adb or mDNS auto-connect brought it back).
-        for serial in (self._selected_serial, settings.last_device_serial):
-            hit = ready(serial)
-            if hit and (mode == "auto" or (mode == "usb") == (hit.connection == "usb")):
-                self._on_connected(hit)
-                return True
+        usb_first = mode in USB_FIRST_MODES
 
-        # 2. USB.
-        if mode in ("usb", "auto"):
+        def already_connected():
+            # adb or mDNS auto-connect brought it back.
+            for serial in (self._selected_serial, settings.last_device_serial):
+                hit = ready(serial)
+                if hit and (mode == "auto" or (mode == "usb") == (hit.connection == "usb")):
+                    return hit
+            return None
+
+        # 1. USB ADB first (USB, Auto and USB to Wi-Fi modes): a cable beats Wi-Fi.
+        if usb_first:
             usb = [d for d in devices if d.connection == "usb"]
             usb_ready = [d for d in usb if d.ready]
-            hit = ready(settings.last_usb_serial)
-            if hit is None and len(usb_ready) == 1:
-                hit = usb_ready[0]
+            hit = self._usb_for_remembered_phone(usb_ready)
+            known_phone = mode == "usb_tcpip" and (settings.last_usb_serial or settings.last_serialno)
+            if hit is None and len(usb_ready) == 1 and not known_phone:
+                hit = usb_ready[0]  # in USB to Wi-Fi mode only the remembered phone may take over
             if hit is not None:
+                if mode == "usb_tcpip":
+                    self._log("info", "USB cable found: using USB ADB first (Wi-Fi TCP/IP stays as the fallback)")
                 self._on_connected(hit)
                 return True
-            if any(d.state == "unauthorized" for d in usb):
-                self._set(state=WAITING_AUTH, authorization="Unauthorized",
-                          message="Unlock the phone and allow USB debugging")
-                return False
-            if len(usb_ready) > 1:
-                self._fail(MULTIPLE_DEVICES, "Select the phone to use in the device list.")
-                return False
+            if mode in ("usb", "auto"):
+                if any(d.state == "unauthorized" for d in usb):
+                    self._set(state=WAITING_AUTH, authorization="Unauthorized",
+                              message="Unlock the phone and allow USB debugging")
+                    return False
+                if len(usb_ready) > 1:
+                    self._fail(MULTIPLE_DEVICES, "Select the phone to use in the device list.")
+                    return False
             if mode == "usb":
                 self._set(last_error="Phone not found on USB")
                 return False
+
+        # 2. Already connected over Wi-Fi (or any transport in other modes).
+        hit = already_connected()
+        if hit is not None:
+            self._on_connected(hit)
+            return True
 
         # 3. Wireless: remembered address, then mDNS for Wireless debugging.
         effective = mode if mode != "auto" else (last if last in WIRELESS_MODES else "")
@@ -1121,6 +1137,35 @@ class MobileMicController:
                       message="Plug in USB and press USB to Wi-Fi (Automatic) to turn TCP/IP on again.")
             self._log("warning", "TCP/IP port refused: USB setup required")
         return False
+
+    def _usb_for_remembered_phone(self, usb_ready):
+        """The ready USB transport of the phone this app used before, if any.
+        A USB serial is the phone's ro.serialno, so it also matches a phone
+        that was last used over Wi-Fi."""
+        settings = self.settings
+        current = self._state["device"].get("serialno", "")
+        for serial in (settings.last_usb_serial, settings.last_serialno, current):
+            hit = next((d for d in usb_ready if serial and d.serial == serial), None)
+            if hit is not None:
+                return hit
+        return None
+
+    def _prefer_usb_when_idle(self, serial):
+        """Connected over Wi-Fi and not streaming: move to USB once the same
+        phone is plugged in. A running microphone is never interrupted."""
+        if self._process is not None or self.settings.connection_mode not in USB_FIRST_MODES \
+                or not is_wireless_serial(serial):
+            return False
+        try:
+            usb_ready = [d for d in self.adb.devices() if d.connection == "usb" and d.ready]
+        except AdbError:
+            return False
+        hit = self._usb_for_remembered_phone(usb_ready)
+        if hit is None:
+            return False
+        self._log("info", f"USB cable found: switching from Wi-Fi ({serial}) to USB ADB ({hit.serial})")
+        self._on_connected(hit)
+        return True
 
     def _device_ready(self, serial):
         try:
@@ -1291,6 +1336,7 @@ class MobileMicController:
             return
         if self._device_ready(serial):
             self._watchdog_misses = 0
+            self._prefer_usb_when_idle(serial)
             return
         self._watchdog_misses += 1
         if self._watchdog_misses < WATCHDOG_MISSES:

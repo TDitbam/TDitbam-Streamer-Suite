@@ -506,6 +506,87 @@ class ControllerTestBase(unittest.TestCase):
         self.c._handle(command)
 
 
+class UsbFirstTests(ControllerTestBase):
+    WIFI = "192.168.1.39:5555"
+
+    def remembered_wifi(self, **extra):
+        values = dict(connection_mode="usb_tcpip", last_connection="usb_tcpip", last_device_serial=self.WIFI,
+                      last_device_ip="192.168.1.39", last_connection_port="5555", last_usb_serial="USB123",
+                      last_serialno="SERIALNO1")
+        values.update(extra)
+        return values
+
+    def test_usb_beats_wifi_after_usb_to_wifi(self):
+        phone = FakePhone()
+        phone.tcpip_port = 5555
+        phone.wireless_connected.add(self.WIFI)  # the same phone on both transports
+        self.make(phone, **self.remembered_wifi())
+        self.c._selected_serial = self.WIFI
+        self.assertTrue(self.c._try_reconnect())
+        snap = self.c.snapshot()
+        self.assertEqual(snap["device"]["serial"], "USB123")
+        self.assertEqual(snap["connection_type"], "USB ADB")
+        self.assertEqual(self.c.settings.connection_mode, "usb_tcpip", "Wi-Fi stays as the fallback")
+
+    def test_wifi_is_the_fallback_without_usb(self):
+        phone = FakePhone(usb=False)
+        phone.tcpip_port = 5555
+        self.make(phone, **self.remembered_wifi())
+        self.assertTrue(self.c._try_reconnect())
+        self.assertEqual(self.c.snapshot()["device"]["serial"], self.WIFI)
+        self.assertIn(("connect", self.WIFI), phone.calls)
+
+    def test_auto_mode_uses_usb_before_a_connected_wifi(self):
+        phone = FakePhone()
+        phone.tcpip_port = 5555
+        phone.wireless_connected.add(self.WIFI)
+        self.make(phone, **self.remembered_wifi(connection_mode="auto"))
+        self.assertTrue(self.c._try_reconnect())
+        self.assertEqual(self.c.snapshot()["device"]["serial"], "USB123")
+
+    def test_usb_mode_never_uses_wifi(self):
+        phone = FakePhone(usb=False)
+        phone.tcpip_port = 5555
+        phone.wireless_connected.add(self.WIFI)
+        self.make(phone, **self.remembered_wifi(connection_mode="usb"))
+        self.assertFalse(self.c._try_reconnect())
+        self.assertFalse(any(call[0] == "connect" for call in phone.calls))
+
+    def test_explicit_wireless_modes_keep_wifi(self):
+        phone = FakePhone()
+        phone.tcpip_port = 5555
+        phone.wireless_connected.add(self.WIFI)
+        self.make(phone, **self.remembered_wifi(connection_mode="manual", last_connection="manual"))
+        self.c._selected_serial = self.WIFI
+        self.assertTrue(self.c._try_reconnect())
+        self.assertEqual(self.c.snapshot()["device"]["serial"], self.WIFI)
+
+    def test_plugging_in_usb_switches_only_while_idle(self):
+        phone = FakePhone(usb=False)
+        phone.tcpip_port = 5555
+        self.make(phone, **self.remembered_wifi())
+        self.assertTrue(self.c._try_reconnect())
+        self.assertEqual(self.c.snapshot()["device"]["serial"], self.WIFI)
+        phone.usb_attached = True
+        self.c._process = FakeProcess()  # microphone running: never interrupted
+        self.c._watchdog()
+        self.assertEqual(self.c.snapshot()["device"]["serial"], self.WIFI)
+        self.c._process = None
+        self.c._watchdog()
+        self.assertEqual(self.c.snapshot()["device"]["serial"], "USB123")
+
+    def test_a_different_usb_phone_does_not_replace_wifi(self):
+        phone = FakePhone(usb=False)
+        phone.tcpip_port = 5555
+        self.make(phone, **self.remembered_wifi())
+        self.assertTrue(self.c._try_reconnect())
+        phone.extra_devices.append(AdbDevice("OTHERPHONE", "device", model="Pixel"))
+        self.c._watchdog()
+        self.assertEqual(self.c.snapshot()["device"]["serial"], self.WIFI)
+        self.assertTrue(self.c._try_reconnect())
+        self.assertEqual(self.c.snapshot()["device"]["serial"], self.WIFI, "another phone on USB is not ours")
+
+
 class UsbToWifiTests(ControllerTestBase):
     def test_one_click_usb_to_wifi_verifies_and_remembers(self):
         self.make()

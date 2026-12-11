@@ -607,7 +607,7 @@ class MobileMicFrame(ctk.CTkFrame):
         hints = {
             "auto": "Uses a USB phone when one is plugged in, otherwise the remembered Wi-Fi phone.",
             "usb": "Keep the phone plugged in with USB debugging on.",
-            "usb_tcpip": "Plug in USB once and press USB to Wi-Fi (Automatic). Phones turn this off after a restart.",
+            "usb_tcpip": "Plug in USB once and press USB to Wi-Fi (Automatic). A plugged-in USB cable is always used first; Wi-Fi is the fallback. Phones turn TCP/IP off after a restart.",
             "pairing": "Pair once with the 6-digit code; more secure than legacy TCP/IP.",
             "manual": "Connect to an IP and port you enter (the phone must already listen on it).",
         }

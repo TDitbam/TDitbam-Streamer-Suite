@@ -456,7 +456,7 @@ THAI.update({
     'Manual IP Connection': 'เชื่อมต่อด้วย IP เอง',
     'Uses a USB phone when one is plugged in, otherwise the remembered Wi-Fi phone.': 'ใช้มือถือที่เสียบ USB อยู่ ถ้าไม่มีจะใช้มือถือ Wi-Fi ที่จำไว้',
     'Keep the phone plugged in with USB debugging on.': 'เสียบมือถือไว้และเปิด USB debugging',
-    'Plug in USB once and press USB to Wi-Fi (Automatic). Phones turn this off after a restart.': 'เสียบ USB ครั้งเดียวแล้วกด USB to Wi-Fi (อัตโนมัติ) โทรศัพท์จะปิดโหมดนี้เมื่อรีสตาร์ท',
+    'Plug in USB once and press USB to Wi-Fi (Automatic). A plugged-in USB cable is always used first; Wi-Fi is the fallback. Phones turn TCP/IP off after a restart.': 'เสียบ USB ครั้งเดียวแล้วกด USB to Wi-Fi (อัตโนมัติ) ถ้าเสียบสาย USB อยู่จะใช้ USB ก่อนเสมอ ส่วน Wi-Fi เป็นทางสำรอง มือถือจะปิด TCP/IP เองเมื่อรีสตาร์ท',
     'Pair once with the 6-digit code; more secure than legacy TCP/IP.': 'จับคู่ครั้งเดียวด้วยรหัส 6 หลัก ปลอดภัยกว่า TCP/IP แบบเดิม',
     'Connect to an IP and port you enter (the phone must already listen on it).': 'เชื่อมต่อไปยัง IP และพอร์ตที่กรอก (โทรศัพท์ต้องเปิดพอร์ตนั้นอยู่แล้ว)',
     'USB to Wi-Fi (Automatic)': 'USB to Wi-Fi (อัตโนมัติ)',
