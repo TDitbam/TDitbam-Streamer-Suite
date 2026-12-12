@@ -25,6 +25,7 @@ import time
 from dataclasses import dataclass
 
 from .audio_routing import route_process_output
+from .detached import popen_outside_tree
 from .camera import PhoneCamera
 
 WINDOW_TITLE = "TDitbam Phone Screen"
@@ -177,6 +178,9 @@ class ScreenShare(PhoneCamera):
     UNSUPPORTED = "This scrcpy cannot share the screen with these options (update scrcpy). Missing: "
 
     def __init__(self, log, on_change=None, router=route_process_output, sleep=time.sleep, **kwargs):
+        # Phone sound plays from scrcpy: keep it out of StreamerSuite.exe's
+        # process tree so OBS Application Audio Capture does not record it.
+        kwargs.setdefault("popen", popen_outside_tree)
         super().__init__(log, on_change, **kwargs)
         self._route = router
         self._sleep = sleep

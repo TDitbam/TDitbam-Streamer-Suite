@@ -14,7 +14,6 @@ Connection modes
 """
 
 import queue
-import subprocess
 import threading
 import time
 from collections import deque
@@ -22,6 +21,7 @@ from dataclasses import replace
 
 from .adb import AdbClient, AdbError, classify_connect_error, split_address
 from .audio_routing import route_process_output
+from .detached import popen_outside_tree
 from .process_utils import run_hidden
 from .scrcpy import build_command, display_command
 
@@ -47,7 +47,7 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
     )
 
     def __init__(self, app_dir, settings, logger, on_settings_changed=None,
-                 runner=run_hidden, popen=subprocess.Popen, clock=time.monotonic,
+                 runner=run_hidden, popen=popen_outside_tree, clock=time.monotonic,
                  adb_factory=AdbClient, sleep=None, router=route_process_output, announce=None):
         self.app_dir = app_dir
         # Spoken alerts (gTTS) are optional: the GUI passes VoiceAlerts.say.
