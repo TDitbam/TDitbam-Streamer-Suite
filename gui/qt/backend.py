@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
+from core import elevation
 from core.app_logger import get_app_dir, get_config_path, get_logger
 from core.mobile_mic.controller import MobileMicController
 from core.mobile_mic.settings import (
@@ -53,6 +54,7 @@ APP_SETTING_DEFAULTS = {
     "minimize_to_tray": True,
     "run_on_startup": False,
     "auto_start_optimizer": False,
+    "run_as_admin": False,
     "windows_notifications": True,
     "auto_check_updates": True,
     # New with the Qt UI: lightweight transitions can be turned off.
@@ -283,6 +285,41 @@ class AppBackend(QObject):
         self.dialogRequested.emit(dialog_id, kind, self.tr(title), self.tr(text))
         return dialog_id
 
+    # ---------------------------------------------------- admin on demand
+    def is_admin(self):
+        return elevation.is_admin()
+
+    def ensure_admin(self, feature):
+        """Return True when admin rights are available for ``feature``.
+
+        Otherwise ask whether to restart Streamer Suite through the UAC prompt
+        and return False; the caller must not continue the action. Same
+        behavior as the Tk ``App.ensure_admin``.
+        """
+        if elevation.is_admin():
+            return True
+        message = self.tr("{feature} needs administrator rights. Restart Streamer Suite as administrator now?")
+        message = message.replace("{feature}", self.tr(feature))
+
+        def declined():
+            self.logger.info("%s skipped: administrator rights were not granted", feature)
+
+        dialog_id = next(self._dialog_ids)
+        self._dialog_callbacks[dialog_id] = (self.restart_as_admin, declined)
+        self.dialogRequested.emit(dialog_id, "question", self.tr("Administrator rights needed"), message)
+        return False
+
+    def restart_as_admin(self):
+        """Start an elevated copy, then close this one so it can take over."""
+        self.logger.info("Restarting as administrator...")
+        if elevation.relaunch_as_admin():
+            self.exitRequested.emit()
+            return True
+        self.inform("Administrator rights needed", self.tr(
+            "Windows did not start Streamer Suite as administrator. The app keeps running as a normal user."),
+            kind="error")
+        return False
+
     def inform(self, title, text, kind="info"):
         dialog_id = next(self._dialog_ids)
         self._dialog_callbacks[dialog_id] = (None, None)
@@ -417,6 +454,10 @@ class SettingsController(StateObject):
         self.app = app
         self.logger = get_logger("Logic")
         self._saved_run_on_startup = app.app_settings["run_on_startup"]
+        # A startup-task change saved while unelevated is finished after the
+        # elevated restart (finish_pending_startup_task).
+        if app.config.getboolean("settings", STARTUP_TASK_PENDING_KEY, fallback=False):
+            self._saved_run_on_startup = not app.app_settings["run_on_startup"]
         self._update_check_running = False
         self.latest_update_tag = None
         self.update_download_url = None
@@ -458,16 +499,43 @@ class SettingsController(StateObject):
             app.config.add_section(s)
         for key in APP_SETTING_DEFAULTS:
             app.config.set(s, key, str(app.app_settings[key]))
+        enabled = app.app_settings["run_on_startup"]
+        startup_changed = enabled != self._saved_run_on_startup
+        # The startup task runs the app with highest privileges, so creating
+        # or removing it needs admin rights. Without them, remember the change
+        # and finish it after the app restarts elevated.
+        defer_startup_task = startup_changed and not app.is_admin()
+        if defer_startup_task:
+            app.config.set(s, STARTUP_TASK_PENDING_KEY, "True")
         app.write_config()
         self.logger.info("General application settings saved.")
-        enabled = app.app_settings["run_on_startup"]
-        if enabled != self._saved_run_on_startup:
-            # schtasks can take a while; never run it on the GUI thread.
-            def done(ok):
-                if ok:
-                    self._saved_run_on_startup = enabled
+        if defer_startup_task:
+            app.ensure_admin("Windows startup")
+        elif startup_changed:
+            self._sync_startup_task(enabled)
 
-            app.run_task(lambda: sync_startup_task(enabled, self.logger), done)
+    def _sync_startup_task(self, enabled, finished=None):
+        # schtasks can take a while; never run it on the GUI thread.
+        def done(ok):
+            if ok:
+                self._saved_run_on_startup = enabled
+                if finished is not None:
+                    finished()
+
+        self.app.run_task(lambda: sync_startup_task(enabled, self.logger), done)
+
+    def finish_pending_startup_task(self):
+        """Create or remove the startup task saved while running unelevated."""
+        app = self.app
+        s = "settings"
+        if not app.config.getboolean(s, STARTUP_TASK_PENDING_KEY, fallback=False) or not app.is_admin():
+            return
+
+        def finished():
+            app.config.remove_option(s, STARTUP_TASK_PENDING_KEY)
+            app.write_config()
+
+        self._sync_startup_task(app.app_settings["run_on_startup"], finished)
 
     # ---------------------------------------------------------- updates
     @Slot()
@@ -517,6 +585,11 @@ class SettingsController(StateObject):
     @Slot()
     def openRelease(self):
         self.app.openUrl(self.update_download_url or GITHUB_RELEASES_URL)
+
+
+# Set while a Windows startup change waits for the app to restart elevated
+# (same key as gui.logic_app_settings).
+STARTUP_TASK_PENDING_KEY = "startup_task_pending"
 
 
 def sync_startup_task(enabled, logger):

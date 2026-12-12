@@ -387,11 +387,11 @@ class WindowsToolsFrame(ctk.CTkFrame):
             try:
                 process.terminate()
                 process.wait(timeout=1.0)
-            except Exception:
+            except (OSError, subprocess.TimeoutExpired):
                 try:
                     process.kill()
-                except Exception:
-                    pass
+                except OSError:
+                    pass  # already exited
 
     def clear_winget_output(self):
         self.winget_log.configure(state="normal")

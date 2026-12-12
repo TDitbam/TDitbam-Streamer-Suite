@@ -15,7 +15,11 @@ import re
 import subprocess
 import threading
 import time
-import winreg
+
+try:
+    import winreg
+except ImportError:  # not Windows; registry lookups report "not found"
+    winreg = None
 from dataclasses import dataclass
 
 from .process_utils import CREATE_NO_WINDOW, run_hidden
@@ -131,6 +135,8 @@ def list_cameras(scrcpy_path, adb_path=None, serial=None, runner=run_hidden):
 
 def obs_path():
     """obs64.exe from the OBS Studio installer's registry entry, if installed."""
+    if winreg is None:
+        return ""
     for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
         try:
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\OBS Studio", 0,
@@ -145,6 +151,8 @@ def obs_path():
 
 
 def obs_virtual_camera_registered():
+    if winreg is None:
+        return False
     try:
         winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, OBS_VIRTUALCAM_CLSID).Close()
         return True
@@ -321,6 +329,6 @@ class PhoneCamera:
                     process.wait(timeout=timeout)
                 except subprocess.TimeoutExpired:
                     process.kill()
-        except Exception:
-            pass
+        except OSError:
+            pass  # already exited
         return True

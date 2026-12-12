@@ -315,6 +315,9 @@ class CpuStabilityController(StateObject):
 
     @Slot()
     def apply(self):
+        if not self.app.ensure_admin("CPU Stability"):
+            return
+
         def run():
             profile = self._profile()
             hardware = self.hardware.fingerprint if self.hardware else None
@@ -324,6 +327,8 @@ class CpuStabilityController(StateObject):
 
     @Slot()
     def restore(self):
+        if not self.app.ensure_admin("CPU Stability"):
+            return
         plan = None if self.selected_plan == "Active Power Plan" else self.selected_plan
         self._submit(lambda: self.engine.restore(plan), self._log)
 
@@ -384,6 +389,8 @@ class CpuStabilityController(StateObject):
 
     @Slot()
     def restoreWindowsDefaults(self):
+        if not self.app.ensure_admin("CPU Stability"):
+            return
         tr = self.app.tr
 
         def finished(result):

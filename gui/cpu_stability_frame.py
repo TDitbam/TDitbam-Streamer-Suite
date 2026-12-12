@@ -276,6 +276,8 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             self._log(str(error))
 
     def _apply(self):
+        if not self.app.ensure_admin("CPU Stability"):
+            return
         def run():
             profile = self._profile()
             hardware = self.hardware.fingerprint if self.hardware else None
@@ -284,6 +286,8 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         self._act(run)
 
     def _restore(self):
+        if not self.app.ensure_admin("CPU Stability"):
+            return
         selected = self.plan_list.get()
         plan = None if selected == self.app.tr("Active Power Plan") else selected
         self._submit(lambda: self.engine.restore(plan), self._log)
@@ -306,6 +310,8 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             self._log(self.app.tr("Processes still pending") + " " + ", ".join(map(str, pending)))
 
     def _restore_windows_defaults(self):
+        if not self.app.ensure_admin("CPU Stability"):
+            return
         def finished(result):
             restored, errors, pending = result
             text = self.app.tr("Power plans restored") + f"  {restored}"

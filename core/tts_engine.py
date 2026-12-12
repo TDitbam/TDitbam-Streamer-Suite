@@ -419,7 +419,7 @@ class ChatTTSEngine:
                     continue
 
             except Exception as e:
-                logger.error(f"Generator Error: {e}")
+                logger.exception(f"Generator Error: {e}")
                 await asyncio.sleep(1)
         logger.info(f"Generator stopped (Session: {session_id})")
 
@@ -467,9 +467,10 @@ class ChatTTSEngine:
                     finally:
                         try:
                             if os.path.exists(path): os.remove(path)
-                        except: pass
+                        except OSError as e:
+                            logger.debug(f"Could not remove {path}: {e}")
             except Exception as e: 
-                logger.error(f"Player Loop Error: {e}")
+                logger.exception(f"Player Loop Error: {e}")
         logger.info(f"Player stopped (Session: {session_id})")
 
     def start(self, config_dict: Dict[str, Any]):
@@ -591,8 +592,8 @@ class ChatTTSEngine:
             try:
                 mixer.music.stop()
                 mixer.music.unload()
-            except Exception:
-                pass
+            except Exception as e:  # pygame.error when the mixer never started
+                logger.debug(f"Mixer stop skipped: {e}")
 
         # Give cooperative workers a bounded grace period. Network libraries
         # may remain blocked, so session isolation remains the final barrier.

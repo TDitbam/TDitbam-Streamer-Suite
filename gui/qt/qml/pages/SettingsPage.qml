@@ -14,7 +14,9 @@ Item {
         property string description
         property string key
         property bool last: false
-        Layout.fillWidth: true
+        // Rows sit in a Card's Column (not a layout): take its full width so
+        // every switch lines up on the right edge.
+        width: parent ? parent.width : implicitWidth
         spacing: 8
         RowLayout {
             Layout.fillWidth: true
@@ -58,6 +60,7 @@ Item {
                 SwitchRow { key: "minimize_to_tray"; title: "Minimize to System Tray"; description: "Closing the window keeps Streamer Suite running in the tray." }
                 SwitchRow { key: "run_on_startup"; title: "Run on Windows Startup via Task Scheduler"; description: "Launch automatically after you sign in to Windows." }
                 SwitchRow { key: "auto_start_optimizer"; title: "Auto Start Optimizer after app launch"; description: "Start optimization automatically when Streamer Suite is ready." }
+                SwitchRow { key: "run_as_admin"; title: "Always run as administrator"; description: "Start with admin rights every time. Off: Streamer Suite asks only when a feature needs them (Optimizer, CPU Stability, Windows startup)." }
                 SwitchRow { key: "windows_notifications"; title: "Windows Notifications"; description: "Show tray notifications for important service events."; last: true }
             }
 

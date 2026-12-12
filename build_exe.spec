@@ -111,7 +111,9 @@ exe = EXE(
     version='version_info.txt',
     codesign_identity=None,
     entitlements_file=None,
-    uac_admin=True,
+    # Start as a normal user; the app asks for admin rights only when a
+    # feature needs them (core/elevation.py).
+    uac_admin=False,
     icon='icon.ico',
     contents_directory='parts',
 )

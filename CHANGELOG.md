@@ -1,0 +1,459 @@
+# บันทึกการเปลี่ยนแปลง (Changelog)
+
+รุ่นใหม่อยู่ด้านบน
+
+## v3.9.0 — UI ใหม่ด้วย Qt Quick (QML) และขอสิทธิ์ admin เฉพาะตอนใช้
+
+### UI ใหม่
+- เปลี่ยน UI จาก CustomTkinter เป็น PySide6 + Qt Quick (QML) วาดผ่าน Direct3D 11 (Qt RHI) ถ้าการ์ดจอใช้ไม่ได้จะเปลี่ยนไปใช้ WARP หรือ Software renderer เอง
+- ย่อและคืนหน้าต่างโดยไม่สร้าง UI ใหม่ หน้าที่เปิดแล้วถูกเก็บไว้ ระหว่างย่อหรือซ่อนลง Tray จะหยุดตัวจับเวลาและการวาด UI แต่ Optimizer, อ่านแชท และไมโครโฟนมือถือยังทำงานตามปกติ
+- Dashboard อัปเดต CPU ทุก 250 ms, RAM และกราฟทุก 500 ms, รายชื่อโปรแกรมทุก 1 วินาที เฉพาะตอนเปิดหน้า Dashboard อยู่ การวัด GPU ไม่หน่วงการวัด CPU อีกต่อไป
+- เพิ่มสวิตช์ "Interface animations" ใน App Settings สำหรับปิดแอนิเมชัน
+- มุมซ้ายบนแสดงไอคอนโปรแกรม
+- ฟีเจอร์ ไฟล์ตั้งค่า และตำแหน่ง AppData เหมือนเดิม UI เดิมยังเรียกใช้ได้ชั่วคราวด้วย `--legacy-ui`
+
+### ตัวติดตั้ง
+- ปิด Streamer Suite และ adb/scrcpy ในโฟลเดอร์โปรแกรมด้วย taskkill ก่อนติดตั้งทับหรือถอนการติดตั้ง (adb บางครั้งไม่ยอมปิดเอง)
+- ลบโฟลเดอร์ `parts` ของรุ่นเก่าก่อนติดตั้ง ไม่ให้ไลบรารีเก่าปนกับรุ่นใหม่ การตั้งค่าใน `%APPDATA%` ไม่ถูกแตะ
+- ตัวติดตั้งยังต้องรันด้วยสิทธิ์ admin เหมือนเดิม
+
+### สิทธิ์ admin
+
+- **ขอสิทธิ์ admin เฉพาะตอนใช้:** โปรแกรมเปิดแบบผู้ใช้ทั่วไป Bot Live Chat และฟีเจอร์มือถือใช้ได้โดยไม่ต้องกด UAC ส่วน Optimizer, CPU Stability และการเปิดพร้อม Windows จะถามก่อน แล้วเปิดโปรแกรมใหม่ด้วยสิทธิ์ admin
+- เพิ่มตัวเลือก **เปิดด้วยสิทธิ์ผู้ดูแลระบบเสมอ** ใน App Settings และถ้าเปิด Auto Start Optimizer หรือ CPU Stability Auto Apply ไว้ โปรแกรมจะขอสิทธิ์ตั้งแต่ตอนเปิดเหมือนเดิม
+- ถ้ากดไม่อนุญาตในหน้าต่าง UAC โปรแกรมจะทำงานต่อแบบผู้ใช้ทั่วไป ไม่ปิดตัวลงเหมือนก่อน
+- เปิดโปรแกรมซ้ำจะเรียกหน้าต่างเดิมขึ้นมาได้ ไม่ว่าตัวที่เปิดอยู่จะมีสิทธิ์ admin หรือไม่
+- ล้างไฟล์ขยะโดยไม่มีสิทธิ์ admin จะข้าม `C:\Windows\Temp` และบอกใน log
+- error ที่เคยถูกซ่อนไว้ ตอนนี้บันทึกลง log พร้อม traceback เพื่อให้หาสาเหตุได้
+- แยกไฟล์ใหญ่ (`controller.py`, `mobile_mic_frame.py`, `logic.py`) เป็นไฟล์ย่อยตามหน้าที่ ไม่เปลี่ยนการทำงาน
+- README สั้นลง ย้ายบันทึกการเปลี่ยนแปลงมาไว้ที่ไฟล์นี้ และย้ายคู่มือ CPU Stability ไปที่ `docs/cpu-stability.md`
+
+## v3.8.4 — แก้ตัวติดตั้งเปิดโปรแกรมไม่ได้ตอนติดตั้งเสร็จ
+
+- ตัวติดตั้งเปิดโปรแกรมด้วยสิทธิ์ผู้ดูแลระบบ (admin) ตอนติดตั้งเสร็จ ก่อนหน้านี้ขั้น "เปิดโปรแกรม" รันแบบไม่มีสิทธิ์ admin จึงขึ้น error ว่าเปิดโปรแกรมไม่ได้ เพราะ StreamerSuite.exe ต้องใช้สิทธิ์ admin
+- ตัวติดตั้งติดตั้งแบบผู้ดูแลระบบเท่านั้น ไม่มีตัวเลือกติดตั้งเฉพาะผู้ใช้
+
+## v3.8.3 — สลับ USB ⇄ Wi-Fi อัตโนมัติ และเสียงแจ้งเตือน
+
+- **USB ก่อนเสมอ, Wi-Fi สำรอง** (ติ๊ก "สลับไป Wi-Fi เมื่อ USB หลุด" ในหน้าไมโครโฟนมือถือ): ดึงสาย USB ออก ไมโครโฟน แชร์หน้าจอ และเว็บแคม ย้ายไปใช้ Wi-Fi ทันที และกลับมาใช้ USB ทันทีเมื่อเสียบสายกลับ (ตรวจทุก 1 วินาที) โปรแกรมเปิด ADB TCP/IP ผ่าน USB ให้เฉพาะตอนมือถือว่าง ไม่ตัดเสียงหรือภาพที่กำลังทำงาน
+- **ดีเลย์ 10 ms ตอนใช้ USB** (ตั้งได้ที่ "บัฟเฟอร์เสียงตอนใช้ USB") ส่วน Wi-Fi ใช้บัฟเฟอร์เสียงเดิมเพื่อกันเสียงขาด
+- **เสียงแจ้งเตือน gTTS** ทุกเหตุการณ์ของมือถือ: ต่อ USB/Wi-Fi, USB หลุด/กลับมา, Wi-Fi สำรองพร้อม, มือถือหลุด, เชื่อมต่อใหม่, ขออนุญาต USB debugging, ไมโครโฟน/แชร์หน้าจอ/กล้อง เริ่ม-หยุด-มีปัญหา (ไทยหรืออังกฤษตามภาษาโปรแกรม เก็บไฟล์เสียงไว้ใช้ซ้ำ ไม่ตัดเสียงอ่านแชท)
+- แชร์หน้าจอและเว็บแคมเปิดใหม่บนการเชื่อมต่อที่ใช้อยู่เองเมื่อสายหลุด แต่ถ้าผู้ใช้ปิดหน้าต่างเองจะไม่เปิดกลับ
+
+## v3.8.2 — ใช้ USB ADB ก่อน แล้วค่อยใช้ Wi-Fi
+
+- โหมด "ตรวจหาอัตโนมัติ" และ "USB to Wi-Fi" เชื่อมต่อตามลำดับ: **1) USB ADB** → **2) Wi-Fi ที่ต่ออยู่แล้ว** → **3) ต่อ Wi-Fi ใหม่ไปที่ IP และพอร์ตเดิม** (ก่อนหน้านี้ หลังกด USB to Wi-Fi ครั้งเดียว โปรแกรมจะไปใช้ Wi-Fi ตลอดแม้เสียบสายอยู่)
+- ถ้าต่อ Wi-Fi อยู่แล้วเพิ่งเสียบสาย USB ของมือถือเครื่องเดิม โปรแกรมจะย้ายไปใช้ USB เอง เฉพาะตอนไมค์ไม่ได้ทำงาน (ไม่ตัดเสียงกลางคัน) และไม่สลับไปใช้มือถือเครื่องอื่นที่เสียบ USB
+- โหมด "USB ADB" ใช้ USB อย่างเดียว ส่วนโหมดจับคู่ Wireless Debugging และเชื่อมต่อด้วย IP เอง ใช้ Wi-Fi เหมือนเดิม
+
+## v3.8.1 — แชร์หน้าจอมือถือ + เสียงมือถือเข้าคอม
+
+- เมนูใหม่ **แชร์หน้าจอมือถือ** แยกจากไมโครโฟนมือถือ: แสดงหน้าจอมือถือเป็นหน้าต่าง "TDitbam Phone Screen" บนคอม ควบคุมด้วยเมาส์และคีย์บอร์ดได้ เลือกความละเอียด (ตามมือถือ / 720p / 1080p / 1440p) เฟรมเรต 30–120 และบิตเรต 4–24 Mbps มีตัวเลือกไม่ให้มือถือพักหน้าจอ และปิดจอมือถือระหว่างแชร์
+- **เสียงมือถือเข้าคอม** (Android 11 ขึ้นไป): เสียงออกที่คอมอย่างเดียว, เสียงออกทั้งคอมและมือถือ (Android 13 ขึ้นไป) หรือเฉพาะภาพ และเลือกลำโพงปลายทางได้ (ลำโพงหลักของ Windows, หูฟัง, CABLE Input ฯลฯ) โดยไม่เปลี่ยนอุปกรณ์เสียงหลักของ Windows
+- การแชร์หน้าจอใช้ scrcpy อีกชุดแยกไว้ใน %LOCALAPPDATA% เพราะ Windows จำลำโพงตามไฟล์โปรแกรม ทำให้ไมค์ส่งเข้า CABLE Input ต่อไปได้ ขณะที่เสียงเกมออกลำโพงพร้อมกัน
+- มีขั้นตอนใช้กับ OBS: Window Capture สำหรับภาพ และ Application Audio Capture สำหรับเสียง (ไม่บังคับใช้ OBS)
+
+## v3.8.0 — ติดตั้ง VB-CABLE ในตัว และเว็บแคมจากมือถือ
+
+- **VB-CABLE ในตัว**: ตัวติดตั้งมีตัวเลือก "ติดตั้ง VB-CABLE" (ติ๊กไว้ให้เมื่อเครื่องยังไม่มี) และในหน้าไมโครโฟนมือถือมีปุ่ม **ติดตั้ง VB-CABLE** ใช้ตัวติดตั้งต้นฉบับของ VB-Audio ตรวจลายเซ็นดิจิทัลก่อนรัน ขอสิทธิ์ผู้ดูแลระบบเฉพาะตอนติดตั้งไดรเวอร์ ไม่ปิดระบบความปลอดภัยของ Windows และถอนโปรแกรมแล้ว VB-CABLE ยังอยู่
+- ตรวจสถานะ VB-CABLE จากตัวตนของไดรเวอร์ผ่าน Windows Core Audio (ไม่ดูแค่ชื่ออุปกรณ์): ยังไม่ได้ติดตั้ง / กำลังติดตั้ง / ต้องรีสตาร์ท / อุปกรณ์ถูกปิดใช้งาน / ติดตั้งไม่สำเร็จ / พร้อมใช้งาน
+- **มาตรวัดระดับเสียง** บน CABLE Input และปุ่ม **ทดสอบไมโครโฟน** (ฟัง 5 วินาทีแล้วบอกว่ามีเสียงเข้าหรือไม่)
+- จำกัดจำนวนครั้งเชื่อมต่อใหม่อัตโนมัติ (ค่าเริ่มต้น 10 ครั้ง, 0 = ไม่จำกัด)
+- **เว็บแคมจากมือถือ**: เปิดกล้องหน้า/หลังของมือถือผ่าน scrcpy (Android 12 ขึ้นไป) เลือกความละเอียด อัตราส่วน และ fps ได้ แล้วใช้ OBS Window Capture + OBS Virtual Camera เพื่อให้ Discord, Zoom, Meet เห็นเป็นกล้อง ปุ่ม **เปิด OBS + Virtual Camera** ช่วยเปิดให้
+- ตัวติดตั้งรวม scrcpy + ADB มาให้แล้ว และมีหน้าประกาศซอฟต์แวร์บุคคลที่สาม (หน้า เกี่ยวกับ ในการตั้งค่า และ THIRD_PARTY_NOTICES.txt)
+
+VB-CABLE Virtual Audio Driver พัฒนาโดย VB-Audio Software — Donationware — https://vb-audio.com/Cable/ (VB-CABLE is a donationware, all participations are welcome.)
+
+## v3.7.1 — ส่งเสียงไมโครโฟนมือถือไปที่ CABLE Input ด้วยปุ่มเดียว
+
+- เพิ่มปุ่ม **ส่งเสียง scrcpy ไปที่ CABLE Input** ในหน้าไมโครโฟนมือถือ ตั้งอุปกรณ์เอาต์พุตเฉพาะของ scrcpy แบบเดียวกับ Volume Mixer ของ Windows โดยไม่เปลี่ยนอุปกรณ์เสียงเริ่มต้นและโปรแกรมอื่น
+- ยืนยันผลโดยอ่านค่ากลับจาก Windows ก่อนแจ้งว่าสำเร็จ หากตั้งไม่ได้จะแนะนำให้ตั้งใน Volume Mixer แทน Windows จำค่านี้ไว้สำหรับการเปิด scrcpy ครั้งต่อไป
+- หากยังไม่ได้ติดตั้ง VB-CABLE ปุ่มจะเปิดหน้าดาวน์โหลด https://vb-audio.com/Cable/
+- เพิ่มแถว **อุปกรณ์เอาต์พุตของ scrcpy** ในหน้าสถานะ
+
+## v3.7.0 — ไมโครโฟนมือถือ (Mobile Microphone)
+
+ใช้โทรศัพท์ Android เป็นไมโครโฟนของ Windows ผ่าน scrcpy + ADB โดยไม่ต้องลงแอปบนมือถือและไม่ต้องพิมพ์คำสั่ง CMD
+
+- เมนูใหม่ **ไมโครโฟนมือถือ** รองรับ 5 โหมด: USB ADB, USB เป็น Wi-Fi (ADB TCP/IP แบบเดิม), Wireless Debugging (จับคู่), เชื่อมต่อด้วย IP เอง และตรวจหาอัตโนมัติ
+- ปุ่ม **USB to Wi-Fi (อัตโนมัติ)**: ตรวจอุปกรณ์ USB → รอการอนุญาต → ตรวจหา IP (ไม่ยึดชื่อ wlan0) → `adb tcpip 5555` → รอ Transport → `adb connect` → ยืนยันว่าเป็นเครื่องเดียวกัน (ro.serialno) → บันทึกข้อมูล พร้อมแถบความคืบหน้าและปุ่มยกเลิก
+- ปุ่มเปิด/ปิด ADB TCP/IP แยกจากปุ่มตัดการเชื่อมต่อ (`adb usb` แล้วตรวจว่าการเชื่อมต่อไร้สายหายไปจริง) และแสดงคำเตือนความปลอดภัยก่อนเปิด TCP/IP ครั้งแรก
+- Wireless Debugging: แยกพอร์ตจับคู่กับพอร์ตเชื่อมต่อ ไม่บันทึกรหัสจับคู่ และค้นหาพอร์ตใหม่ผ่าน mDNS เมื่อโทรศัพท์รีสตาร์ท
+- ส่งเฉพาะเสียง (`--no-video --no-control --no-window`) ใช้ `-s SERIAL` ของเครื่องที่เลือกเสมอ เลือกแหล่งเสียง/Codec ตามที่ scrcpy ที่ติดตั้งรองรับ บัฟเฟอร์ 20–1000 ms (ค่าเริ่มต้น 200 ms) พร้อมตั้งค่าขั้นสูง: บัฟเฟอร์เอาต์พุต, บิตเรต (เฉพาะ Opus/AAC), Require Audio
+- เชื่อมต่อใหม่อัตโนมัติ (หน่วง 1, 2, 5 … สูงสุด 30 วินาที) ถ้า TCP/IP ถูกปิดหลังรีสตาร์ทโทรศัพท์ จะแสดงสถานะ **ต้องตั้งค่าผ่าน USB** แทนการพยายามเปิดเอง
+- แสดงสถานะ ADB, การอนุญาต, USB/Wi-Fi, TCP/IP, scrcpy, ระยะเวลาเชื่อมต่อ, จำนวนครั้งที่เชื่อมต่อใหม่, CPU/RAM ของโปรเซส โดยแยก "โปรเซสทำงาน" ออกจาก "สัญญาณเสียง" ซึ่งไม่ได้วัด
+- ตรวจหา adb/scrcpy/scrcpy-server/DLL ในเครื่อง เลือกไฟล์เอง หรือดาวน์โหลดจาก GitHub ทางการ (ตรวจ SHA-256) ไม่สั่ง `adb kill-server` และปิดเฉพาะ scrcpy ที่โมดูลเปิดเอง
+- แนะนำให้ตั้ง Output ของ scrcpy เป็น **CABLE Input** ใน Volume Mixer แล้วเลือก **CABLE Output** เป็นไมโครโฟนใน OBS/Discord โปรแกรมไม่เปลี่ยนอุปกรณ์เสียงเริ่มต้นและไม่ติดตั้งไดรเวอร์
+- ต้องใช้ Android 11 ขึ้นไป และ scrcpy 2.0 ขึ้นไป (แหล่งเสียงไมโครโฟนแบบอื่นนอกจาก Default ต้องใช้ scrcpy 3.0+)
+- เพิ่มตัวเลือก **ย่อไปที่ System Tray** (ค่าเริ่มต้นเปิดเหมือนเดิม) และเมนู Tray สำหรับเริ่ม/หยุดไมโครโฟนมือถือ
+
+## v3.6.14 — MSI Afterburner CPU clock Live Trim
+
+การวัดความนิ่งตัดเศษ GHz หลังทศนิยมตำแหน่งแรก เช่น 3.100–3.199 GHz นับเป็น 3.1 GHz เหมือนกัน คำสั่ง Windows ยังคงใช้จำนวนเต็ม MHz
+
+- หน้า CPU Stability และ Live Trim อ่านไฟล์ HML ของ MSI Afterburner โดยไม่อ่าน HWiNFO หรือ LibreHardwareMonitor และไม่เริ่ม PresentMon
+- เลือกไฟล์ที่กำลังบันทึก เช่น `D:\HardwareMonitoring.hml` แล้วกด Apply Settings เพื่อใช้ Live Trim ข้อมูล clock ต้องใหม่ไม่เกิน 8 วินาที
+- แสดงความถี่ P-Core/E-Core จากเธรดที่มี clock สูงสุดในแต่ละกลุ่ม ไม่ใช้ค่าประมาณ Windows แทนเซนเซอร์; ข้อมูลทุกเธรดในกลุ่มต้องครบ
+- นับความนิ่งของ GHz แยกตามกลุ่มคอร์ โดยช่วงสูงสุด–ต่ำสุดของ clock ล่าสุดไม่เกิน 5% ของมัธยฐานถือว่านิ่ง ครบ 1 รอบเพิ่มเพดาน 100 MHz; หาก clock ตกอย่างน้อย 10% จากมัธยฐานของ 3 ตัวอย่างก่อนหน้า หรือตรวจพบ CPU throttling ลด 100 MHz ในรอบข้อมูลนั้น ไม่รอครบ 3 รอบและไม่นับ FPS/frametime
+- ใช้ cooldown 5 วินาที ขั้นต่ำ 3100 MHz (Adaptive ที่เริ่มต่ำกว่านี้ยังใช้ค่าเริ่มต้นเป็นขั้นต่ำ) และไม่เกิน Turbo สูงสุดของแต่ละกลุ่ม รอบอ่านข้อมูลอาจห่างกว่า 5 วินาที ความถี่ต่ำแต่นิ่งจึงไม่ทำให้ลดเพดาน แต่ GHz ที่ตกอาจเกิดจากโหลดลดลงได้ ไม่ใช่หลักฐานยืนยันว่าเกมกระตุก
+
+## v3.6.13 — EasyDonate
+
+ปุ่มโดเนทเปิดหน้า EasyDonate ของ TDitbam ในเบราว์เซอร์
+
+ระบบเซนเซอร์ปัจจุบันใช้ MSI Afterburner ตามรายละเอียดด้านบน ข้อมูลรุ่นเก่าด้านล่างเป็นประวัติการเปลี่ยนแปลง
+
+## v3.6.12 — คืนค่า Windows ทั้งเครื่อง
+
+ที่ **Optimizer → CPU Stability** กด **Restore Windows defaults** เพื่อคืนเพดานความถี่, Minimum/Maximum Processor State และ EPP ตามค่า AC ก่อนแอปปรับในทุก Power Plan ที่มีข้อมูลสำรอง ระบบอ่านค่ากลับจาก Windows ก่อนลบรายการสำรองของแต่ละแผน หากคืนบางแผนไม่ได้จะเก็บรายการนั้นไว้ให้ลองอีกครั้ง
+
+ปุ่มนี้หยุด Live Trim ปิด Auto Apply on Startup และพักการกำหนดคอร์และ Priority ของ Optimizer ทุกเกม เมื่อมีค่าเดิมจากเซสชันนี้ แอปจะคืนค่าที่แอปยังเป็นผู้กำหนดอยู่ สำหรับเกมที่เปิดค้างมาจากรุ่นเก่า ให้เปิดเกมใหม่เพื่อรับค่าเริ่มต้นจาก Windows อีกครั้ง เปิด **Apply game core and priority rules** เมื่อต้องการใช้กฎเกมที่บันทึกไว้อีกครั้ง
+
+## v3.6.11 — กฎคอร์รายเกมและเซนเซอร์ HWiNFO
+
+เลือก **Use game core rule** เพื่อให้เกมยึดกฎ P-Core หรือ E-Core ของตัวเองเมื่อเปิด CPU Stability ได้ Log แสดงกฎ แหล่งที่เลือกคอร์ และ mask ที่ใช้ หน้า CPU Stability รองรับ HWiNFO Shared Memory แบบอ่านอย่างเดียว
+
+## v3.6.10 — อ่านเซนเซอร์แยกจาก Live Trim
+
+หน้า CPU Stability แสดงค่าจาก LibreHardwareMonitor บนเครื่องหรือไฟล์ JSON แบบอ่านอย่างเดียวได้โดยไม่ต้องเปิด Live Trim
+
+## v3.6.9 — ลดการเขียน Log ลงดิสก์
+
+บันทึกบนหน้าจอยังแสดงทันที ส่วนไฟล์ log จะเขียนเป็นชุดทุก 60 วินาทีเฉพาะเมื่อมีรายการค้าง และจะบันทึกรายการที่เหลือเมื่อปิดโปรแกรมตามปกติ
+
+## v3.6.0–v3.6.8 — 30 กันยายน 2026
+
+- Bot Live Chat อ่านชื่อผู้ใช้เฉพาะเมื่อผู้พูดเปลี่ยน คนเดิมที่ส่งข้อความต่อเนื่องจะไม่ถูกอ่านชื่อซ้ำ
+- เพิ่มค่าหน่วงเมื่อเปลี่ยนผู้พูด ปรับได้แบบเรียลไทม์ตั้งแต่ 0–10 วินาที (ค่าเริ่มต้น 0.75 วินาที)
+- ข้าม shortcode อิโมจิรูปแบบ `:อิโมจิ:` ก่อนส่งข้อความเข้า TTS และไม่สร้างเสียงหากไม่มีข้อความเหลือ
+
+- ปรับ GUI ทั้งโปรแกรมด้วย design system กลาง: สี ระยะห่าง card ปุ่ม input และ typography เป็นชุดเดียวกัน
+- ปรับ Sidebar ใหม่พร้อมสถานะหน้าที่เลือก และจัดทุกหน้าให้ responsive ตั้งแต่ขนาดหน้าต่าง 1000×700
+- จัด workflow ของ Bot Live Chat, Optimizer, Cleanup, Windows Tools และ Settings ใหม่ให้ลำดับใช้งานชัดและลดความรก
+- แก้ white flash ตอนเปิด/restore: ซ่อน native window จน dark first frame วาดเสร็จ และสร้างหน้ารองเมื่อเปิดใช้งานครั้งแรก
+- เปิดหน้าต่างกลับจาก taskbar/System Tray โดยใช้ UI เดิม ไม่ซ่อนและบังคับวาด widget ทั้งหมดใหม่ทุกครั้ง
+- ลด startup GUI จากประมาณ 893ms เหลือ 188–245ms ใน regression test พร้อม atomic Dashboard refresh ที่ไม่ลบกล่องจนว่าง
+- Quick Add ไม่ redraw หรือ reset โปรแกรมที่เลือกเมื่อรายการโปรเซสจากรอบ refresh ไม่มีการเปลี่ยนแปลง
+- เพิ่มระบบ **Single Instance** ป้องกันการเปิดโปรแกรมซ้ำ โดยตรวจสอบก่อนโหลด GUI, ระบบเสียง และ log handlers
+- เพิ่ม **Auto Start Optimizer** ใน App Settings ให้ Optimizer เริ่มทำงานเองหลังเปิดโปรแกรม
+- Optimizer ปรับ affinity/priority เฉพาะรายการที่ผู้ใช้กำหนด และไม่แตะ Explorer, DWM หรือโปรเซส Windows อื่นโดยอัตโนมัติ
+- `optimizer_config.ini` เก็บเฉพาะ Settings, Custom Programs และ Managed Directories ของเครื่องผู้ใช้ โดยสร้างโปรไฟล์พร้อมใช้ให้อัตโนมัติเมื่อไฟล์หาย
+- รายชื่อเกมอ่านจาก `optimizer-config.ini` บน GitHub และมี `popular-games-cache.json` เป็นรายการล่าสุดที่ตรวจสอบผ่านสำหรับใช้งานแบบออฟไลน์
+- ปุ่ม Reset Config รีเซ็ตเฉพาะค่าของผู้ใช้ ส่วนปุ่ม Update Game List อัปเดตเฉพาะรายชื่อเกมโดยไม่แตะ Settings, Targets หรือ Paths
+- แยก **Start Minimized** และ **Run on Windows Startup** ออกจากกัน โดยแก้ Task Scheduler เฉพาะเมื่อค่า Startup เปลี่ยน
+- เพิ่ม preset โปรเซสเกมยอดนิยม 97 รายการ ครอบคลุม Steam, Epic, Riot, Battle.net และเกมออนไลน์หลัก โดยผู้ใช้ยังเพิ่มหรือกำหนด policy เองได้
+- แยก preset เกมออกจากรายการ Custom Programs เพื่อให้หน้า Optimizer โหลดเร็วและไม่รก พร้อม migration ครั้งเดียวที่ไม่เขียนทับค่าของผู้ใช้
+- เพิ่มแท็บ **Supported Games** พร้อมช่องค้นหา สถานะแหล่งข้อมูล เวอร์ชัน และเวลาอัปเดตของแค็ตตาล็อกที่กำลังใช้งาน
+- บันทึก `optimizer_config.ini` แบบ atomic ลดโอกาสไฟล์ config เสียหายเมื่อ UI และ Optimizer ทำงานพร้อมกัน
+- เพิ่ม Auto Update Check ผ่าน GitHub Tags API แบบ background พร้อมแสดง Current Version, Latest Tag และสถานะในหน้า Settings
+- ผู้ใช้กดตรวจสอบซ้ำหรือเปิดหน้า GitHub Release ได้เอง ระบบจะไม่ดาวน์โหลดหรือติดตั้งอัปเดตอัตโนมัติ
+- เปิดโปรแกรมซ้ำจะเรียกหน้าต่างเดิมขึ้นมาจาก System Tray แทนการเปิด instance ใหม่
+- เพิ่มการแจ้งเตือน Windows โดยใช้ไอคอนหลัก `icon.ico` และสามารถปิดได้จาก App Settings
+- Dashboard แยกแท็บ **Performance** และ **Logs** ชัดเจน โดย Log ไม่เบียดข้อมูลสำคัญบนหน้าหลัก
+- Performance แสดง P-Core/E-Core, RAM, GPU และตารางโปรแกรมที่ใช้ CPU/RAM/GPU สูงสุดแบบเรียลไทม์
+- Logs ยังอยู่ใน Dashboard และแยกย่อยเป็น All Logs, Bot Live Chat และ Optimizer
+- ปรับ WinGet Manager เป็น UI แบบกระชับ มีสถานะคำสั่ง ค้นหา/ติดตั้งด้วย Enter และป้องกันคำสั่งทำงานซ้อนกัน
+- Build v3.6.13 ใช้โหมดโฟลเดอร์แยก: `dist/StreamerSuite/StreamerSuite.exe` และไฟล์ประกอบอยู่ใน `parts/` เพื่ออัปเดตเป็นส่วนได้ง่าย
+- Installer v3.6.13 เป็น Setup `.exe` ไฟล์เดียว พร้อมไฟล์ SHA-256 สำหรับตรวจสอบความสมบูรณ์
+- หน้า Optimizer เพิ่มโปรแกรมได้จากรายชื่อโปรเซสที่กำลังรัน พร้อมแยกโหมด Quick Add และ Manual Entry
+- ปรับประสิทธิภาพ UI: ย้าย CPU/RAM/GPU monitoring และ process scan ไป background, cache topology และรวมการอัปเดต UI/log เป็นชุด
+- Quick Add ค้นหาโปรเซสได้ทันทีขณะพิมพ์ และรีเฟรชรายการอัตโนมัติทุก 5 วินาที
+- เปลี่ยนชื่อระบบอ่านแชทเป็น **Bot Live Chat**
+- รองรับ YouTube Live, Twitch และ TikTok Live
+- เพิ่ม Voice Provider 4 ระบบ: **Edge TTS**, **gTTS**, **Gemini API Voice** และ **OpenAI API Voice**
+- Gemini/OpenAI เป็นฟีเจอร์ **อยู่ในขั้นทดลอง (Experimental)** และต้องใช้ API key
+- รองรับ `GEMINI_API_KEY` และ `OPENAI_API_KEY` จาก environment variable
+- เพิ่ม UI สองภาษา: **ไทย** และ **English (US)** พร้อมจำค่าภาษา
+- ปรับหน้า Voice Settings ให้แสดงเฉพาะตัวเลือกของ provider ที่กำลังใช้งาน
+- ยกระดับ Session isolation: แยก queue/cancellation/audio player ต่อรอบ ป้องกันเสียงเก่าซ้อนหลัง Stop → Start
+- แก้ `Ctrl+V` วางข้อความซ้ำ
+
+
+## v3.6.5
+
+รุ่นนี้เน้นแก้ปัญหาระบบเสียงและเพิ่มความเสถียรของการอัปเดตรายชื่อเกม โดยไม่เปลี่ยนการตั้งค่า Optimizer ที่ผู้ใช้กำหนดเอง
+
+### แก้ไข Bot Live Chat และระบบเสียง
+
+- อัปเดต **edge-tts เป็น 7.3.1** เพื่อรองรับการยืนยันตัวตน Edge Read Aloud รุ่นใหม่ และแก้ปัญหา `403 Invalid response status` ที่เกิดกับรุ่น 7.2.8
+- เพิ่ม timeout 4 วินาทีต่อการสร้างเสียงจาก Edge TTS เพื่อไม่ให้ worker ค้างเมื่อบริการเครือข่ายไม่ตอบกลับ
+- retry Edge TTS สูงสุด 2 ครั้ง และสลับไปใช้ **gTTS** อัตโนมัติหาก Edge TTS ใช้งานไม่ได้
+- เมื่อ Edge TTS ตอบ 401/403 ระบบจะข้าม retry ที่ไม่จำเป็นและใช้ gTTS ทันที
+- แก้คิวเสียงสะสม: ระบบจะข้ามช่วงเว้นวรรคหลังข้อความและช่วงหน่วงเปลี่ยนผู้พูดเมื่อยังมีเสียงรออยู่ในคิว
+- จำกัด delay ต่ออักษร, delay สูงสุด และ delay เปลี่ยนผู้พูดให้อยู่ในช่วงที่ไม่ทำให้แชทล่าช้าผิดปกติ
+- เพิ่มการป้องกัน Google Translate rate limit สำหรับ Auto Translate:
+  - จำกัดคำขอสูงสุด 4 ครั้งต่อวินาที
+  - cache ข้อความที่เคยแปลเพื่อลดคำขอซ้ำ
+  - เมื่อ Google ตอบ rate limit ระบบจะพัก 30 วินาที และอ่านข้อความต้นฉบับต่อโดยไม่ส่งคำขอซ้ำ
+
+### Update Game List
+
+- เปลี่ยนแหล่งข้อมูลรายชื่อเกมเป็น `optimizer-config.ini` บน GitHub
+- ระบบอ่านเฉพาะ section `[PopularGames]` และตรวจสอบ policy/ชื่อไฟล์ `.exe` ก่อนนำไปใช้
+- รองรับเวอร์ชันรายการจาก `[Presets]` และแสดงข้อมูลผ่าน Supported Games ตามเดิม
+- การกด **Update Game List** จะอัปเดตเฉพาะรายชื่อเกม ไม่เปลี่ยน Settings, Targets หรือ Paths ของผู้ใช้
+- คง `popular-games-cache.json` เป็นรายการล่าสุดที่ตรวจสอบผ่าน สำหรับใช้งานเมื่อออฟไลน์หรือดาวน์โหลดไม่สำเร็จ
+
+### Build และ Installer
+
+- อัปเดต Application Version, File Version และ Product Version เป็น **3.6.5**
+- ชื่อไฟล์ installer: `TDitbam-Streamer-Suite-Setup-v3.6.5.exe`
+- Build แบบ PyInstaller one-folder: `StreamerSuite.exe` และโฟลเดอร์ `parts`
+- Inno Setup สร้าง installer แบบไฟล์เดียว พร้อมไฟล์ SHA-256 สำหรับตรวจสอบความสมบูรณ์
+
+### การตรวจสอบ
+
+- ตรวจสอบการดาวน์โหลดและแปลงรายชื่อเกมจาก URL จริงสำเร็จ: 99 เกม
+- ผ่านชุดทดสอบ Game List และ Translation Rate Limiter รวม 16 รายการ
+
+---
+
+Release draft prepared on: 14 พฤศจิกายน 2569
+Project Owner: Tditbam
+Development Assistance: OpenAI Codex
+
+### CPU Stability Engine — v3.6.6 และ v3.6.7
+
+- เพิ่มแท็บ CPU Stability ใน Optimizer พร้อมโปรไฟล์ Adaptive Stability, Maximum Performance และ Custom
+- เพิ่มการตรวจ Efficiency Class, คำนวณเพดานจากสเปก Turbo ที่ตรวจสอบได้, บันทึกโปรไฟล์ และเลือกใช้โปรไฟล์เมื่อเปิดแอป
+- เพิ่มการสำรอง อ่านกลับ และคืนค่า AC ตาม GUID ของแผนพลังงาน พร้อมติดตาม CPU และแผนพลังงานในหน้าจอ
+- เชื่อมตัวเลือก affinity กับ Optimizer เดิมและคง priority ตามกฎของโปรเซส
+- เพิ่มสวิตช์เปิด–ปิดการกำหนดคอร์รายเกมใน Programs และ Supported Games พร้อมบันทึกตามชื่อไฟล์ executable
+- ปรับ Adaptive เป็นเพดานเริ่มต้นตามประเภทเครื่องในขั้น 100 MHz และเพิ่ม Live trim แบบ opt-in จาก telemetry ภายนอก พร้อม cooldown และ rollback
+- เพิ่มสเปก Turbo สำหรับ Intel Core Ultra 7 155H ที่ตรวจได้สามคลาสและ AMD Ryzen 7 9700X พร้อมแผนทดสอบ frametime A/B แบบสี่รูปแบบ
+
+### v3.6.8 — ลดดีเลย์ YouTube Live Chat
+
+- ส่งข้อความสดเข้าคิว TTS ทันทีเมื่อได้รับชุดข้อมูล และใช้ช่วงรอที่ YouTube แจ้งสำหรับการดึงชุดถัดไป
+- อ่านแชทย้อนหลังตามจังหวะเดิมและเก็บประวัติข้อความล่าสุดสำหรับกันซ้ำเมื่อเชื่อมต่อใหม่
+
+### v3.6.9 — ลดการเขียน Log ลงดิสก์
+
+- รวมรายการ log ใน RAM แล้วเขียนไฟล์เป็นชุดทุก 60 วินาทีเมื่อมีรายการค้าง โดยไม่ตั้งรอบเขียนตอนคิวว่าง
+- แสดง log บนหน้าจอตามเดิมและบันทึกรายการค้างเมื่อปิดตามปกติ
+
+### v3.6.10 — อ่านเซนเซอร์ CPU แยกจาก Live Trim
+
+- เพิ่มการอ่านจาก LibreHardwareMonitor บน loopback และไฟล์ JSON แบบอ่านอย่างเดียว
+- แสดงแหล่งเซนเซอร์และระบุเมื่อเชื่อมต่อไม่ได้หรือข้อมูลหมดอายุ
+
+### v3.6.11 — กฎคอร์รายเกมและเซนเซอร์ HWiNFO
+
+- เลือกตามโปรไฟล์ ใช้กฎคอร์ของเกม หรือปิด affinity แยกตาม executable ได้ และตรวจชื่อกฎกับ mask ใน Optimizer Log ได้
+- เพิ่ม HWiNFO Shared Memory สำหรับค่าเซนเซอร์ CPU แบบอ่านอย่างเดียว รองรับการอ่านร่วมกับ LibreHardwareMonitor
+
+### v3.6.12 — คืนค่า Windows ทั้งเครื่อง
+
+ที่ **Optimizer → CPU Stability** กด **Restore Windows defaults** เพื่อคืนเพดานความถี่, Minimum/Maximum Processor State และ EPP ตามค่า AC ก่อนแอปปรับในทุก Power Plan ที่มีข้อมูลสำรอง ระบบอ่านค่ากลับจาก Windows ก่อนลบรายการสำรองของแต่ละแผน หากคืนบางแผนไม่ได้จะเก็บรายการนั้นไว้ให้ลองอีกครั้ง
+
+ปุ่มนี้หยุด Live Trim ปิด Auto Apply on Startup และพักการกำหนดคอร์และ Priority ของ Optimizer ทุกเกม เมื่อมีค่าเดิมจากเซสชันนี้ แอปจะคืนค่าที่แอปยังเป็นผู้กำหนดอยู่ สำหรับเกมที่เปิดค้างมาจากรุ่นเก่า ให้เปิดเกมใหม่เพื่อรับค่าเริ่มต้นจาก Windows อีกครั้ง เปิด **Apply game core and priority rules** เมื่อต้องการใช้กฎเกมที่บันทึกไว้อีกครั้ง
+
+## v3.6.4 (English)
+
+### September 30, 2026 Update
+
+- Bot Live Chat now announces a username only when the active speaker changes.
+- Consecutive messages from the same user are spoken without repeating their name.
+- Returning to a previous user after another person speaks announces that username again.
+- Added a real-time **Speaker Change Delay** setting from 0–10 seconds, defaulting to 0.75 seconds.
+- The first message and consecutive messages from the same user do not receive the speaker-change pause.
+- Stopping Bot Live Chat cancels an active pause immediately and resets speaker tracking.
+- Emoji shortcodes such as `:smile:` are removed before text is sent to TTS; emoji-only messages are skipped entirely.
+
+- Redesigned the complete desktop GUI around one shared design system for consistent colors, typography, cards, controls, and spacing.
+- Added active-page navigation styling and responsive layouts across Dashboard, Bot Live Chat, Optimizer, Cleanup, Windows Tools, and Settings.
+- Reordered common workflows so primary actions appear before managed lists and results, reducing visual clutter and unnecessary scrolling.
+- Removed startup/tray white flashes by keeping the native window transparent until its dark first frame is fully rendered.
+- Restoring from the taskbar or system tray now reuses the visible widget tree instead of blanking and repainting the entire UI on every activation.
+- Lazily constructs secondary pages, reducing measured GUI startup from about 893ms to 188–245ms.
+- Dashboard process text now refreshes atomically, while Quick Add skips unchanged process-list redraws and preserves selection.
+- Added an OS-level **Single Instance** guard. Duplicate launches are rejected before GUI, audio, collectors, tray icons, or log handlers initialize.
+- Added **Auto Start Optimizer** so the optimization service can start automatically after the app UI is ready.
+- Fixed Optimizer policy isolation so only explicitly managed programs/directories receive affinity or priority changes; Windows shell processes such as Explorer and DWM are left untouched.
+- Split machine-local `optimizer_config.ini` from the remote `popular-games.json` catalog so game-list updates never replace user settings, targets, or paths.
+- Added a validated atomic `popular-games-cache.json` last-known-good fallback, plus migration from legacy embedded `PopularGames` sections.
+- Reset Config now resets only local Optimizer preferences; Update Game List refreshes only the remote catalog.
+- Separated the two startup settings: **Start Minimized** no longer rewrites Task Scheduler, and the startup task is updated only when **Run on Windows Startup** actually changes.
+- Added 97 curated popular-game executable presets spanning major Steam, Epic, Riot, Battle.net, and online titles.
+- Popular presets are stored separately from custom targets, keeping the Optimizer UI compact while user-defined policies continue to override presets.
+- Added a searchable **Supported Games** tab showing display names, executables, policies, catalog version, source, and last update time.
+- Added a one-time, non-destructive config migration and atomic `optimizer_config.ini` writes.
+- Added a background update checker that reads stable semantic versions from the repository's public GitHub tags.
+- Settings now shows the current app version, latest GitHub tag, update status, an Auto Check switch, and explicit Check/Open Release actions.
+- Update checks never download or install files automatically.
+- A duplicate launch now restores the existing window from the system tray instead of displaying an already-running dialog.
+- Added optional native Windows notifications using the project-level `icon.ico`.
+- Dashboard now has separate **Performance** and **Logs** tabs, keeping operational logs available without crowding the primary view.
+- Performance reports P-Core/E-Core, RAM, GPU, and the top programs by CPU/RAM/GPU usage in real time.
+- The Logs area is further split into All Logs, Bot Live Chat, and Optimizer tabs.
+- Redesigned WinGet Manager with a compact action layout, command status, Enter shortcuts, and duplicate-command protection.
+- The v3.6.4 application uses PyInstaller one-folder mode, keeping `StreamerSuite.exe` separate from its support files under `parts/`.
+- Inno Setup produces one versioned Setup EXE and a matching SHA-256 checksum file; no BIN parts are required.
+- The release script now relaunches itself through the Windows UAC prompt when Administrator permission is required and preserves the `-SkipInstaller` option.
+- Optimizer targets can be selected from running processes in Quick Add; the original text/file workflow remains isolated under Manual Entry.
+- Improved UI responsiveness by moving CPU/RAM/GPU sampling and process discovery off the Tk thread, caching CPU topology, and batching UI/log rendering.
+- Quick Add now filters running processes while typing and refreshes its process cache automatically every five seconds.
+
+#### Bot Live Chat
+
+- Renamed Chat-TTS to **Bot Live Chat** across the UI and documentation.
+- Added strict per-session cancellation, isolated message/audio queues, bounded worker shutdown, and exclusive audio-player ownership.
+- Stale network collectors can no longer inject messages or audio into a newly started session.
+- Session numbers now count actual starts sequentially.
+
+#### Voice Providers
+
+- Added selectable providers: **Edge TTS**, **gTTS**, **Gemini API Voice**, and **OpenAI API Voice**.
+- Gemini supports selectable TTS models, voices, API key, and natural-language voice style.
+- OpenAI supports selectable speech models, built-in voices, speed, API key, and voice instructions where supported.
+- Gemini and OpenAI integrations are marked **Experimental**.
+- API keys may be supplied through the UI or the `GEMINI_API_KEY` / `OPENAI_API_KEY` environment variables.
+
+#### UI and Localization
+
+- Added immediate Thai / English (US) UI switching with persistent language preference.
+- Voice settings now show only fields belonging to the selected provider.
+- Fixed duplicate paste when pressing `Ctrl+V`.
+
+---
+
+### 🌟 What's New
+#### 🧰 Windows Tools Tab
+We've added a dedicated **Windows Tools** tab to the primary sidebar. This section centralizes system-level utilities for easier access.
+
+#### ⏰ Advanced Auto-Shutdown Scheduler
+Never worry about leaving your PC on. You can now schedule a daily shutdown directly from the app.
+- **Precision:** Uses native **Windows Task Scheduler**.
+- **Reliability:** The task persists even if the application is closed.
+- **Safety:** Includes a 60-second warning before shutdown.
+
+#### ⚙️ E-CORE Support for Managed Directories
+In the Optimizer, you can now set specific directories to run with **E-CORE** priority. This is perfect for managing background tasks or folders with low-priority processes.
+
+---
+
+### 🛠️ Bug Fixes & Stability
+#### 🎙️ Bot Live Chat Robustness
+Fixed the frequent "Voice Model Error".
+- **Retry Mechanism:** Automatically retries up to 3 times with exponential backoff.
+- **Stable Fallback:** Seamlessly switches to **gTTS (Google TTS)** if Edge-TTS remains unavailable.
+- **Thread-Safe:** Fallback generation now runs in a separate thread to prevent UI freezing.
+
+#### 🧩 Module Import & Path Fixes
+Resolved the `ModuleNotFoundError` by implementing a robust **Auto-Path Correction** system. The application now correctly identifies its root directory regardless of how or where it is launched.
+
+---
+
+### 📂 UI/UX Enhancements
+- **Restructured Navigation:** Promoted Windows Tools to a top-level menu item for better visibility.
+- **Contextual Information:** Added info boxes across new features to guide users on their functionality.
+
+---
+
+### 📦 Deployment & Installation
+- **Inno Setup (v3.4.0):** Updated installer script to handle new file structures and automatically create essential directories (`logs`, `msg_queue`, `temp_audio`).
+- **Admin Privilege Handling:** Refined elevation requests to ensure system-level tools (Task Scheduler/Optimizer) function correctly.
+
+---
+
+**Release draft prepared on:** September 30, 2026
+**Project Owner:** Tditbam
+
+**Development Assistance:** Gemini CLI & OpenAI Codex
+
+**Full Credits:** See [CREDITS.md](./CREDITS.md)
+
+## บันทึกรุ่นเก่า
+
+```text
+==================================================
+    อัปเดตระบบล่าสุด / Latest System Update
+    วันที่ / Date: 30 กันยายน 2026 / September 30, 2026
+==================================================
+
+[Bot Live Chat]
+- อ่านชื่อผู้ใช้เฉพาะเมื่อผู้พูดเปลี่ยน และข้ามชื่อเมื่อคนเดิมส่งข้อความต่อเนื่อง
+- เมื่อกลับมาที่ผู้ใช้คนเดิมหลังมีคนอื่นแทรก ระบบจะอ่านชื่ออีกครั้ง
+- เพิ่มค่าหน่วงเมื่อเปลี่ยนผู้พูด 0-10 วินาที ปรับได้แบบเรียลไทม์ และมีค่าเริ่มต้น 0.75 วินาที
+- ข้าม shortcode อิโมจิรูปแบบ :อิโมจิ: ก่อนเข้า TTS และไม่สร้างเสียงสำหรับข้อความที่มีแต่อิโมจิ
+- ปรับ GUI ทั้งโปรแกรมด้วย design system กลาง ให้สี ระยะห่าง card ปุ่ม และตัวอักษรเป็นชุดเดียวกัน
+- ปรับ Sidebar ให้แสดงหน้าที่กำลังเลือก และทำ layout ทุกหน้าให้ responsive ที่ขนาดขั้นต่ำ 1000x700
+- จัดหน้า Bot Live Chat, Optimizer, Cleanup, Windows Tools และ Settings ใหม่ให้ลำดับใช้งานชัดและไม่รก
+- แก้สีขาวกระพริบตอนเปิด/restore โดยรอให้ dark frame วาดเสร็จก่อนแสดงหน้าต่าง
+- แก้ UI รีเฟรชซ้ำเมื่อเปิดกลับจาก taskbar/System Tray โดยไม่ซ่อนและวาด widget ทั้งหมดใหม่ทุกครั้ง
+- สร้างหน้ารองเมื่อเปิดครั้งแรก ลด startup GUI จากประมาณ 893ms เหลือ 188-245ms
+- Dashboard อัปเดตตารางแบบ atomic และ Quick Add ไม่ redraw/reset ค่าเมื่อโปรเซสไม่เปลี่ยน
+- เพิ่ม Single Instance ป้องกันการเปิดโปรแกรมซ้ำและการสร้างระบบเสียง/ตัวเก็บแชทซ้อนกัน
+- เพิ่ม Auto Start Optimizer ใน App Settings เพื่อเริ่มระบบปรับแต่งอัตโนมัติหลังเปิดโปรแกรม
+- เพิ่มแท็บ Supported Games พร้อมช่องค้นหา ชื่อเกม ไฟล์โปรแกรม Policy เวอร์ชัน แหล่งข้อมูล และเวลาอัปเดต
+- แก้ Optimizer ให้ปรับเฉพาะโปรแกรม/โฟลเดอร์ที่ผู้ใช้เพิ่ม ไม่แตะ explorer.exe, dwm.exe และโปรเซสระบบที่ไม่ได้กำหนด
+- แยก optimizer_config.ini ของผู้ใช้ออกจาก popular-games.json บน GitHub พร้อม popular-games-cache.json สำหรับรายการล่าสุดที่ตรวจสอบผ่าน
+- Reset Config รีเซ็ตเฉพาะค่าของผู้ใช้ และ Update Game List อัปเดตเฉพาะรายชื่อเกมโดยไม่แตะ Settings, Targets หรือ Paths
+- แยกการทำงาน Start Minimized ออกจาก Run on Windows Startup โดย Task Scheduler จะเปลี่ยนเฉพาะเมื่อสวิตช์ Startup เปลี่ยนจริง
+- เพิ่ม preset โปรเซสเกมยอดนิยม 97 รายการ พร้อมรองรับเกมจาก Steam, Epic, Riot, Battle.net และเกมออนไลน์หลัก
+- แยก PopularGames ออกจาก Custom Targets เพื่อให้ UI ไม่รก และค่า Custom ของผู้ใช้มีสิทธิ์สูงกว่า preset เสมอ
+- เพิ่ม migration config แบบครั้งเดียวโดยไม่เขียนทับค่าเดิม และบันทึก optimizer_config.ini แบบ atomic
+- เพิ่มระบบเช็กอัปเดตอัตโนมัติจาก GitHub Tag แบบ background ไม่ทำให้ UI ค้าง
+- หน้า Settings แสดง Current Version, Latest GitHub Tag, สถานะอัปเดต, สวิตช์ Auto Check และปุ่มเปิดหน้า Release
+- ระบบตรวจสอบเท่านั้น ไม่ดาวน์โหลดหรือติดตั้งไฟล์เอง
+- เมื่อเปิดโปรแกรมซ้ำ ระบบจะเรียกหน้าต่างเดิมขึ้นจาก Tray โดยไม่สร้าง instance ใหม่
+- เพิ่มการแจ้งเตือน Windows โดยใช้ icon.ico ของโปรเจกต์ และมีสวิตช์เปิด/ปิดใน App Settings
+- Dashboard แยกแท็บ Performance และ Logs เพื่อไม่ให้ Log เบียดข้อมูลสำคัญ
+- Performance แสดง P-Core/E-Core, RAM, GPU และโปรแกรมที่ใช้ CPU/RAM/GPU สูงสุดแบบเรียลไทม์
+- Logs ยังอยู่ใน Dashboard และแยกย่อยเป็น All Logs, Bot Live Chat และ Optimizer
+- ปรับ WinGet Manager ใหม่ให้กระชับ แสดงสถานะคำสั่ง รองรับกด Enter และล็อกปุ่มระหว่างทำงาน
+- Build โปรแกรมแบบแยกไฟล์: `StreamerSuite.exe` อยู่หน้าสุด และไฟล์ประกอบอยู่ในโฟลเดอร์ `parts`
+- Installer v3.6.4 เป็น Setup EXE ไฟล์เดียว พร้อมไฟล์ SHA-256 และไม่มี BIN Part
+- build_release.ps1 ตรวจสิทธิ์และเปิด UAC เพื่อรันใหม่แบบ Administrator อัตโนมัติ พร้อมส่งต่อ -SkipInstaller
+- เพิ่ม Quick Add สำหรับเลือกโปรเซสที่กำลังรัน และแยก Manual Entry สำหรับพิมพ์ชื่อหรือเลือกไฟล์ .exe
+- แก้ UI อืดด้วย background CPU/RAM/GPU/process monitoring, topology cache และ batch UI/log rendering
+- Quick Add เพิ่มช่องค้นหาแบบพิมพ์แล้วกรองทันที พร้อมรีเฟรชโปรเซสอัตโนมัติทุก 5 วินาที
+- เปลี่ยนชื่อ Chat-TTS เป็น Bot Live Chat
+- แยก Session, message queue และ audio queue ออกจากกันทุกครั้งที่ Start
+- Stop จะส่ง cancellation signal, หยุดเสียง, ล้าง queue/ไฟล์ชั่วคราว และกัก worker เก่าจาก session ใหม่
+- ป้องกันเสียงและข้อความจาก session เก่ากลับมาเล่นซ้อน
+- เลข Session เพิ่มเฉพาะตอน Start: 1, 2, 3, ...
+
+[Voice Providers]
+- Edge TTS: เลือกเสียงภาษาไทย Premwadee/Niwat
+- gTTS: เลือกภาษาไทยหรืออังกฤษ
+- Gemini API Voice (Experimental): เลือก model, voice, style และ API key
+- OpenAI API Voice (Experimental): เลือก model, voice, style, speed และ API key
+- รองรับ environment variables: GEMINI_API_KEY และ OPENAI_API_KEY
+- หมายเหตุ: API key ที่กรอกใน UI จะถูกบันทึกใน config.ini แบบข้อความปกติ
+
+[Language & UI]
+- เพิ่มภาษาไทยและ English (US) เปลี่ยนได้ทันทีจาก App Settings
+- บันทึกภาษาที่เลือกไว้ใน config.ini
+- หน้า Voice Settings แสดงเฉพาะข้อมูลของ provider ที่เลือก ลดความรกของ UI
+- แก้ Ctrl+V วางข้อความซ้ำ
+
+==================================================
+    TDitbam Streamer Suite - Release Notes v3.6.4
+==================================================
+
+[ฟีเจอร์ใหม่ / New Features]
+- **🧰 Windows Tools Tab:** เพิ่มเมนูหลักใหม่ใน Sidebar สำหรับจัดการเครื่องมือระบบ Windows โดยเฉพาะ
+- **⏰ ระบบตั้งเวลาปิดเครื่อง (Auto-Shutdown):** สามารถตั้งเวลาปิดเครื่องรายวัน (HH:mm) ได้จากในโปรแกรม โดยใช้ระบบ Windows Task Scheduler เพื่อความแม่นยำสูงสุด แม้จะปิดโปรแกรมไปแล้วระบบยังทำงานต่อ
+- **⚙️ E-CORE Support for Directories:** เพิ่มตัวเลือกให้สามารถกำหนดลำดับความสำคัญ (Priority) ของ Managed Directories เป็น E-CORE เพื่อการจัดการทรัพยากรที่ยืดหยุ่นขึ้นในหน้า Optimizer
+
+[การแก้ไขบัคและเสถียรภาพ / Bug Fixes & Stability]
+- **🎙️ Bot Live Chat Robustness:** แก้ไขปัญหา Voice Model Error บ่อยผิดปกติ โดยการเพิ่มระบบ Retry (ลองใหม่ 3 ครั้ง) พร้อมระบบสลับไปใช้ gTTS Fallback แบบอัตโนมัติเมื่อเกิดปัญหาเครือข่าย
+- **🧩 Module Import Fix:** แก้ไขปัญหา `ModuleNotFoundError` ด้วยระบบ Auto-Path Correction ทำให้โปรแกรมสามารถรันได้ทุกที่อย่างเสถียร
+- **🧵 Thread-Safe Operations:** ปรับปรุงการทำงานของเสียงสำรอง (gTTS) ให้ทำงานบน Thread แยก เพื่อป้องกันโปรแกรมค้าง (GUI Freezing)
+
+[การปรับปรุง UI/UX / Interface Enhancements]
+- **📂 Navigation Restructure:** ปรับปรุงโครงสร้างเมนูหลักใหม่ ย้าย Windows Tools ออกมาเป็นเมนูระดับบนเพื่อให้เข้าถึงง่ายขึ้น
+- **📋 Information Boxes:** เพิ่มกล่องข้อมูลอธิบายการทำงานของฟีเจอร์ต่างๆ เพื่อให้ผู้ใช้เข้าใจระบบได้ดีขึ้น
+
+[การติดตั้งและแจกจ่าย / Deployment]
+- **📦 Inno Setup Update (v3.6.4):** กำหนดชื่อไฟล์ Setup จากเลขเวอร์ชัน และล้างเฉพาะไฟล์ของรุ่นที่กำลัง build โดยไม่ลบ release รุ่นเก่า
+- **🛡️ Admin Privilege Handling:** ปรับปรุงการขอสิทธิ์ผู้ดูแลระบบเพื่อให้ฟีเจอร์ Windows Tools ทำงานได้สมบูรณ์
+
+--------------------------------------------------
+Release draft prepared on: 30 กันยายน 2569
+Project Owner: Tditbam
+Development Assistance: Gemini CLI & OpenAI Codex
+Full Credits: CREDITS.md
+--------------------------------------------------
+```

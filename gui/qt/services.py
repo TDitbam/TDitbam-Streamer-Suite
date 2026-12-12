@@ -234,9 +234,17 @@ class OptimizerService:
         restored, errors = self.app.cpu_stability.restore_all()
         return restored, errors, pending
 
-    def toggle(self):
+    def toggle(self, interactive=True):
         if self.busy:
             return
+        if not self.running and not self.app.is_admin():
+            # Changing other programs' CPU affinity and priority needs admin
+            # rights. An automatic start never shows a prompt.
+            if not interactive:
+                self.logger.warning("Auto Start Optimizer skipped: administrator rights were not granted")
+                return
+            if not self.app.ensure_admin("Optimizer"):
+                return
         self.busy = True
         self._on_change()
 
@@ -295,7 +303,7 @@ class OptimizerService:
         if self.running or not self.app.app_settings.get("auto_start_optimizer"):
             return
         self.logger.info("Auto Start Optimizer enabled; starting service...")
-        self.toggle()
+        self.toggle(interactive=False)
 
     def _run(self, stop_event):
         failed = False

@@ -1,14 +1,14 @@
 import os
 import platform
 
-def get_junk_paths():
+def get_junk_paths(include_system=True):
     paths = []
     if platform.system() == "Windows":
         # System & User Temp
         user_temp = os.environ.get('TEMP')
         if user_temp: paths.append(user_temp)
         sys_temp = "C:\\Windows\\Temp"
-        if os.path.exists(sys_temp): paths.append(sys_temp)
+        if include_system and os.path.exists(sys_temp): paths.append(sys_temp)
         
         # GPU Caches (NVIDIA, AMD, Intel)
         gpu_paths = [
@@ -24,14 +24,14 @@ def get_junk_paths():
                 paths.append(expanded)
     return paths
 
-def clean_junk(progress_callback=None, cancel_event=None):
+def clean_junk(progress_callback=None, cancel_event=None, include_system=True):
     def _log(msg):
         if progress_callback: progress_callback(msg)
 
     files_deleted = 0
     bytes_saved = 0
     whitelist = ["steam", "epic", "unity", "unreal", "riot games", "localbackups", "discord", "spotify", "roblox", "minecraft", "hoyoverse"]
-    paths = get_junk_paths()
+    paths = get_junk_paths(include_system)
     
     for path in paths:
         if cancel_event and cancel_event.is_set():
@@ -53,8 +53,8 @@ def clean_junk(progress_callback=None, cancel_event=None):
                     files_deleted += 1
                     bytes_saved += size
                     _log(f"[OK] Deleted: {name}")
-                except Exception:
-                    continue
+                except OSError:
+                    continue  # in use or protected
             
             for name in dirs:
                 if cancel_event and cancel_event.is_set():
@@ -64,6 +64,6 @@ def clean_junk(progress_callback=None, cancel_event=None):
                 try:
                     os.rmdir(dir_path)
                     _log(f"[OK] Removed Empty Dir: {name}")
-                except Exception:
-                    continue
+                except OSError:
+                    continue  # not empty or in use
     return files_deleted, bytes_saved

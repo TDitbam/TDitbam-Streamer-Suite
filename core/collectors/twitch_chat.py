@@ -68,5 +68,7 @@ def twitch_collector(channel, msg_queue, is_running_func):
             retry_delay = min(retry_delay * 2, 60)
         finally:
             if sock:
-                try: sock.close()
-                except: pass
+                try:
+                    sock.close()
+                except OSError:
+                    pass

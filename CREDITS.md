@@ -6,6 +6,7 @@ TDitbam Streamer Suite is developed and maintained by **Tditbam**.
 
 - **Gemini CLI** — earlier architecture, implementation, packaging, and documentation assistance.
 - **OpenAI Codex** — Bot Live Chat session hardening, UI/localization updates, Windows integration, build automation, testing, and v3.6.0 packaging assistance.
+- **Claude (Anthropic)** — on-demand administrator rights, module split, error-handling cleanup, and README/CHANGELOG restructuring.
 
 AI tools assisted the development process; project direction, testing decisions, assets, and release ownership remain with Tditbam.
 

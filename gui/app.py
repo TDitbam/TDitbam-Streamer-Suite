@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from optimizer.optimizer_core.cpu_stability import StabilityEngine
 
 from core.app_logger import get_app_dir, get_logger, get_config_path, logger as base_logger
+from core import elevation
 from optimizer.optimizer_core.config_loader import load_config as load_opt_config
 from core.mobile_mic.controller import MobileMicController
 from core.mobile_mic.voice_alerts import VoiceAlerts
@@ -106,8 +107,8 @@ class GuiLogHandler(logging.Handler):
                         batches[category].append(message)
                 for key, text_widget in self.text_widgets.items():
                     self._append_messages(text_widget, batches[key])
-        except Exception:
-            pass
+        except (RuntimeError, TclError):
+            pass  # log widgets are gone during shutdown
         finally:
             if not self._stopped:
                 delay = 0 if not self.pending.empty() else 100
@@ -128,8 +129,8 @@ class App(ctk.CTk):
         self.withdraw()
         try:
             self.attributes("-alpha", 0.0)
-        except Exception:
-            pass
+        except TclError:
+            pass  # transparency not supported by this window manager
         self.title("Streamer Suite")
         self.geometry("1180x820")
         self.minsize(1000, 700)
@@ -141,7 +142,7 @@ class App(ctk.CTk):
                 activeBackground=COLORS["surface_hover"],
                 activeForeground=COLORS["text"],
             )
-        except Exception:
+        except TclError:
             pass
         self.instance_guard = instance_guard
 
@@ -149,8 +150,8 @@ class App(ctk.CTk):
         if os.path.exists(self.icon_path):
             try:
                 self.iconbitmap(self.icon_path)
-            except Exception:
-                pass
+            except TclError:
+                pass  # .ico icons are Windows-only
         
         self.engine = engine
         self.logger = get_logger("App")
@@ -255,6 +256,7 @@ class App(ctk.CTk):
         self.run_on_startup = ctk.BooleanVar(value=self.config.getboolean(s, "run_on_startup", fallback=False))
         self._saved_run_on_startup = self.run_on_startup.get()
         self.auto_start_optimizer = ctk.BooleanVar(value=self.config.getboolean(s, "auto_start_optimizer", fallback=False))
+        self.run_as_admin = ctk.BooleanVar(value=self.config.getboolean(s, "run_as_admin", fallback=False))
         self.windows_notifications = ctk.BooleanVar(value=self.config.getboolean(s, "windows_notifications", fallback=True))
         self.auto_check_updates = ctk.BooleanVar(value=self.config.getboolean(s, "auto_check_updates", fallback=True))
         self.latest_update_tag = None
@@ -314,6 +316,8 @@ class App(ctk.CTk):
         self._trim_future = None
         self._trim_timer = self.after(2000, self._tick_cpu_trim)
 
+        # Finish a Windows startup change saved before restarting elevated.
+        self.after(600, self.logic.finish_pending_startup_task)
         # Start only after the required startup controls have been initialized.
         if self.auto_start_optimizer.get():
             self.after(800, self.logic.start_optimizer_automatically)
@@ -368,8 +372,8 @@ class App(ctk.CTk):
                 if hasattr(widget, "cget"):
                     try:
                         state = str(widget.cget("state"))
-                    except:
-                        pass
+                    except (TclError, ValueError):
+                        pass  # widget has no state option
                 
                 # Virtual keycodes for standard letter keys (layout independent)
                 # 65 = A, 67 = C, 86 = V, 88 = X, 90 = Z
@@ -402,7 +406,7 @@ class App(ctk.CTk):
                     if state == "normal":
                         try:
                             widget.edit_undo()
-                        except:
+                        except (TclError, AttributeError):
                             widget.event_generate("<<Undo>>")
                         return "break"
 
@@ -496,8 +500,8 @@ class App(ctk.CTk):
                     translated = self.tr(current)
                     if translated != current:
                         widget.configure(**{option: translated})
-            except Exception:
-                pass
+            except (TclError, ValueError, AttributeError):
+                pass  # widget has no such option
         for child in widget.winfo_children():
             self._translate_widget_tree(child)
 
@@ -508,7 +512,7 @@ class App(ctk.CTk):
         self.update_idletasks()
         try:
             self.attributes("-alpha", 1.0)
-        except Exception:
+        except TclError:
             pass
         self.deiconify()
         self._window_has_been_revealed = True
@@ -653,7 +657,7 @@ class App(ctk.CTk):
                     pass
                 try:
                     self.attributes("-alpha", 1.0)
-                except Exception:
+                except TclError:
                     pass
                 self._window_has_been_revealed = True
 
@@ -714,7 +718,7 @@ class App(ctk.CTk):
             try:
                 self.tray_icon.stop()
             except Exception:
-                pass
+                self.logger.debug("Tray icon did not stop cleanly", exc_info=True)
         if hasattr(self, "log_handler"):
             self.log_handler.stop()
             base_logger.removeHandler(self.log_handler)
@@ -729,6 +733,42 @@ class App(ctk.CTk):
             self.destroy()
         except (RuntimeError, TclError):
             pass
+
+    def is_admin(self):
+        return elevation.is_admin()
+
+    def ensure_admin(self, feature):
+        """Return True when admin rights are available for ``feature``.
+
+        Otherwise ask the user to restart the app through the UAC prompt and
+        return False; the caller must not continue the action.
+        """
+        if elevation.is_admin():
+            return True
+        from tkinter import messagebox
+
+        message = self.tr("{feature} needs administrator rights. Restart Streamer Suite as administrator now?").replace(
+            "{feature}", self.tr(feature))
+        if not messagebox.askyesno(self.tr("Administrator rights needed"), message, parent=self):
+            self.logger.info("%s skipped: administrator rights were not granted", feature)
+            return False
+        self.restart_as_admin()
+        return False
+
+    def restart_as_admin(self):
+        """Start an elevated copy, then close this one so it can take over."""
+        self.logger.info("Restarting as administrator...")
+        if elevation.relaunch_as_admin():
+            self.exit_app()
+            return True
+        from tkinter import messagebox
+
+        messagebox.showwarning(
+            self.tr("Administrator rights needed"),
+            self.tr("Windows did not start Streamer Suite as administrator. The app keeps running as a normal user."),
+            parent=self,
+        )
+        return False
 
     # Delegate logic methods for easier access from frames
     def toggle_tts(self): self.logic.toggle_tts()

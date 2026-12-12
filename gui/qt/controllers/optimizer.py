@@ -374,8 +374,12 @@ class OptimizerController(StateObject):
         def log_fn(message):
             self.app.call_in_ui(lambda: self.cleanup_log.append_lines([message]))
 
+        include_system = self.app.is_admin()
+        if not include_system:
+            self.cleanup_log.append_lines([self.app.tr("Skipping C:\\Windows\\Temp (needs administrator rights)")])
+
         def work():
-            return clean_junk(log_fn, cancel_event=self.app.shutdown_event)
+            return clean_junk(log_fn, cancel_event=self.app.shutdown_event, include_system=include_system)
 
         def done(result):
             self._cleanup_running = False

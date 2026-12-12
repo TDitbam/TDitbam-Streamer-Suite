@@ -243,6 +243,57 @@ class GraphicsSelectionTest(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class AdminOnDemandTest(unittest.TestCase):
+    """The Qt UI asks for admin rights the same way as the Tk App."""
+
+    def _service(self, admin, allow=False):
+        from gui.qt.services import OptimizerService
+
+        app = mock.Mock()
+        app.is_admin.return_value = admin
+        app.ensure_admin.return_value = allow
+        return OptimizerService(app, lambda: None), app
+
+    def test_optimizer_asks_before_starting_without_admin(self):
+        service, app = self._service(admin=False)
+        service.toggle()
+        app.ensure_admin.assert_called_once_with("Optimizer")
+        self.assertFalse(service.busy)
+        self.assertFalse(service.running)
+
+    def test_auto_start_never_prompts_without_admin(self):
+        service, app = self._service(admin=False)
+        app.app_settings = {"auto_start_optimizer": True}
+        service.start_automatically()
+        app.ensure_admin.assert_not_called()
+        self.assertFalse(service.busy)
+        self.assertFalse(service.running)
+
+    def test_optimizer_starts_directly_with_admin(self):
+        service, app = self._service(admin=True)
+        ran = threading.Event()
+        service._run = lambda stop_event: ran.set()
+        service.toggle()
+        app.ensure_admin.assert_not_called()
+        self.assertTrue(ran.wait(3.0))
+
+    def test_ensure_admin_shows_dialog_and_restarts_on_yes(self):
+        from gui.qt.backend import AppBackend
+
+        backend = mock.Mock()
+        backend._dialog_ids = iter(range(1, 10))
+        backend._dialog_callbacks = {}
+        backend.tr = lambda text: text
+        with mock.patch("gui.qt.backend.elevation.is_admin", return_value=False):
+            self.assertFalse(AppBackend.ensure_admin(backend, "CPU Stability"))
+        backend.dialogRequested.emit.assert_called_once()
+        on_yes, on_no = backend._dialog_callbacks[1]
+        self.assertIs(on_yes, backend.restart_as_admin)
+        with mock.patch("gui.qt.backend.elevation.is_admin", return_value=True):
+            self.assertTrue(AppBackend.ensure_admin(backend, "CPU Stability"))
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class QmlCompileTest(unittest.TestCase):
     """Every QML file must compile (catches syntax and import errors)."""
 

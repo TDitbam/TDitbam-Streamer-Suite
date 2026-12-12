@@ -30,7 +30,7 @@ Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=admin
-; Never fall back to a per-user (non-admin) install: the app needs admin rights.
+; Install for all users under Program Files (also installs the VB-CABLE driver).
 PrivilegesRequiredOverridesAllowed=
 ; The PyInstaller build is 64-bit, so install it under Program Files, not (x86).
 ArchitecturesAllowed=x64compatible
@@ -76,10 +76,9 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\third_party\vbcable\VBCABLE_Setup_x64.exe"; Parameters: "-i -h"; WorkingDir: "{app}\third_party\vbcable"; StatusMsg: "Installing VB-CABLE Virtual Audio Driver (VB-Audio Software)..."; Tasks: vbcable; Flags: waituntilterminated; Check: VbCableSignatureOk; AfterInstall: VbCableAfterInstall
-; StreamerSuite.exe requires administrator rights. A postinstall entry runs as the
-; original (non-elevated) user by default, which fails with error 740, so it is
-; started with the installer's own administrator rights instead.
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser
+; StreamerSuite.exe starts as a normal user and asks for admin rights only when
+; a feature needs them, so launch it as the original (non-elevated) user.
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [Dirs]
 Name: "{app}\logs"

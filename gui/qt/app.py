@@ -449,6 +449,8 @@ def run(engine, instance_guard=None, argv=None):
     trim_timer.timeout.connect(tick_trim)
     trim_timer.start(2000)
 
+    # Finish a Windows startup change saved before restarting elevated.
+    QTimer.singleShot(600, backend.controllers["settings"].finish_pending_startup_task)
     if backend.app_settings.get("auto_start_optimizer"):
         QTimer.singleShot(800, backend.optimizer_service.start_automatically)
     if instance_guard is not None:
