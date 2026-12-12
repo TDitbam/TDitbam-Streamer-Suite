@@ -4,7 +4,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $projectRoot = $PSScriptRoot
-$AppVersion = "3.8.4"
+$AppVersion = "3.9.0"
 $InstallerBaseName = "TDitbam-Streamer-Suite-Setup-v$AppVersion"
 
 function Test-IsAdministrator {
@@ -123,6 +123,17 @@ if ($LASTEXITCODE -ne 0) {
 $appExe = Join-Path $projectRoot "dist\StreamerSuite\StreamerSuite.exe"
 if (-not (Test-Path -LiteralPath $appExe)) {
     throw "Expected application executable was not created: $appExe"
+}
+
+# The Qt Quick UI needs its QML files and the Qt Quick runtime next to the exe.
+foreach ($required in @(
+        "dist\StreamerSuite\parts\gui\qt\qml\Main.qml",
+        "dist\StreamerSuite\parts\PySide6\Qt6Quick.dll",
+        "dist\StreamerSuite\parts\PySide6\qml\QtQuick\Controls\Basic"
+    )) {
+    if (-not (Test-Path -LiteralPath (Join-Path $projectRoot $required))) {
+        throw "Qt Quick UI file missing from the build: $required"
+    }
 }
 
 Copy-Item -LiteralPath (Join-Path $projectRoot "CREDITS.md") -Destination (Join-Path $projectRoot "dist\StreamerSuite\CREDITS.md") -Force

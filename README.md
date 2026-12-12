@@ -1,4 +1,13 @@
-# 🎙️ TDitbam Streamer Suite (v3.8.4)
+# 🎙️ TDitbam Streamer Suite (v3.9.0)
+
+## v3.9.0 — หน้าตาใหม่ด้วย Qt Quick (QML) ย่อ/คืนหน้าต่างได้ทันที
+
+- เปลี่ยน UI จาก CustomTkinter เป็น PySide6 + Qt Quick (QML) วาดผ่าน Direct3D 11 (Qt RHI) หากการ์ดจอใช้ไม่ได้จะเปลี่ยนไปใช้ WARP หรือ Software renderer อัตโนมัติ
+- ย่อและคืนหน้าต่างโดยไม่สร้าง UI ใหม่ ทุกหน้าที่เปิดแล้วถูกเก็บไว้ ระหว่างย่อหรือซ่อนลง Tray จะหยุดตัวจับเวลาและการวาด UI แต่ Optimizer, อ่านแชท และไมโครโฟนมือถือยังทำงานตามปกติ
+- Dashboard อัปเดต CPU ทุก 250 ms, RAM และกราฟทุก 500 ms, รายชื่อโปรแกรมทุก 1 วินาที เฉพาะตอนเปิดหน้า Dashboard อยู่ การวัด GPU ไม่หน่วงการวัด CPU อีกต่อไป
+- เพิ่มสวิตช์ "Interface animations" ใน App Settings สำหรับปิดแอนิเมชันเพื่อลดการใช้ CPU/GPU
+- ฟีเจอร์ ไฟล์ตั้งค่า และตำแหน่ง AppData เหมือนเดิมทั้งหมด UI เดิมยังเรียกใช้ได้ชั่วคราวด้วย `--legacy-ui`
+
 
 ## v3.8.4 — แก้ตัวติดตั้งเปิดโปรแกรมไม่ได้ตอนติดตั้งเสร็จ
 
@@ -171,7 +180,8 @@ VB-CABLE Virtual Audio Driver พัฒนาโดย VB-Audio Software — Don
 - **Exclusion Logic:** ป้องกันการยุ่งเกี่ยวกับ Core 0 เพื่อความเสถียรของ Windows
 
 ### 💻 User Experience
-- **Modern UI:** หน้าตาโปรแกรมสวยงาม ใช้งานง่ายด้วย CustomTkinter
+- **Modern UI:** หน้าตาแบบ Windows 11 Dark ด้วย Qt Quick (QML) + PySide6 วาดผ่าน Direct3D 11 (Qt RHI) ย่อ/คืนหน้าต่างได้ทันทีโดยไม่สร้าง UI ใหม่
+- **ประหยัดทรัพยากรตอนย่อ:** หยุดตัวจับเวลาและการวาด UI ระหว่างย่อหรือซ่อนลง Tray งานเบื้องหลัง (Optimizer, TTS, Mobile Microphone) ยังทำงานตามปกติ
 - **System Tray:** ย่อโปรแกรมลง Tray มุมขวาล่างเพื่อประหยัดพื้นที่หน้าจอ
 - **Context Menu:** รองรับการคลิกขวา (Cut, Copy, Paste) ทั่วทั้งโปรแกรม
 - **Admin Elevation:** ขอสิทธิ์ผู้ดูแลระบบอัตโนมัติเพื่อให้ Optimizer ทำงานได้สมบูรณ์
@@ -186,14 +196,23 @@ VB-CABLE Virtual Audio Driver พัฒนาโดย VB-Audio Software — Don
 3. ทำตามขั้นตอนการติดตั้งบนหน้าจอ
 
 ### สำหรับนักพัฒนา (Developers)
-หากต้องการรันจาก Source Code:
-```bash
-# ติดตั้ง Library ที่จำเป็น
-pip install -r requirements.txt
+หากต้องการรันจาก Source Code (Python 3.9 ใน `.venv` ของโปรเจกต์):
+```powershell
+# ติดตั้ง Library ที่จำเป็น (รวม PySide6 6.10.3)
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# รันโปรแกรม
-python main.py
+# รันโปรแกรม (UI ใหม่ Qt Quick/QML)
+.\.venv\Scripts\python.exe main.py
+
+# ย้อนกลับไปใช้ UI เดิม (CustomTkinter) ชั่วคราว
+.\.venv\Scripts\python.exe main.py --legacy-ui
 ```
+
+ตัวเลือกเพิ่มเติมของ UI ใหม่:
+- `--graphics=d3d11|warp|software|opengl|vulkan` หรือตัวแปร `STREAMER_SUITE_GRAPHICS` เลือก graphics backend (ค่าเริ่มต้น `auto` = Direct3D 11 → WARP → Software)
+- หาก graphics เริ่มไม่ได้ ครั้งถัดไปจะใช้ Software renderer อัตโนมัติ (ลบ `%APPDATA%\TDitbam-Streamer-Suite\graphics_fallback.txt` เพื่อลอง Direct3D 11 อีกครั้ง)
+- ตัวแปร `STREAMER_SUITE_UI=legacy` ใช้ UI เดิมได้เช่นกัน
+- วัดประสิทธิภาพ UI: `.\.venv\Scripts\python.exe tools\bench_gui.py --ui qml --cycles 100` (ผลล่าสุดอยู่ใน `docs/performance/`)
 
 ### สร้าง EXE และ Installer Parts
 ```powershell
@@ -221,7 +240,8 @@ powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 ## 📁 โครงสร้างไฟล์ที่สำคัญ
 - `main.py`: จุดเริ่มต้นของโปรแกรม
 - `core/`: เครื่องมือจัดการ TTS และระบบ Logger
-- `gui/`: หน้าต่างการใช้งานและเมนูต่างๆ
+- `gui/qt/`: UI ใหม่ (Python backend + `qml/` frontend)
+- `gui/`: UI เดิม CustomTkinter (สำรองไว้ย้อนกลับชั่วคราว)
 - `optimizer/`: ระบบจัดการ CPU และการล้างไฟล์ขยะ
 - `config.ini`: ไฟล์เก็บค่าตั้งค่าหลักของโปรแกรม
 - `build_release.ps1`: ขอสิทธิ์ Administrator อัตโนมัติ แล้วสร้าง App EXE, โฟลเดอร์ `parts`, Setup EXE ไฟล์เดียว และไฟล์ SHA-256
@@ -236,7 +256,7 @@ powershell -ExecutionPolicy Bypass -File .\build_release.ps1
 ## 🤝 เครดิต (Credits)
 - **Developer & Release Owner:** Tditbam
 - **AI Development Assistance:** Gemini CLI และ OpenAI Codex
-- **Runtime:** CustomTkinter, TikTokLive, edge-tts, deep-translator, pygame-ce, psutil, pystray, Pillow, gTTS และ pytchat
+- **Runtime:** Qt 6 / PySide6 (LGPLv3), CustomTkinter (UI สำรอง), TikTokLive, edge-tts, deep-translator, pygame-ce, psutil, pystray, Pillow, gTTS และ pytchat
 - **Voice/API Services:** Microsoft Edge Speech, Google Translate/gTTS, Gemini API และ OpenAI API
 - **Build & Distribution:** Python, PyInstaller, Inno Setup, Git และ GitHub
 

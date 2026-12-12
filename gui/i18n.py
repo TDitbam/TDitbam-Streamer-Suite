@@ -31,6 +31,7 @@ THAI = {
     "Collecting performance data...": "กำลังเก็บข้อมูลประสิทธิภาพ...",
     "No active program data": "ยังไม่มีข้อมูลโปรแกรมที่กำลังทำงาน",
     "GPU counters unavailable": "ไม่พบตัวนับ GPU",
+    "Measuring...": "กำลังวัด...",
     "Per-program GPU": "GPU แยกตามโปรแกรม",
     "IDLE": "ว่าง",
     "RUNNING": "กำลังทำงาน",

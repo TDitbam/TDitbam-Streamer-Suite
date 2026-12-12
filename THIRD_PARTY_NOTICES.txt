@@ -43,6 +43,31 @@ It contains the following components, redistributed by the scrcpy project:
 - libusb (libusb-1.0.dll), LGPL 2.1 or later. https://libusb.info
 
 
+Qt 6 and Qt for Python (PySide6, Shiboken6) 6.10.3
+--------------------------------------------------
+Copyright (C) The Qt Company Ltd. and other contributors
+License: GNU Lesser General Public License v3 (LGPL-3.0-only)
+         Full text: parts\licenses\LGPL-3.0.txt (with GPL-3.0.txt, which it
+         refers to) or https://www.gnu.org/licenses/lgpl-3.0.html
+Website: https://www.qt.io/  https://doc.qt.io/qtforpython-6/
+Source code: https://download.qt.io/official_releases/QtForPython/
+             https://code.qt.io/cgit/pyside/pyside-setup.git/ (tag v6.10.3)
+             https://download.qt.io/official_releases/qt/6.10/
+
+The user interface uses the Qt modules Core, Gui, Widgets, Qml, Quick,
+Quick Controls 2 (Basic style), Quick Layouts, Quick Shapes and Quick Dialogs
+under the LGPLv3. The Qt and PySide6 libraries are included unmodified as
+separate dynamic libraries (DLLs and .pyd files) in the "parts\PySide6"
+folder, so they can be replaced with other compatible builds of the same
+version. Qt modules that are licensed only under the GPL or a commercial
+license (for example Qt Charts, Qt Quick 3D, Qt Virtual Keyboard) are not
+used and are left out of the build. Qt is a trademark of The Qt Company Ltd.
+
+Qt itself includes third-party code (for example the Unicode data, PCRE2,
+zlib, libpng, HarfBuzz, FreeType and md4c); their notices are listed in the
+Qt documentation: https://doc.qt.io/qt-6/licenses-used-in-qt.html
+
+
 Python runtime and libraries
 ----------------------------
 See CREDITS.md for the Python packages used by TDitbam Streamer Suite and

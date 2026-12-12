@@ -1,0 +1,354 @@
+"""Optimizer and Bot Live Chat services, independent of any widget toolkit.
+
+Ported from ``gui/logic.py`` (``AppLogic``). The algorithms are unchanged:
+the Optimizer still runs ``optimize_processes(stop_event, 5.0, ...)`` on its
+own ``OptimizerWorker`` thread with the shared ``ProcessRegistry``; only the
+way state reaches the screen differs (``on_change`` callbacks on the GUI
+thread instead of ``widget.configure``).
+"""
+
+import os
+import re
+import subprocess
+import sys
+import threading
+
+from core.app_logger import get_app_dir, get_logger
+from optimizer.engine.registry import ProcessRegistry
+from optimizer.optimizer_core.config_loader import update_config as update_opt_config
+from optimizer.optimizer_core.optimizer_engine import optimize_processes
+
+CREATE_NO_WINDOW = 0x08000000
+
+# Defaults identical to AppLogic.toggle_tts / save_chat_settings.
+CHAT_DEFAULTS = {
+    "yt_enabled": "True",
+    "tw_enabled": "False",
+    "tk_enabled": "False",
+    "auto_translate": "False",
+    "profanity_enabled": "False",
+    "yt_video_id": "",
+    "tw_channel": "",
+    "tk_username": "",
+    "voice": "th-TH-PremwadeeNeural",
+    "voice_provider": "edge",
+    "gtts_language": "th",
+    "gemini_api_key": "",
+    "gemini_model": "gemini-3.1-flash-tts-preview",
+    "gemini_voice": "Kore",
+    "gemini_style": "Read the transcript naturally and clearly.",
+    "openai_api_key": "",
+    "openai_model": "tts-1",
+    "openai_voice": "alloy",
+    "openai_instructions": "Speak naturally and clearly.",
+    "openai_speed": "1.0",
+    "delay_per_char": "0.01",
+    "max_delay": "0.5",
+    "speaker_change_delay": "0.25",
+}
+# Keys pushed to a running engine by apply_realtime_config.
+REALTIME_KEYS = (
+    "voice", "voice_provider", "gtts_language", "gemini_api_key", "gemini_model", "gemini_voice",
+    "gemini_style", "openai_api_key", "openai_model", "openai_voice", "openai_instructions",
+    "openai_speed", "delay_per_char", "max_delay", "speaker_change_delay", "auto_translate",
+    "profanity_enabled",
+)
+
+
+def profanity_file_path():
+    if getattr(sys, "frozen", False):
+        return os.path.join(get_app_dir(), "bad_words.txt")
+    return os.path.join(get_app_dir(), "resources", "bad_words.txt")
+
+
+def load_chat_values(config):
+    """Read Bot Live Chat values with the same fallbacks as the Tk widgets."""
+    s, old = "settings", "tts"
+
+    def value(key, *legacy):
+        if config.has_option(s, key):
+            return config.get(s, key)
+        for section, name in legacy:
+            if config.has_option(section, name):
+                return config.get(section, name)
+        return CHAT_DEFAULTS[key]
+
+    values = {}
+    for key in ("yt_enabled", "tw_enabled", "tk_enabled", "auto_translate", "profanity_enabled"):
+        values[key] = value(key, (old, key))
+    values["voice"] = value("voice", (old, "voice"), (s, "VOICE"))
+    for key in ("voice_provider", "gtts_language", "gemini_api_key", "gemini_model", "gemini_voice",
+                "gemini_style", "openai_api_key", "openai_model", "openai_voice", "openai_instructions",
+                "openai_speed"):
+        values[key] = value(key)
+    values["yt_video_id"] = value("yt_video_id", (old, "youtube_video_id"), (s, "YOUTUBE_VIDEO_ID"))
+    values["tw_channel"] = value("tw_channel", (old, "tw_channel"))
+    values["tk_username"] = value("tk_username", (old, "tk_username"))
+    for key in ("delay_per_char", "max_delay", "speaker_change_delay"):
+        values[key] = value(key, (old, key))
+    return values
+
+
+class ChatService:
+    """Start/stop the existing ``ChatTTSEngine`` (Edge-TTS logic untouched)."""
+
+    def __init__(self, app, on_change):
+        self.app = app
+        self.engine = app.engine
+        self.logger = get_logger("Logic")
+        self.values = load_chat_values(app.config)
+        self.filter_text = self._read_filter()
+        self.busy = False
+        self._on_change = on_change
+
+    @property
+    def running(self):
+        return bool(self.engine.is_running)
+
+    def _read_filter(self):
+        path = profanity_file_path()
+        if os.path.exists(path):
+            try:
+                with open(path, "r", encoding="utf-8") as file:
+                    return file.read()
+            except Exception:
+                pass
+        return ""
+
+    def save(self):
+        """Persist to config.ini with standardized lowercase keys (same as before)."""
+        config = self.app.config
+        s = "settings"
+        if not config.has_section(s):
+            config.add_section(s)
+        for key in CHAT_DEFAULTS:
+            config.set(s, key, str(self.values[key]))
+        for old_key in ("youtube_video_id", "VOICE", "YOUTUBE_VIDEO_ID"):
+            if config.has_option(s, old_key):
+                config.remove_option(s, old_key)
+        if config.has_section("tts"):
+            config.remove_section("tts")
+        self.app.write_config()
+        path = profanity_file_path()
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(self.filter_text)
+        except Exception:
+            pass
+        if self.running:
+            self.apply_realtime_config()
+        self.logger.info("Bot Live Chat settings saved successfully")
+
+    def apply_realtime_config(self):
+        if self.running:
+            self.engine.update_config({key: self.values[key] for key in REALTIME_KEYS})
+            self.logger.info("Real-time configuration applied.")
+
+    def _start_config(self):
+        conf = {key: self.values[key] for key in REALTIME_KEYS}
+        conf.update(
+            yt_enabled=self.values["yt_enabled"], yt_id=self.values["yt_video_id"],
+            tw_enabled=self.values["tw_enabled"], tw_channel=self.values["tw_channel"],
+            tk_enabled=self.values["tk_enabled"], tk_username=self.values["tk_username"],
+        )
+        return conf
+
+    def toggle(self, on_cleared_log=None):
+        if self.busy:
+            return
+        starting = not self.running
+        if starting:
+            # Save on the GUI thread first: the snapshot is what the engine uses.
+            self.save()
+            if on_cleared_log:
+                on_cleared_log()
+            conf = self._start_config()
+        self.busy = True
+        self._on_change()
+
+        def task():
+            if starting:
+                self.logger.info("Starting Bot Live Chat...")
+                self.engine.start(conf)
+            else:
+                self.logger.info("Stopping Bot Live Chat...")
+                self.engine.stop()
+            return starting
+
+        def done(started):
+            self.busy = False
+            self._on_change()
+            self.app.notify_windows(
+                "Bot Live Chat", self.app.tr("Bot Live Chat started" if started else "Bot Live Chat stopped"))
+
+        def failed(error):
+            self.logger.error(f"TTS Toggle Error: {error}")
+            self.busy = False
+            self._on_change()
+
+        # A dedicated short-lived thread like before: engine.start/stop can
+        # take seconds and must not occupy a pooled worker meant for quick jobs.
+        def runner():
+            try:
+                result = task()
+            except Exception as error:
+                self.app.call_in_ui(lambda error=error: failed(error))
+                return
+            self.app.call_in_ui(lambda: done(result))
+
+        threading.Thread(target=runner, name="bot-live-chat-toggle", daemon=True).start()
+
+
+class OptimizerService:
+    """CPU Optimizer service lifecycle (unchanged algorithm and interval)."""
+
+    def __init__(self, app, on_change):
+        self.app = app
+        self.logger = get_logger("Logic")
+        self.registry = ProcessRegistry()
+        self.affinity_provider = app.cpu_stability.affinity
+        self._thread = None
+        self._stop_event = threading.Event()
+        self._lock = threading.Lock()
+        self.running = False
+        self.busy = False
+        self._on_change = on_change
+
+    def set_game_management(self, enabled):
+        """Serialize a global scheduling change with any in-flight enforcement scan."""
+        registry = self.registry
+        with registry.lock:
+            self.app.opt_config = update_opt_config(
+                lambda cfg: cfg["Settings"].__setitem__("manage_game_cpu", str(enabled))
+            )
+            registry.management_enabled = enabled
+            if enabled:
+                return []
+            _, pending = registry.release_inactive({})
+            return pending
+
+    def restore_windows_defaults(self):
+        self.app.cpu_stability.backend.require_admin()
+        pending = self.set_game_management(False)
+        restored, errors = self.app.cpu_stability.restore_all()
+        return restored, errors, pending
+
+    def toggle(self):
+        if self.busy:
+            return
+        self.busy = True
+        self._on_change()
+
+        def task():
+            with self._lock:
+                running = bool(self._thread and self._thread.is_alive())
+            if not running:
+                self.logger.info("Starting Optimizer Service...")
+                stop_event = threading.Event()
+                worker = threading.Thread(target=self._run, args=(stop_event,), name="OptimizerWorker", daemon=True)
+                with self._lock:
+                    current = self._thread
+                    if current and current.is_alive():
+                        raise RuntimeError("Optimizer is still stopping")
+                    self._stop_event = stop_event
+                    self._thread = worker
+                    self.running = True
+                worker.start()
+                return True
+            self.logger.info("Stopping Optimizer Service...")
+            with self._lock:
+                stop_event, worker = self._stop_event, self._thread
+            stop_event.set()
+            # Waiting happens off the GUI thread; the button stays disabled
+            # until the worker has really exited (no overlapping runs).
+            if worker and worker is not threading.current_thread():
+                worker.join()
+            with self._lock:
+                if self._thread is worker:
+                    self._thread = None
+                self.running = False
+            return False
+
+        def runner():
+            try:
+                started = task()
+            except Exception as error:
+                self.logger.error(f"Optimizer Toggle Error: {error}")
+                self.app.call_in_ui(self._idle)
+                return
+
+            def finished():
+                self._idle()
+                self.app.notify_windows(
+                    "Optimizer", self.app.tr("Optimizer started" if started else "Optimizer stopped"))
+
+            self.app.call_in_ui(finished)
+
+        threading.Thread(target=runner, name="optimizer-toggle", daemon=True).start()
+
+    def _idle(self):
+        self.busy = False
+        self._on_change()
+
+    def start_automatically(self):
+        if self.running or not self.app.app_settings.get("auto_start_optimizer"):
+            return
+        self.logger.info("Auto Start Optimizer enabled; starting service...")
+        self.toggle()
+
+    def _run(self, stop_event):
+        failed = False
+        try:
+            optimize_processes(
+                stop_event, 5.0, log_callback=lambda m: self.logger.info(f"[OPT] {m}"),
+                affinity_provider=self.affinity_provider, registry=self.registry,
+            )
+        except Exception as error:
+            failed = True
+            self.logger.error(f"Optimizer error: {error}")
+        finally:
+            current = threading.current_thread()
+            with self._lock:
+                is_current = self._thread is current
+                if is_current:
+                    self._thread = None
+                    self.running = False
+            if failed and is_current:
+                self.app.call_in_ui(self._on_change)
+
+    def shutdown(self):
+        with self._lock:
+            stop_event, worker = self._stop_event, self._thread
+        stop_event.set()
+        if worker and worker.is_alive() and worker is not threading.current_thread():
+            worker.join(timeout=1.5)
+        with self.registry.lock:
+            self.registry.management_enabled = False
+            _, pending = self.registry.release_inactive({})
+            if pending:
+                self.logger.warning("Could not restore process settings for PIDs %s", pending)
+
+
+def sync_shutdown_task(enabled, time_str, logger):
+    """Sync the daily auto-shutdown task with Task Scheduler (worker thread)."""
+    if os.name != "nt":
+        return True
+    task_name = "TDitbam_AutoShutdown"
+    subprocess.run(["schtasks", "/delete", "/tn", task_name, "/f"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
+    if enabled and time_str:
+        if re.match(r"^([01]?[0-9]|2[0-3]):[0-5][0-9]$", time_str):
+            cmd = ["schtasks", "/create", "/tn", task_name, "/tr", "shutdown /s /f /t 60",
+                   "/sc", "daily", "/st", time_str, "/f"]
+            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                 creationflags=CREATE_NO_WINDOW)
+            if res.returncode == 0:
+                logger.info(f"Auto-Shutdown scheduled at {time_str} (Daily)")
+                return True
+            logger.error(f"Failed to schedule task. Error: {res.stderr.strip()}")
+            return False
+        logger.error(f"Invalid shutdown time format: '{time_str}'. Use HH:mm (e.g., 23:30)")
+        return False
+    logger.info("Auto-Shutdown task disabled (or time is empty).")
+    return True

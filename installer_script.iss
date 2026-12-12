@@ -1,8 +1,12 @@
 #define MyAppName "TDitbam Streamer Suite"
-#define MyAppVersion "3.8.4"
+#define MyAppVersion "3.9.0"
 #define MyAppPublisher "Tditbam"
 #define MyAppURL "https://github.com/TDitbam/TDitbam-Streamer-Suite"
 #define MyAppExeName "StreamerSuite.exe"
+; Folder with the PyInstaller build; override with ISCC /DAppDistDir=...
+#ifndef AppDistDir
+  #define AppDistDir "dist\StreamerSuite"
+#endif
 
 [Setup]
 AppId={{D3D3A6A0-9E1D-4F1B-9D8F-B9E3A5A0A1E0}
@@ -54,11 +58,17 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "vbcable"; Description: "Install VB-CABLE Virtual Audio Driver by VB-Audio Software (donationware, www.vb-cable.com)"; GroupDescription: "Mobile Microphone:"; Check: not VbCableInstalled
 
 [Files]
-Source: "dist\StreamerSuite\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: main
+Source: "{#AppDistDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: main
 Source: "THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion; Components: main
 ; Official, unmodified third-party packages fetched by tools\fetch_third_party.py (SHA-256 pinned).
 Source: "third_party\scrcpy\*"; DestDir: "{app}\third_party\scrcpy"; Flags: ignoreversion recursesubdirs; Components: mobiletools
 Source: "third_party\vbcable\*"; DestDir: "{app}\third_party\vbcable"; Flags: ignoreversion; Components: main
+
+[InstallDelete]
+; The bundled Python libraries change between releases (3.9.0 moved the UI to
+; Qt Quick): remove the previous support folder so no stale modules are mixed
+; with the new ones. User settings live in %APPDATA% and are not touched.
+Type: filesandordirs; Name: "{app}\parts"
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -79,6 +89,46 @@ Name: "{app}\temp_audio"
 [Code]
 var
   VbCableRan: Boolean;
+
+{ Close Streamer Suite and the adb/scrcpy it started before files are replaced
+  or removed. adb's background server does not always react to the Restart
+  Manager, so it is stopped explicitly: first politely (adb kill-server), then
+  with taskkill. Only processes running from the install folder are killed, so
+  adb from other tools (Android Studio, platform-tools) keeps running. }
+procedure StopAppProcesses;
+var
+  ResultCode: Integer;
+  AppDir, Adb, Command: String;
+begin
+  AppDir := ExpandConstant('{app}');
+  Adb := AppDir + '\third_party\scrcpy\adb.exe';
+  if FileExists(Adb) then
+    Exec(Adb, 'kill-server', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM {#MyAppExeName}', '', SW_HIDE,
+    ewWaitUntilTerminated, ResultCode);
+  if DirExists(AppDir) then
+  begin
+    Command := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$d = ''' + AppDir + '\''; ' +
+      'Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and ' +
+      '$_.ExecutablePath.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) } | ' +
+      'ForEach-Object { & taskkill.exe /F /T /PID $_.ProcessId | Out-Null }"';
+    Exec('powershell.exe', Command, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+  { Give Windows a moment to release the file handles. }
+  Sleep(500);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopAppProcesses;
+  Result := '';
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  StopAppProcesses;
+  Result := True;
+end;
 
 function VbCableInstalled: Boolean;
 begin

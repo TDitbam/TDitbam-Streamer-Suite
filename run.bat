@@ -2,32 +2,37 @@
 setlocal
 cd /d "%~dp0"
 
+:: Prefer the project's virtual environment (Python 3.9 is the supported
+:: interpreter). Arguments are passed through, e.g. run.bat --legacy-ui
+set "PY=python"
+if exist ".venv\Scripts\python.exe" set "PY=.venv\Scripts\python.exe"
+
 :: 1. Try to run the application first
-python main.py
+"%PY%" main.py %*
 
 :: 2. If it fails, identify the cause and fix it
 if %errorlevel% neq 0 (
     echo.
     echo [!] Application failed or Python is missing. Diagnosing...
-    
+
     :: Check if Python is installed
-    python --version >nul 2>&1
+    "%PY%" --version >nul 2>&1
     if %errorlevel% neq 0 (
-        echo [!] Python not found. Installing via winget...
-        winget install Python.Python.3.12 --silent --accept-package-agreements --accept-source-agreements
+        echo [!] Python not found. Installing Python 3.9 via winget...
+        winget install Python.Python.3.9 --silent --accept-package-agreements --accept-source-agreements
         if %errorlevel% equ 0 (
             echo [*] Python installed. Please restart this script.
         ) else (
-            echo [!] winget failed. Please install Python manually from python.org
+            echo [!] winget failed. Please install Python 3.9 manually from python.org
         )
     ) else (
         :: Python exists, so the error was likely missing libraries
         if exist "requirements.txt" (
             echo [!] Missing libraries detected. Installing requirements...
-            python -m pip install -r requirements.txt
-            
+            "%PY%" -m pip install -r requirements.txt
+
             echo [*] Retrying application...
-            python main.py
+            "%PY%" main.py %*
         ) else (
             echo [!] requirements.txt not found. Cannot auto-install libraries.
         )

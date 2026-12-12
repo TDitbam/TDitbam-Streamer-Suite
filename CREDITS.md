@@ -13,7 +13,8 @@ AI tools assisted the development process; project direction, testing decisions,
 
 | Project | Used for |
 |---|---|
-| [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) | Desktop GUI and widgets |
+| [Qt 6](https://www.qt.io/) via [Qt for Python (PySide6)](https://doc.qt.io/qtforpython-6/) by The Qt Company | Desktop GUI (Qt Quick / QML, Direct3D 11 through Qt RHI), system tray — LGPLv3, dynamically linked, unmodified |
+| [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) | Previous desktop GUI, kept as a temporary rollback (`--legacy-ui`) |
 | [TikTokLive](https://github.com/isaackogan/TikTokLive) | TikTok Live chat collection |
 | [edge-tts](https://github.com/rany2/edge-tts) | Microsoft Edge online text-to-speech integration |
 | [deep-translator](https://github.com/nidhaloff/deep-translator) | Optional chat translation |
@@ -49,7 +50,7 @@ The project is not affiliated with or endorsed by Microsoft, Google, OpenAI, You
 
 ## Build and distribution tools
 
-- [Python](https://www.python.org/) and its standard library, including Tk/Tcl bindings.
+- [Python](https://www.python.org/) and its standard library, including Tk/Tcl bindings (legacy UI).
 - [PyInstaller](https://pyinstaller.org/) — Windows one-folder executable packaging.
 - [Inno Setup](https://jrsoftware.org/isinfo.php) — Windows single-file installer packaging.
 - [Git](https://git-scm.com/) and [GitHub](https://github.com/) — source control and project distribution.
