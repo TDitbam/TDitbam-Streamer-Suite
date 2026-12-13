@@ -18,6 +18,7 @@ from pygame import mixer
 from gtts import gTTS
 
 from . import cable_output
+from .chat_filter import parse_filter, profanity_file_path
 from .app_logger import get_logger, get_app_dir
 from .thai_separator import TranslationRateLimiter, translate_mixed_text
 from .collectors.yt_chat import youtube_collector
@@ -48,7 +49,6 @@ class ChatTTSEngine:
         # Typed "speak into the microphone" clips; separate from audio_dir,
         # which every chat start/stop empties.
         self.mic_audio_dir = os.path.join(app_dir, "mic_audio")
-        self.profanity_file = os.path.join(app_dir, "bad_words.txt")
         
         self._ensure_directories()
         
@@ -104,10 +104,11 @@ class ChatTTSEngine:
 
     def _load_profanity_list(self):
         """Load profanity list from file."""
+        self.profanity_file = profanity_file_path()
         if os.path.exists(self.profanity_file):
             try:
-                with open(self.profanity_file, "r", encoding="utf-8") as f:
-                    self.profanity_list = [line.strip().lower() for line in f if line.strip()]
+                with open(self.profanity_file, "r", encoding="utf-8-sig") as f:
+                    self.profanity_list = parse_filter(f.read())
                 logger.info(f"Loaded {len(self.profanity_list)} profanity words.")
             except Exception as e:
                 logger.error(f"Failed to load profanity list: {e}")

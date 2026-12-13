@@ -176,7 +176,7 @@ Item {
                         }
                     }
                 }
-                Text { text: Ui.tr("Custom Message Filter (Comma separated):"); color: Theme.muted; font.pixelSize: Theme.smallSize }
+                Text { text: Ui.tr("Custom Message Filter (commas or new lines):"); color: Theme.muted; font.pixelSize: Theme.smallSize }
                 ScrollView {
                     width: parent.width
                     height: 82

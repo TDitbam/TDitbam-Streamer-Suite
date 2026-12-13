@@ -1,0 +1,63 @@
+{
+  "cpu": "13th Gen Intel(R) Core(TM) i5-13500HX",
+  "logical": 20,
+  "windows": "10.0.26300",
+  "screen": [
+    1920,
+    1080
+  ],
+  "plan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)",
+  "workload": "hidden Qt offscreen, dummy audio 1s/2s, no network, optimizer scan only",
+  "tray": {
+    "seconds": 30.06,
+    "cpu_pct": 0.015,
+    "rss_mib": 186.3,
+    "children_peak": 2,
+    "child_rss_mib": 19.6,
+    "child_cpu_pct": 0.0,
+    "including_warmup": {
+      "clips": 0,
+      "scans": 0,
+      "played": 0
+    }
+  },
+  "chat": {
+    "seconds": 30.07,
+    "cpu_pct": 0.03,
+    "rss_mib": 186.1,
+    "children_peak": 2,
+    "child_rss_mib": 26.3,
+    "child_cpu_pct": 0.0,
+    "including_warmup": {
+      "clips": 19,
+      "scans": 0,
+      "played": 19
+    }
+  },
+  "optimizer": {
+    "seconds": 30.06,
+    "cpu_pct": 0.03,
+    "rss_mib": 184.0,
+    "children_peak": 2,
+    "child_rss_mib": 19.6,
+    "child_cpu_pct": 0.0,
+    "including_warmup": {
+      "clips": 0,
+      "scans": 8,
+      "played": 0
+    }
+  },
+  "both": {
+    "seconds": 30.06,
+    "cpu_pct": 0.07,
+    "rss_mib": 183.4,
+    "children_peak": 2,
+    "child_rss_mib": 19.5,
+    "child_cpu_pct": 0.0,
+    "including_warmup": {
+      "clips": 19,
+      "scans": 8,
+      "played": 19
+    }
+  }
+}

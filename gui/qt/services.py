@@ -10,10 +10,10 @@ thread instead of ``widget.configure``).
 import os
 import re
 import subprocess
-import sys
 import threading
 
-from core.app_logger import get_app_dir, get_logger
+from core.app_logger import get_logger
+from core.chat_filter import profanity_file_path, save_filter
 from optimizer.engine.registry import ProcessRegistry
 from optimizer.optimizer_core.config_loader import update_config as update_opt_config
 from optimizer.optimizer_core.optimizer_engine import optimize_processes
@@ -55,12 +55,6 @@ REALTIME_KEYS = (
     "openai_speed", "delay_per_char", "max_delay", "speaker_change_delay", "auto_translate",
     "profanity_enabled", "tts_to_mic", "tts_mic_monitor",
 )
-
-
-def profanity_file_path():
-    if getattr(sys, "frozen", False):
-        return os.path.join(get_app_dir(), "bad_words.txt")
-    return os.path.join(get_app_dir(), "resources", "bad_words.txt")
 
 
 def load_chat_values(config):
@@ -113,14 +107,18 @@ class ChatService:
         path = profanity_file_path()
         if os.path.exists(path):
             try:
-                with open(path, "r", encoding="utf-8") as file:
+                with open(path, "r", encoding="utf-8-sig") as file:
                     return file.read()
-            except Exception:
-                pass
+            except (OSError, UnicodeError) as error:
+                self.logger.error("Could not read the bad-words list: %s", error)
+                self.filter_load_error = str(error)
         return ""
 
     def save(self):
         """Persist to config.ini with standardized lowercase keys (same as before)."""
+        if getattr(self, "filter_load_error", None):
+            self.app.inform("Bot Live Chat", self.filter_load_error)
+            return False
         config = self.app.config
         s = "settings"
         if not config.has_section(s):
@@ -133,16 +131,16 @@ class ChatService:
         if config.has_section("tts"):
             config.remove_section("tts")
         self.app.write_config()
-        path = profanity_file_path()
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as file:
-                file.write(self.filter_text)
-        except Exception:
-            pass
+            save_filter(self.filter_text)
+        except OSError as error:
+            self.logger.error("Could not save the bad-words list: %s", error)
+            self.app.inform("Bot Live Chat", str(error))
+            return False
         if self.running:
             self.apply_realtime_config()
         self.logger.info("Bot Live Chat settings saved successfully")
+        return True
 
     def save_keys(self, keys):
         """Persist only ``keys`` (switches that save at once, unlike the page's other fields)."""
@@ -173,7 +171,8 @@ class ChatService:
         starting = not self.running
         if starting:
             # Save on the GUI thread first: the snapshot is what the engine uses.
-            self.save()
+            if not self.save():
+                return
             if on_cleared_log:
                 on_cleared_log()
             conf = self._start_config()

@@ -1,8 +1,7 @@
-import os
-import sys
 import threading
 from tkinter import TclError, messagebox
-from core.app_logger import get_app_dir, get_logger, get_config_path
+from core.app_logger import get_logger, get_config_path
+from core.chat_filter import save_filter
 from .ui_theme import COLORS
 from .logic_app_settings import STARTUP_TASK_PENDING_KEY, AppSettingsMixin  # noqa: F401
 from .logic_monitors import MonitorsMixin
@@ -106,7 +105,8 @@ class AppLogic(OptimizerTargetsMixin, MonitorsMixin, AppSettingsMixin):
                     self.logger.info("Starting Bot Live Chat...")
                     # 1. Save current UI to disk
                     if "chat" in self.app.frames:
-                        self.save_chat_settings()
+                        if not self.save_chat_settings():
+                            raise RuntimeError("Could not save chat filter")
                     
                     # 2. Build config dict from the fresh app state (already updated by save_chat_settings)
                     s = "settings"
@@ -281,6 +281,9 @@ class AppLogic(OptimizerTargetsMixin, MonitorsMixin, AppSettingsMixin):
 
     def save_chat_settings(self):
         """Save current GUI state to config.ini with standardized lowercase keys."""
+        if getattr(self.app, "filter_load_error", None):
+            self.app.call_in_ui(lambda: messagebox.showerror("Bot Live Chat", self.app.filter_load_error))
+            return False
         if not self.app.config.has_section("settings"): self.app.config.add_section("settings")
         s = "settings"
         self.app.config.set(s, "yt_enabled", self.app.yt_enabled.get())
@@ -323,21 +326,18 @@ class AppLogic(OptimizerTargetsMixin, MonitorsMixin, AppSettingsMixin):
         with open(get_config_path(), "w", encoding="utf-8") as f: 
             self.app.config.write(f)
             
-        prof_file = os.path.join(get_app_dir(), "resources", "bad_words.txt") if not getattr(sys, 'frozen', False) else os.path.join(get_app_dir(), "bad_words.txt")
-        # Ensure resources dir exists
-        res_dir = os.path.dirname(prof_file)
-        if not os.path.exists(res_dir): os.makedirs(res_dir)
-        
         try:
-            with open(prof_file, "w", encoding="utf-8") as f: 
-                f.write(self.app.textbox_filter.get("1.0", "end-1c"))
+            save_filter(self.app.textbox_filter.get("1.0", "end-1c"))
         except OSError as error:
-            self.logger.error("Could not save the bad-words list %s: %s", prof_file, error)
+            self.logger.error("Could not save the bad-words list: %s", error)
+            self.app.call_in_ui(lambda reason=str(error): messagebox.showerror("Bot Live Chat", reason))
+            return False
         
         if self.app.engine.is_running:
             self.app.logic.apply_realtime_config()
             
         self.logger.info("Bot Live Chat settings saved successfully")
+        return True
 
     def apply_realtime_config(self):
         """Apply current GUI settings to the engine in real-time."""

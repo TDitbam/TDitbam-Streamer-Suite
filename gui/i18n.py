@@ -69,7 +69,7 @@ THAI = {
     "Delay/Char:": "หน่วงต่อตัวอักษร:",
     "Max Delay:": "หน่วงสูงสุด:",
     "Speaker Change Delay (sec):": "หน่วงเมื่อเปลี่ยนผู้พูด (วินาที):",
-    "Custom Message Filter (Comma separated):": "คำที่ต้องการกรอง (คั่นด้วยจุลภาค):",
+    "Custom Message Filter (commas or new lines):": "คำที่ต้องการกรอง (คั่นด้วยจุลภาคหรือขึ้นบรรทัดใหม่):",
     "SAVE ALL SETTINGS": "บันทึกการตั้งค่าทั้งหมด",
     "Start Minimized to System Tray": "เปิดโปรแกรมแบบย่อลง System Tray",
     "Run on Windows Startup via Task Scheduler": "เปิดอัตโนมัติพร้อม Windows ผ่าน Task Scheduler",

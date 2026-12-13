@@ -1,9 +1,8 @@
 import os
-import sys
 
 import customtkinter as ctk
 
-from core.app_logger import get_app_dir
+from core.chat_filter import profanity_file_path
 
 from .context_menu import ContextMenu
 from .ui_theme import COLORS, PAGE_PAD, card, page_header, section_heading
@@ -443,7 +442,7 @@ class ChatFrame(ctk.CTkFrame):
 
         ctk.CTkLabel(
             behavior_inner,
-            text="Custom Message Filter (Comma separated):",
+            text="Custom Message Filter (commas or new lines):",
             font=self.app.small_font,
             text_color=COLORS["muted"],
         ).pack(anchor="w", pady=(8, 4))
@@ -458,17 +457,14 @@ class ChatFrame(ctk.CTkFrame):
         self.app.textbox_filter.pack(fill="x")
         ContextMenu.add_context_menu(self.app.textbox_filter)
 
-        profanity_file = (
-            os.path.join(get_app_dir(), "resources", "bad_words.txt")
-            if not getattr(sys, "frozen", False)
-            else os.path.join(get_app_dir(), "bad_words.txt")
-        )
+        profanity_file = profanity_file_path()
         if os.path.exists(profanity_file):
             try:
-                with open(profanity_file, "r", encoding="utf-8") as file:
+                with open(profanity_file, "r", encoding="utf-8-sig") as file:
                     self.app.textbox_filter.insert("1.0", file.read())
             except (OSError, UnicodeDecodeError) as error:
                 self.app.logger.warning("Could not load the bad-words list %s: %s", profanity_file, error)
+                self.app.filter_load_error = str(error)
 
         ctk.CTkButton(
             self.scroll,
