@@ -65,6 +65,13 @@ def main():
     if script_dir not in sys.path:
         sys.path.insert(0, script_dir)
 
+    # `StreamerSuite.exe --shortcut "Name"` / `--list-shortcuts` from cmd:
+    # run it and exit, without the window, the single-instance lock or UAC.
+    from core import shortcuts
+    shortcut_exit = shortcuts.cli(sys.argv[1:], sys.executable)
+    if shortcut_exit is not None:
+        sys.exit(shortcut_exit)
+
     from core import elevation
     from core.single_instance import SingleInstance
 

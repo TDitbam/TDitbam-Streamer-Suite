@@ -38,6 +38,7 @@ from .controllers.dashboard import DashboardController
 from .controllers.mobile_mic import MobileMicPageController
 from .controllers.optimizer import OptimizerController
 from .controllers.screen_share import ScreenShareController
+from .controllers.shortcuts import ShortcutsController
 from .controllers.windows_tools import WindowsToolsController
 from .backend import SettingsController
 from .services import ChatService, OptimizerService
@@ -347,6 +348,7 @@ def build_controllers(backend):
         "windowstools": WindowsToolsController(backend),
         "mobilemic": MobileMicPageController(backend),
         "screenshare": ScreenShareController(backend),
+        "shortcuts": ShortcutsController(backend),
         "settings": SettingsController(backend),
     }
     backend.controllers.update(controllers)

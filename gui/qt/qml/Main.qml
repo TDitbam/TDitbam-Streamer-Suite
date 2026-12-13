@@ -27,6 +27,8 @@ ApplicationWindow {
         { page: "windowstools", title: "Windows Tools", source: "pages/WindowsToolsPage.qml" },
         { page: "mobilemic", title: "Mobile Microphone", source: "pages/MobileMicPage.qml" },
         { page: "screenshare", title: "Screen Share", source: "pages/ScreenSharePage.qml" },
+        { page: "voicemic", title: "Voice to Mic", source: "pages/VoiceMicPage.qml" },
+        { page: "shortcuts", title: "Shortcuts", source: "pages/ShortcutsPage.qml" },
         { page: "settings", title: "App Settings", source: "pages/SettingsPage.qml" }
     ]
     function pageIndex(name) {
@@ -81,7 +83,7 @@ ApplicationWindow {
                 width: parent.width - 24
                 spacing: 2
                 Repeater {
-                    model: root.pages.slice(0, 7)
+                    model: root.pages.slice(0, root.pages.length - 1)  // App Settings sits at the bottom
                     delegate: NavButton {
                         required property var modelData
                         width: parent.width

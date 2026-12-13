@@ -45,13 +45,15 @@ CHAT_DEFAULTS = {
     "delay_per_char": "0.01",
     "max_delay": "0.5",
     "speaker_change_delay": "0.25",
+    "tts_to_mic": "False",
+    "tts_mic_monitor": "True",
 }
 # Keys pushed to a running engine by apply_realtime_config.
 REALTIME_KEYS = (
     "voice", "voice_provider", "gtts_language", "gemini_api_key", "gemini_model", "gemini_voice",
     "gemini_style", "openai_api_key", "openai_model", "openai_voice", "openai_instructions",
     "openai_speed", "delay_per_char", "max_delay", "speaker_change_delay", "auto_translate",
-    "profanity_enabled",
+    "profanity_enabled", "tts_to_mic", "tts_mic_monitor",
 )
 
 
@@ -86,6 +88,8 @@ def load_chat_values(config):
     values["tk_username"] = value("tk_username", (old, "tk_username"))
     for key in ("delay_per_char", "max_delay", "speaker_change_delay"):
         values[key] = value(key, (old, key))
+    for key in ("tts_to_mic", "tts_mic_monitor"):
+        values[key] = value(key)
     return values
 
 
@@ -139,6 +143,15 @@ class ChatService:
         if self.running:
             self.apply_realtime_config()
         self.logger.info("Bot Live Chat settings saved successfully")
+
+    def save_keys(self, keys):
+        """Persist only ``keys`` (switches that save at once, unlike the page's other fields)."""
+        config = self.app.config
+        if not config.has_section("settings"):
+            config.add_section("settings")
+        for key in keys:
+            config.set("settings", key, str(self.values[key]))
+        self.app.write_config()
 
     def apply_realtime_config(self):
         if self.running:

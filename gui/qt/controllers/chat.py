@@ -1,17 +1,23 @@
 """Bot Live Chat page: platform connections, voice provider and speech options."""
 
-from PySide6.QtCore import Slot
+from PySide6.QtCore import QTimer, Slot
+
+from core import cable_output
+from core.app_logger import get_logger
 
 from ..base import StateObject, as_bool, plain
-from ..services import CHAT_DEFAULTS
+from ..services import CHAT_DEFAULTS, REALTIME_KEYS
 
 # Changes to these apply to a running engine at once (the Tk trace_add list).
 LIVE_KEYS = {
     "auto_translate", "profanity_enabled", "voice", "voice_provider", "gtts_language", "gemini_api_key",
     "gemini_model", "gemini_voice", "gemini_style", "openai_api_key", "openai_model", "openai_voice",
-    "openai_instructions", "openai_speed",
+    "openai_instructions", "openai_speed", "tts_to_mic", "tts_mic_monitor",
 }
-BOOL_KEYS = {"yt_enabled", "tw_enabled", "tk_enabled", "auto_translate", "profanity_enabled"}
+# Voice to Mic page switches: saved as soon as they change.
+INSTANT_KEYS = {"tts_to_mic", "tts_mic_monitor"}
+BOOL_KEYS = {"yt_enabled", "tw_enabled", "tk_enabled", "auto_translate", "profanity_enabled",
+             "tts_to_mic", "tts_mic_monitor"}
 
 CHOICES = {
     "providers": ["edge", "gtts", "gemini", "openai"],
@@ -30,13 +36,60 @@ class ChatController(StateObject):
         super().__init__(app)
         self.app = app
         self.service = chat_service
+        self.logger = get_logger("Logic")
+        self._mic_timer = QTimer(self)
+        self._mic_timer.setInterval(250)
+        self._mic_timer.timeout.connect(self._poll_mic)
         self._publish()
+        self.refreshCable()
 
     def _publish(self):
         values = dict(self.service.values)
         values["filter_text"] = self.service.filter_text
         values["choices"] = CHOICES
         self.update_state(values)
+
+    # ----- voice into the microphone (VB-CABLE) -----
+
+    @Slot()
+    def refreshCable(self):
+        try:
+            found = cable_output.find_cable() is not None
+        except Exception as error:
+            self.logger.debug(f"Could not list playback devices: {error!r}")
+            found = False
+        self.update_state(cable_found=found)
+
+    @Slot(str, result=bool)
+    def speakToMic(self, text):
+        text = (text or "").strip()
+        if not text:
+            return False
+        self.refreshCable()
+        if not self.get("cable_found"):
+            self.app.inform("Voice to microphone",
+                            self.app.tr("VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Mobile Microphone page."),
+                            kind="error")
+            return False
+        engine = self.service.engine
+        # Typed text uses the voice chosen on this page, even with the chat stopped.
+        engine.update_config({key: self.service.values[key] for key in REALTIME_KEYS})
+        if not engine.speak_to_mic(text):
+            return False
+        self.update_state(mic_busy=True)
+        self._mic_timer.start()
+        return True
+
+    @Slot()
+    def stopMicSpeech(self):
+        self.service.engine.stop_mic_speech()
+        self._poll_mic()
+
+    def _poll_mic(self):
+        busy = bool(self.service.engine.mic_speech_busy())
+        self.update_state(mic_busy=busy)
+        if not busy:
+            self._mic_timer.stop()
 
     @Slot(str, "QVariant")
     def set(self, key, value):
@@ -51,6 +104,8 @@ class ChatController(StateObject):
             return
         self.service.values[key] = value
         self._publish()
+        if key in INSTANT_KEYS:
+            self.service.save_keys([key])
         if key in LIVE_KEYS:
             self.service.apply_realtime_config()
 

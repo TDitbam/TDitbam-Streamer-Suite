@@ -17,6 +17,7 @@ from deep_translator import GoogleTranslator
 from pygame import mixer
 from gtts import gTTS
 
+from . import cable_output
 from .app_logger import get_logger, get_app_dir
 from .thai_separator import TranslationRateLimiter, translate_mixed_text
 from .collectors.yt_chat import youtube_collector
@@ -44,6 +45,9 @@ class ChatTTSEngine:
         app_dir = get_app_dir()
         self.msg_dir = os.path.join(app_dir, "msg_queue")
         self.audio_dir = os.path.join(app_dir, "temp_audio")
+        # Typed "speak into the microphone" clips; separate from audio_dir,
+        # which every chat start/stop empties.
+        self.mic_audio_dir = os.path.join(app_dir, "mic_audio")
         self.profanity_file = os.path.join(app_dir, "bad_words.txt")
         
         self._ensure_directories()
@@ -75,6 +79,17 @@ class ChatTTSEngine:
         self.profanity_enabled = False
         self.profanity_list = []
         self._load_profanity_list()
+
+        # TTS into the virtual microphone (VB-CABLE "CABLE Input").
+        self.tts_to_mic = False       # chat voice also goes into the microphone
+        self.tts_mic_monitor = True   # ...and still plays on the speakers
+        self._cable_warned = False
+        self._mic_queue = queue.Queue(maxsize=20)
+        self._mic_thread = None
+        self._mic_generation = 0
+        self._mic_clip = None
+        self._mic_working = False
+        self._mic_lock = threading.Lock()
         
     def _clear_queues(self):
         """Empty both message and audio queues."""
@@ -101,7 +116,7 @@ class ChatTTSEngine:
 
     def _ensure_directories(self):
         """Create necessary directories if they don't exist."""
-        for d in [self.msg_dir, self.audio_dir]:
+        for d in [self.msg_dir, self.audio_dir, self.mic_audio_dir]:
             if not os.path.exists(d): 
                 os.makedirs(d)
 
@@ -454,12 +469,8 @@ class ChatTTSEngine:
                             if not self._session_is_active(session_id, stop_event):
                                 continue
                             logger.info(f"Playing: {path}")
-                            mixer.music.load(path)
-                            mixer.music.play()
-                            while mixer.music.get_busy() and self._session_is_active(session_id, stop_event):
-                                stop_event.wait(0.02)
-                            mixer.music.stop()
-                            mixer.music.unload()
+                            self._play_chat_clip(path, lambda: self._session_is_active(session_id, stop_event),
+                                                 stop_event)
                         previous_finished_at = time.monotonic()
                         previous_char_count = char_count
                     except Exception as e: 
@@ -472,6 +483,135 @@ class ChatTTSEngine:
             except Exception as e: 
                 logger.exception(f"Player Loop Error: {e}")
         logger.info(f"Player stopped (Session: {session_id})")
+
+    def _start_cable_clip(self, path):
+        """Start ``path`` on CABLE Input; None (logged once) when that fails."""
+        try:
+            clip = cable_output.play_on_cable(path, mixer)
+        except Exception as error:
+            if not self._cable_warned:
+                logger.warning(f"Voice to microphone unavailable: {error}")
+                self._cable_warned = True
+            return None
+        self._cable_warned = False
+        return clip
+
+    def _play_chat_clip(self, path, active, waiter):
+        """Play one chat clip on the speakers and/or into the microphone.
+
+        Without VB-CABLE the clip still plays on the speakers."""
+        clip = self._start_cable_clip(path) if self.tts_to_mic else None
+        speakers = clip is None or self.tts_mic_monitor
+        try:
+            if speakers:
+                mixer.music.load(path)
+                mixer.music.play()
+            while active() and ((speakers and mixer.music.get_busy()) or (clip is not None and not clip.done())):
+                waiter.wait(0.02)
+        finally:
+            if speakers:
+                mixer.music.stop()
+                mixer.music.unload()
+            if clip is not None:
+                clip.close()
+
+    # ----- typed text spoken into the microphone -----
+
+    def speak_to_mic(self, text: str) -> bool:
+        """Queue typed text to be spoken into CABLE Input with the current voice."""
+        text = (text or "").strip()
+        if not text:
+            return False
+        with self._mic_lock:
+            generation = self._mic_generation
+            try:
+                self._mic_queue.put_nowait((generation, text))
+            except queue.Full:
+                logger.warning("Voice to microphone: too many messages waiting, skipped.")
+                return False
+            if self._mic_thread is None or not self._mic_thread.is_alive():
+                self._mic_thread = threading.Thread(target=self._mic_worker, name="tts-to-mic", daemon=True)
+                self._mic_thread.start()
+        return True
+
+    def stop_mic_speech(self):
+        """Drop waiting typed messages and stop the one playing."""
+        with self._mic_lock:
+            self._mic_generation += 1
+            clip, self._mic_clip = self._mic_clip, None
+        while True:
+            try:
+                self._mic_queue.get_nowait()
+            except queue.Empty:
+                break
+        if clip is not None:
+            clip.close()
+
+    def mic_speech_busy(self) -> bool:
+        return self._mic_working or not self._mic_queue.empty()
+
+    def _mic_current(self, generation):
+        return generation == self._mic_generation
+
+    def _mic_worker(self):
+        while True:
+            try:
+                generation, text = self._mic_queue.get(timeout=30)
+            except queue.Empty:
+                with self._mic_lock:
+                    if self._mic_queue.empty():
+                        self._mic_thread = None
+                        return
+                continue
+            if not self._mic_current(generation):
+                continue
+            self._mic_working = True
+            try:
+                self._speak_one(generation, text)
+            finally:
+                self._mic_working = False
+
+    def _speak_one(self, generation, text):
+        extension = ".wav" if self.voice_provider == "gemini" else ".mp3"
+        path = os.path.join(self.mic_audio_dir, f"mic_{time.time_ns()}{extension}")
+        try:
+            os.makedirs(self.mic_audio_dir, exist_ok=True)
+            asyncio.run(self._generate_audio(text, path))
+            if not self._mic_current(generation):
+                return
+            self._init_mixer()
+            self._play_mic_clip(path, generation)
+        except Exception as error:
+            logger.error(f"Voice to microphone failed: {error}")
+        finally:
+            try:
+                if os.path.exists(path):
+                    os.remove(path)
+            except OSError as error:
+                logger.debug(f"Could not remove {path}: {error}")
+
+    def _play_mic_clip(self, path, generation):
+        clip = cable_output.play_on_cable(path, mixer)  # raises when VB-CABLE is missing
+        with self._mic_lock:
+            if not self._mic_current(generation):
+                clip.close()
+                return
+            self._mic_clip = clip
+        logger.info("Speaking into the microphone (CABLE Input)")
+        channel = None
+        if self.tts_mic_monitor:
+            # A Sound channel, not mixer.music: the chat reader keeps its own.
+            channel = mixer.Sound(path).play()
+        try:
+            while self._mic_current(generation) and (not clip.done() or (channel is not None and channel.get_busy())):
+                time.sleep(0.02)
+        finally:
+            if channel is not None:
+                channel.stop()
+            clip.close()
+            with self._mic_lock:
+                if self._mic_clip is clip:
+                    self._mic_clip = None
 
     def start(self, config_dict: Dict[str, Any]):
         """Initialize and start all engine components and collectors."""
@@ -519,6 +659,8 @@ class ChatTTSEngine:
             )
             self.auto_translate = str(config_dict.get("auto_translate")) == "True"
             self.profanity_enabled = str(config_dict.get("profanity_enabled")) == "True"
+            self.tts_to_mic = str(config_dict.get("tts_to_mic")) == "True"
+            self.tts_mic_monitor = str(config_dict.get("tts_mic_monitor", "True")) == "True"
 
             logger.info(f"Starting Engine Session {current_sid}...")
             logger.info(f"Config: Voice={self.voice}, AutoTranslate={self.auto_translate}, Profanity={self.profanity_enabled}")
@@ -659,6 +801,10 @@ class ChatTTSEngine:
                 self.profanity_enabled = str(config_dict["profanity_enabled"]) == "True"
                 if self.profanity_enabled:
                     self._load_profanity_list()
+            if "tts_to_mic" in config_dict:
+                self.tts_to_mic = str(config_dict["tts_to_mic"]) == "True"
+            if "tts_mic_monitor" in config_dict:
+                self.tts_mic_monitor = str(config_dict["tts_mic_monitor"]) == "True"
             logger.info("Engine configuration updated in real-time.")
         except Exception as e:
             logger.error(f"Failed to update config in real-time: {e}")
