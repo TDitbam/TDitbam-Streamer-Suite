@@ -159,6 +159,54 @@ Item {
                     AppCheckBox { label: "Filter Profanity"; checked: page.s.profanity_enabled === "True"
                                   onToggled: page.chat.set("profanity_enabled", checked) }
                 }
+                Rectangle {
+                    width: parent.width
+                    visible: page.s.auto_translate === "True"
+                    color: Theme.surfaceAlt
+                    radius: Theme.radiusSmall
+                    implicitHeight: translateBox.implicitHeight + 20
+                    ColumnLayout {
+                        id: translateBox
+                        x: 10; y: 10
+                        width: parent.width - 20
+                        spacing: 6
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: page.s.translate_provider === "ollama" ? 3 : 1
+                            columnSpacing: 12
+                            rowSpacing: 6
+                            Field { title: "Translator:"
+                                AppComboBox { items: page.choices.translate_providers || []; currentKey: page.s.translate_provider
+                                              onPicked: function(key) {
+                                                  page.chat.set("translate_provider", key)
+                                                  if (key === "ollama") page.chat.refreshOllama()
+                                              } } }
+                            Field { visible: page.s.translate_provider === "ollama"; title: "Ollama Model:"
+                                AppComboBox { items: page.s.ollama_models && page.s.ollama_models.length ? page.s.ollama_models : [page.s.ollama_model]
+                                              currentKey: page.s.ollama_model
+                                              onPicked: function(key) { page.chat.set("ollama_model", key) } } }
+                            Field { visible: page.s.translate_provider === "ollama"; title: "Ollama Address:"
+                                AppTextField { text: page.s.ollama_url || ""; translateHint: false
+                                               onTextEdited: page.chat.set("ollama_url", text)
+                                               onCommitted: page.chat.refreshOllama() } }
+                        }
+                        RowLayout {
+                            visible: page.s.translate_provider === "ollama"
+                            Layout.fillWidth: true
+                            spacing: 8
+                            AppButton { implicitWidth: 130; kind: "neutral"; label: "Refresh Models"
+                                        enabled: !page.s.ollama_busy; onClicked: page.chat.refreshOllama() }
+                            AppButton { implicitWidth: 130; label: "Test Translation"
+                                        enabled: !page.s.ollama_busy; onClicked: page.chat.testOllama() }
+                            Note { Layout.fillWidth: true; text: page.s.ollama_status || "" }
+                        }
+                        Note {
+                            visible: page.s.translate_provider === "ollama"
+                            Layout.fillWidth: true
+                            text: Ui.tr("Runs on this PC with Ollama (ollama.com): works without the internet and chat text never leaves the computer. Recommended model: ") + "qwen3.5:4b"
+                        }
+                    }
+                }
                 Flow {
                     width: parent.width
                     spacing: 8

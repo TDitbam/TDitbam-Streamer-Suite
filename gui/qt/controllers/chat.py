@@ -2,7 +2,9 @@
 
 from PySide6.QtCore import QTimer, Slot
 
-from core import cable_output
+import time
+
+from core import cable_output, local_ai
 from core.app_logger import get_logger
 
 from ..base import StateObject, as_bool, plain
@@ -13,6 +15,7 @@ LIVE_KEYS = {
     "auto_translate", "profanity_enabled", "voice", "voice_provider", "gtts_language", "gemini_api_key",
     "gemini_model", "gemini_voice", "gemini_style", "openai_api_key", "openai_model", "openai_voice",
     "openai_instructions", "openai_speed", "tts_to_mic", "tts_mic_monitor",
+    "translate_provider", "ollama_model", "ollama_url",
 }
 # Voice to Mic page switches: saved as soon as they change.
 INSTANT_KEYS = {"tts_to_mic", "tts_mic_monitor"}
@@ -42,11 +45,16 @@ class ChatController(StateObject):
         self._mic_timer.timeout.connect(self._poll_mic)
         self._publish()
         self.refreshCable()
+        if self.service.values.get("translate_provider") == "ollama":
+            self.refreshOllama()
 
     def _publish(self):
         values = dict(self.service.values)
         values["filter_text"] = self.service.filter_text
-        values["choices"] = CHOICES
+        values["choices"] = dict(CHOICES, translate_providers=[
+            {"key": "google", "label": self.app.tr("Google Translate (online)")},
+            {"key": "ollama", "label": self.app.tr("Ollama (offline, on this PC)")},
+        ])
         self.update_state(values)
 
     # ----- voice into the microphone (VB-CABLE) -----
@@ -59,6 +67,56 @@ class ChatController(StateObject):
             self.logger.debug(f"Could not list playback devices: {error!r}")
             found = False
         self.update_state(cable_found=found)
+
+    # ----- offline translation (Ollama) -----
+
+    @Slot()
+    def refreshOllama(self):
+        """List the models installed in Ollama for the model picker."""
+        url = self.service.values["ollama_url"]
+        self.update_state(ollama_busy=True)
+
+        def done(models):
+            current = self.service.values["ollama_model"]
+            if not models:
+                status = self.app.tr("Ollama is running but has no models. Run: ollama pull ") + local_ai.DEFAULT_MODEL
+            elif current not in models:
+                status = self.app.tr("Model not installed: ") + current
+            else:
+                status = self.app.tr("Ollama is ready.")
+            if current and current not in models:
+                models = models + [current]
+            self.update_state(ollama_busy=False, ollama_models=models, ollama_status=status)
+
+        def failed(error):
+            self.update_state(ollama_busy=False, ollama_models=[self.service.values["ollama_model"]],
+                              ollama_status=self.app.tr("Ollama is not running. Install it from ollama.com, then open it.")
+                              + " (" + str(error) + ")")
+
+        self.app.run_task(lambda: local_ai.list_models(url), done, failed)
+
+    @Slot()
+    def testOllama(self):
+        """Translate one sample line with the chosen model and show the result."""
+        values = self.service.values
+        translator = local_ai.OllamaTranslator(values["ollama_model"], values["ollama_url"])
+        sample = "hello everyone, nice stream today!"
+        self.update_state(ollama_busy=True, ollama_status=self.app.tr("Testing..."))
+
+        def work():
+            started = time.monotonic()
+            result = translator.translate(sample)
+            return result, time.monotonic() - started
+
+        def done(outcome):
+            result, seconds = outcome
+            self.update_state(ollama_busy=False,
+                              ollama_status="%s → %s (%.1f s)" % (sample, result, seconds))
+
+        def failed(error):
+            self.update_state(ollama_busy=False, ollama_status=self.app.tr("Test failed: ") + str(error))
+
+        self.app.run_task(work, done, failed)
 
     @Slot(str, result=bool)
     def speakToMic(self, text):

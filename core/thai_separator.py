@@ -127,8 +127,8 @@ def translate_mixed_text(text: str, translator, translate_chunk=None) -> str:
                     else:
                         translated = translate_chunk(chunk)
                         translated_parts.append(translated)
-                except TranslationRateLimited:
-                    logger.warning("Google Translate is rate limited; using original text temporarily.")
+                except TranslationRateLimited as e:
+                    logger.warning(f"Translation is unavailable ({e}); using original text temporarily.")
                     rate_limited = True
                     translated_parts.append(chunk)
                 except Exception as e:

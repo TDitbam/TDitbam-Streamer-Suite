@@ -17,7 +17,7 @@ from deep_translator import GoogleTranslator
 from pygame import mixer
 from gtts import gTTS
 
-from . import cable_output
+from . import cable_output, local_ai
 from .chat_filter import parse_filter, profanity_file_path
 from .app_logger import get_logger, get_app_dir
 from .thai_separator import TranslationRateLimiter, translate_mixed_text
@@ -74,6 +74,9 @@ class ChatTTSEngine:
         self.auto_translate = False
         self.translator = GoogleTranslator(source='auto', target='th')
         self.translation_rate_limiter = TranslationRateLimiter()
+        # "google" (online, default) or "ollama" (offline, local model).
+        self.translate_provider = "google"
+        self.local_translator = local_ai.OllamaTranslator()
         
         # Profanity Filter
         self.profanity_enabled = False
@@ -101,6 +104,16 @@ class ChatTTSEngine:
             try: self.audio_queue.get_nowait()
             except queue.Empty: break
         logger.info("Queues cleared.")
+
+    def _apply_translate_config(self, config_dict):
+        if "translate_provider" in config_dict:
+            provider = str(config_dict["translate_provider"]).strip().lower()
+            self.translate_provider = "ollama" if provider == "ollama" else "google"
+        if "ollama_model" in config_dict or "ollama_url" in config_dict:
+            self.local_translator.configure(
+                model=str(config_dict.get("ollama_model") or "").strip() or None,
+                url=str(config_dict.get("ollama_url") or "").strip() or None,
+            )
 
     def _load_profanity_list(self):
         """Load profanity list from file."""
@@ -192,13 +205,13 @@ class ChatTTSEngine:
         # Translation using Thai separator to handle mixed English-Thai text
         if self.auto_translate:
             try:
-                translated = translate_mixed_text(
-                    message,
-                    self.translator,
-                    lambda chunk: self.translation_rate_limiter.translate(
+                if self.translate_provider == "ollama":
+                    translate_chunk = self.local_translator.translate
+                else:
+                    translate_chunk = lambda chunk: self.translation_rate_limiter.translate(
                         self.translator, chunk
-                    ),
-                )
+                    )
+                translated = translate_mixed_text(message, self.translator, translate_chunk)
                 if translated != message:
                     logger.info(f"Translated: {message} -> {translated}")
                     message = translated
@@ -659,6 +672,7 @@ class ChatTTSEngine:
                 config_dict.get("speaker_change_delay", 0.25)
             )
             self.auto_translate = str(config_dict.get("auto_translate")) == "True"
+            self._apply_translate_config(config_dict)
             self.profanity_enabled = str(config_dict.get("profanity_enabled")) == "True"
             self.tts_to_mic = str(config_dict.get("tts_to_mic")) == "True"
             self.tts_mic_monitor = str(config_dict.get("tts_mic_monitor", "True")) == "True"
@@ -802,6 +816,7 @@ class ChatTTSEngine:
                 self.profanity_enabled = str(config_dict["profanity_enabled"]) == "True"
                 if self.profanity_enabled:
                     self._load_profanity_list()
+            self._apply_translate_config(config_dict)
             if "tts_to_mic" in config_dict:
                 self.tts_to_mic = str(config_dict["tts_to_mic"]) == "True"
             if "tts_mic_monitor" in config_dict:

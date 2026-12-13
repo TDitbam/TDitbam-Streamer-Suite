@@ -14,6 +14,7 @@ import threading
 
 from core.app_logger import get_logger
 from core.chat_filter import profanity_file_path, save_filter
+from core.local_ai import DEFAULT_MODEL as OLLAMA_MODEL, DEFAULT_URL as OLLAMA_URL
 from optimizer.engine.registry import ProcessRegistry
 from optimizer.optimizer_core.config_loader import update_config as update_opt_config
 from optimizer.optimizer_core.optimizer_engine import optimize_processes
@@ -47,13 +48,16 @@ CHAT_DEFAULTS = {
     "speaker_change_delay": "0.25",
     "tts_to_mic": "False",
     "tts_mic_monitor": "True",
+    "translate_provider": "google",
+    "ollama_model": OLLAMA_MODEL,
+    "ollama_url": OLLAMA_URL,
 }
 # Keys pushed to a running engine by apply_realtime_config.
 REALTIME_KEYS = (
     "voice", "voice_provider", "gtts_language", "gemini_api_key", "gemini_model", "gemini_voice",
     "gemini_style", "openai_api_key", "openai_model", "openai_voice", "openai_instructions",
     "openai_speed", "delay_per_char", "max_delay", "speaker_change_delay", "auto_translate",
-    "profanity_enabled", "tts_to_mic", "tts_mic_monitor",
+    "profanity_enabled", "tts_to_mic", "tts_mic_monitor", "translate_provider", "ollama_model", "ollama_url",
 )
 
 
@@ -82,7 +86,7 @@ def load_chat_values(config):
     values["tk_username"] = value("tk_username", (old, "tk_username"))
     for key in ("delay_per_char", "max_delay", "speaker_change_delay"):
         values[key] = value(key, (old, key))
-    for key in ("tts_to_mic", "tts_mic_monitor"):
+    for key in ("tts_to_mic", "tts_mic_monitor", "translate_provider", "ollama_model", "ollama_url"):
         values[key] = value(key)
     return values
 
