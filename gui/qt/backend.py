@@ -45,7 +45,7 @@ CREATE_NO_WINDOW = 0x08000000
 
 PAGES = (
     "dashboard", "chat", "optimizer", "cleanup", "windowstools",
-    "mobilemic", "screenshare", "voicemic", "shortcuts", "settings",
+    "mobilemic", "screenshare", "voicemic", "assistant", "shortcuts", "settings",
 )
 
 # [settings] keys owned by App Settings, with their defaults.
@@ -159,6 +159,7 @@ class AppBackend(QObject):
     mobileMic = Property(QObject, _controller("mobilemic"), constant=True)
     screenShare = Property(QObject, _controller("screenshare"), constant=True)
     shortcuts = Property(QObject, _controller("shortcuts"), constant=True)
+    assistant = Property(QObject, _controller("assistant"), constant=True)
     settings = Property(QObject, _controller("settings"), constant=True)
     del _controller
 

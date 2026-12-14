@@ -533,13 +533,20 @@ class ChatTTSEngine:
 
     def speak_to_mic(self, text: str) -> bool:
         """Queue typed text to be spoken into CABLE Input with the current voice."""
+        return self._queue_speech(text, "mic")
+
+    def speak_aloud(self, text: str) -> bool:
+        """Queue text to be spoken on the speakers only (AI Assistant answers)."""
+        return self._queue_speech(text, "speakers")
+
+    def _queue_speech(self, text, target):
         text = (text or "").strip()
         if not text:
             return False
         with self._mic_lock:
             generation = self._mic_generation
             try:
-                self._mic_queue.put_nowait((generation, text))
+                self._mic_queue.put_nowait((generation, text, target))
             except queue.Full:
                 logger.warning("Voice to microphone: too many messages waiting, skipped.")
                 return False
@@ -570,7 +577,7 @@ class ChatTTSEngine:
     def _mic_worker(self):
         while True:
             try:
-                generation, text = self._mic_queue.get(timeout=30)
+                generation, text, target = self._mic_queue.get(timeout=30)
             except queue.Empty:
                 with self._mic_lock:
                     if self._mic_queue.empty():
@@ -581,11 +588,11 @@ class ChatTTSEngine:
                 continue
             self._mic_working = True
             try:
-                self._speak_one(generation, text)
+                self._speak_one(generation, text, target)
             finally:
                 self._mic_working = False
 
-    def _speak_one(self, generation, text):
+    def _speak_one(self, generation, text, target="mic"):
         extension = ".wav" if self.voice_provider == "gemini" else ".mp3"
         path = os.path.join(self.mic_audio_dir, f"mic_{time.time_ns()}{extension}")
         try:
@@ -594,15 +601,28 @@ class ChatTTSEngine:
             if not self._mic_current(generation):
                 return
             self._init_mixer()
-            self._play_mic_clip(path, generation)
+            if target == "speakers":
+                self._play_on_speakers(path, generation)
+            else:
+                self._play_mic_clip(path, generation)
         except Exception as error:
-            logger.error(f"Voice to microphone failed: {error}")
+            logger.error(f"Speaking typed text failed ({target}): {error}")
         finally:
             try:
                 if os.path.exists(path):
                     os.remove(path)
             except OSError as error:
                 logger.debug(f"Could not remove {path}: {error}")
+
+    def _play_on_speakers(self, path, generation):
+        # A Sound channel, not mixer.music: the chat reader keeps its own.
+        channel = mixer.Sound(path).play()
+        try:
+            while self._mic_current(generation) and channel is not None and channel.get_busy():
+                time.sleep(0.02)
+        finally:
+            if channel is not None:
+                channel.stop()
 
     def _play_mic_clip(self, path, generation):
         clip = cable_output.play_on_cable(path, mixer)  # raises when VB-CABLE is missing

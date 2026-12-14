@@ -28,6 +28,7 @@ ApplicationWindow {
         { page: "mobilemic", title: "Mobile Microphone", source: "pages/MobileMicPage.qml" },
         { page: "screenshare", title: "Screen Share", source: "pages/ScreenSharePage.qml" },
         { page: "voicemic", title: "Voice to Mic", source: "pages/VoiceMicPage.qml" },
+        { page: "assistant", title: "AI Assistant", source: "pages/AssistantPage.qml" },
         { page: "shortcuts", title: "Shortcuts", source: "pages/ShortcutsPage.qml" },
         { page: "settings", title: "App Settings", source: "pages/SettingsPage.qml" }
     ]

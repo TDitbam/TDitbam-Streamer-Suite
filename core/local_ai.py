@@ -1,9 +1,10 @@
-"""Offline chat translation through a local Ollama server (https://ollama.com).
+"""Local AI through an Ollama server (https://ollama.com): chat translation and the AI Assistant.
 
 Ollama runs language models on this PC, so translation works without the
 internet and nothing leaves the machine. Only the standard library is used.
 """
 import json
+import re
 import threading
 import time
 import urllib.error
@@ -152,3 +153,153 @@ class OllamaTranslator:
             while len(self._cache) > self.cache_size:
                 self._cache.popitem(last=False)
         return translated
+
+
+# ----- AI Assistant: ask questions, answers are read aloud -----
+
+ASSISTANT_PROMPT = (
+    "You are the AI assistant inside TDitbam Streamer Suite, running offline on the user's PC. "
+    "Reply in the language the user writes in (Thai by default). Keep answers short and clear: "
+    "a few sentences unless the user asks for more. Your reply is read aloud, so write plain "
+    "spoken sentences with no markdown, tables, emoji or code blocks. "
+    "If you do not know something, say so instead of guessing.\n"
+    "Facts about TDitbam Streamer Suite, a Windows app for streamers and gamers, for questions about it: "
+    "Dashboard shows CPU (P-Core/E-Core), RAM and GPU use. Bot Live Chat reads YouTube, Twitch and "
+    "TikTok live chat aloud with Edge-TTS, gTTS, Gemini or OpenAI voices, can translate chat to Thai "
+    "with Google or offline with Ollama, and filters bad words. Optimizer gives chosen games P-Cores or "
+    "E-Cores and priority, and CPU Stability caps CPU clock through the Windows power plan (both need "
+    "admin rights). Cleanup removes temporary files. Windows Tools has WinGet and a shutdown timer. "
+    "Mobile Microphone, Screen Share and Phone Webcam use an Android phone over USB or Wi-Fi with "
+    "scrcpy, and VB-CABLE carries the phone mic to other apps. Voice to Mic speaks typed text into "
+    "VB-CABLE so Discord or games hear it. Shortcuts are buttons that open websites, programs or "
+    "commands, also from cmd with StreamerSuite.exe --shortcut NAME. AI Assistant is this page. "
+    "The app does not record, stream or analyse viewers; OBS or similar software does the streaming."
+)
+ASSISTANT_HISTORY = 12      # earlier messages sent back to the model for context
+ASSISTANT_MAX_TOKENS = 700
+
+
+class Cancelled(Exception):
+    """The user pressed Stop while the answer was coming in."""
+
+
+def stream_chat(messages, model=DEFAULT_MODEL, url=DEFAULT_URL, on_text=None, should_stop=None,
+                timeout=120.0):
+    """Ask Ollama and return the whole answer; ``on_text(piece)`` gets it as it arrives."""
+    body = {"model": model or DEFAULT_MODEL, "stream": True, "think": False, "keep_alive": "30m",
+            "options": {"num_predict": ASSISTANT_MAX_TOKENS}, "messages": list(messages)}
+
+    def open_stream(payload):
+        request = urllib.request.Request(normalize_url(url) + "/api/chat",
+                                         json.dumps(payload).encode("utf-8"),
+                                         {"Content-Type": "application/json"})
+        try:
+            return _opener().open(request, timeout=timeout)
+        except urllib.error.HTTPError as error:
+            try:
+                detail = json.loads(error.read().decode("utf-8")).get("error", "")
+            except (ValueError, OSError, AttributeError):
+                detail = ""
+            raise LocalAIError(detail or "Ollama returned HTTP %s" % error.code) from error
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            raise LocalAIUnavailable("Ollama is not running at %s" % normalize_url(url)) from error
+
+    try:
+        response = open_stream(body)
+    except LocalAIError as error:
+        if "think" not in str(error).lower():
+            raise
+        body.pop("think")
+        response = open_stream(body)
+    parts = []
+    with response:
+        for line in response:
+            if should_stop is not None and should_stop():
+                raise Cancelled()
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                chunk = json.loads(line.decode("utf-8"))
+            except ValueError:
+                continue
+            if chunk.get("error"):
+                raise LocalAIError(chunk["error"])
+            piece = (chunk.get("message") or {}).get("content", "")
+            if piece:
+                parts.append(piece)
+                if on_text is not None:
+                    on_text(piece)
+            if chunk.get("done"):
+                break
+    return "".join(parts).strip()
+
+
+def assistant_messages(history, question):
+    """System prompt + the last few turns + the new question."""
+    messages = [{"role": "system", "content": ASSISTANT_PROMPT}]
+    for item in list(history)[-ASSISTANT_HISTORY:]:
+        if item.get("role") in ("user", "assistant") and item.get("text"):
+            messages.append({"role": item["role"], "content": item["text"]})
+    messages.append({"role": "user", "content": question})
+    return messages
+
+
+_MARKUP = [
+    (re.compile(r"```.*?```", re.S), " "),
+    (re.compile(r"`([^`]*)`"), r"\1"),
+    (re.compile(r"!?\[([^\]]*)\]\([^)]*\)"), r"\1"),
+    (re.compile(r"https?://\S+"), " "),
+    (re.compile(r"^\s{0,3}(#{1,6}|>|[-*+•]|\d+[.)])\s+", re.M), ""),
+    (re.compile(r"(\*\*|__|\*|~~)"), ""),
+    (re.compile(r"[|]"), " "),
+]
+
+
+def speakable(text):
+    """Text as it should be read aloud: no markdown, links or code."""
+    for pattern, replacement in _MARKUP:
+        text = pattern.sub(replacement, text)
+    return re.sub(r"[ \t]+", " ", text).strip()
+
+
+class SentenceSplitter:
+    """Cut a streamed answer into pieces that can be spoken while the rest arrives."""
+    ENDS = ".!?。！？\n"
+
+    def __init__(self, min_chars=60, max_chars=220):
+        self.min_chars, self.max_chars = min_chars, max_chars
+        self._buffer = ""
+
+    def feed(self, piece):
+        self._buffer += piece
+        out = []
+        while True:
+            cut = self._cut()
+            if cut is None:
+                return out
+            text, self._buffer = self._buffer[:cut], self._buffer[cut:]
+            if text.strip():
+                out.append(text.strip())
+
+    def _cut(self):
+        buffer = self._buffer
+        # A line break ends a piece, unless the line so far is tiny ("1.").
+        newline = buffer.find("\n")
+        while newline != -1:
+            if newline >= self.min_chars or len(buffer[:newline].strip()) >= 8:
+                return newline + 1
+            newline = buffer.find("\n", newline + 1)
+        # Sentence punctuation followed by a space ("3.5" is not an end).
+        for i in range(self.min_chars, len(buffer) - 1):
+            if buffer[i] in self.ENDS and buffer[i + 1].isspace():
+                return i + 1
+        # Thai often has no punctuation: cut long text at a space.
+        if len(buffer) > self.max_chars:
+            space = buffer.rfind(" ", self.min_chars, self.max_chars)
+            return space + 1 if space > 0 else self.max_chars
+        return None
+
+    def flush(self):
+        text, self._buffer = self._buffer.strip(), ""
+        return [text] if text else []
