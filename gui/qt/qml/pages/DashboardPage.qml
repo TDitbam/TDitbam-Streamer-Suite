@@ -8,8 +8,32 @@ Item {
     id: page
     readonly property var dash: Backend.dashboard
     readonly property var s: dash.state
+    // Bot Live Chat quick settings share the Bot Live Chat page's state, so an
+    // edit here shows up there (and the other way round) at once.
+    readonly property var chat: Backend.chat
+    readonly property var cs: chat.state
+    readonly property var choices: cs.choices || ({})
+    property bool chatEditorOpen: true
 
     function pct(value) { return value < 0 ? "N/A" : Math.round(value) + "%" }
+
+    // Voice picker for whichever provider is selected.
+    function voiceKey() {
+        switch (cs.voice_provider) {
+        case "gtts": return "gtts_language"
+        case "gemini": return "gemini_voice"
+        case "openai": return "openai_voice"
+        default: return "voice"
+        }
+    }
+    function voiceChoices() {
+        switch (cs.voice_provider) {
+        case "gtts": return choices.gtts_languages || []
+        case "gemini": return choices.gemini_voices || []
+        case "openai": return choices.openai_voices || []
+        default: return choices.edge_voices || []
+        }
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -99,6 +123,118 @@ Item {
                                         label: page.s.opt_running ? "STOP OPTIMIZER" : "START OPTIMIZER"
                                         enabled: !page.s.opt_busy
                                         onClicked: page.dash.toggleOptimizer()
+                                    }
+                                }
+                            }
+                        }
+
+                        // Bot Live Chat quick settings: edit the main options
+                        // without leaving the Dashboard.
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: chatEditor.implicitHeight + 22
+                            color: Theme.surfaceAlt
+                            radius: Theme.radius
+                            border.color: Theme.border
+                            ColumnLayout {
+                                id: chatEditor
+                                anchors.fill: parent
+                                anchors.margins: 11
+                                spacing: 8
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 8
+                                    Layout.rightMargin: 8
+                                    Text { text: Ui.tr("Bot Live Chat Settings"); color: Theme.text; font.bold: true; font.pixelSize: Theme.boldSize }
+                                    Text {
+                                        visible: page.s.tts_running && page.chatEditorOpen
+                                        text: Ui.tr("Voice changes apply now. Platform changes apply on the next start.")
+                                        color: Theme.muted; font.pixelSize: Theme.smallSize
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                        leftPadding: 8
+                                    }
+                                    Item { Layout.fillWidth: true; visible: !(page.s.tts_running && page.chatEditorOpen) }
+                                    AppButton {
+                                        visible: page.chatEditorOpen
+                                        implicitWidth: 130; implicitHeight: 30
+                                        kind: "neutral"
+                                        label: "More Settings"
+                                        onClicked: Backend.showPage("chat")
+                                    }
+                                    AppButton {
+                                        implicitWidth: 90; implicitHeight: 30
+                                        kind: "neutral"
+                                        label: page.chatEditorOpen ? "Hide" : "Edit"
+                                        onClicked: page.chatEditorOpen = !page.chatEditorOpen
+                                    }
+                                }
+                                RowLayout {
+                                    visible: page.chatEditorOpen
+                                    Layout.fillWidth: true
+                                    spacing: 10
+                                    Repeater {
+                                        model: [
+                                            { title: "YouTube Live", flag: "yt_enabled", key: "yt_video_id", hint: "Video ID or URL" },
+                                            { title: "Twitch Chat", flag: "tw_enabled", key: "tw_channel", hint: "Channel Name" },
+                                            { title: "TikTok Live", flag: "tk_enabled", key: "tk_username", hint: "@username" }
+                                        ]
+                                        delegate: ColumnLayout {
+                                            required property var modelData
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 1
+                                            spacing: 4
+                                            AppCheckBox {
+                                                label: modelData.title
+                                                checked: page.cs[modelData.flag] === "True"
+                                                onToggled: page.chat.set(modelData.flag, checked)
+                                            }
+                                            AppTextField {
+                                                Layout.fillWidth: true
+                                                hint: modelData.hint
+                                                enabled: page.cs[modelData.flag] === "True"
+                                                text: page.cs[modelData.key] || ""
+                                                onTextEdited: page.chat.set(modelData.key, text)
+                                            }
+                                        }
+                                    }
+                                }
+                                RowLayout {
+                                    visible: page.chatEditorOpen
+                                    Layout.fillWidth: true
+                                    spacing: 10
+                                    Text { text: Ui.tr("Provider:"); color: Theme.muted; font.pixelSize: Theme.smallSize }
+                                    AppComboBox {
+                                        implicitWidth: 110
+                                        items: page.choices.providers || []
+                                        currentKey: page.cs.voice_provider
+                                        onPicked: function(key) { page.chat.set("voice_provider", key) }
+                                    }
+                                    Text { text: Ui.tr("Voice:"); color: Theme.muted; font.pixelSize: Theme.smallSize }
+                                    AppComboBox {
+                                        Layout.fillWidth: true
+                                        Layout.maximumWidth: 240
+                                        items: page.voiceChoices()
+                                        currentKey: page.cs[page.voiceKey()]
+                                        onPicked: function(key) { page.chat.set(page.voiceKey(), key) }
+                                    }
+                                    AppCheckBox { label: "Auto-Translate (TH)"; checked: page.cs.auto_translate === "True"
+                                                  onToggled: page.chat.set("auto_translate", checked) }
+                                    AppCheckBox { label: "Filter Profanity"; checked: page.cs.profanity_enabled === "True"
+                                                  onToggled: page.chat.set("profanity_enabled", checked) }
+                                    Item { Layout.fillWidth: true }
+                                    Text {
+                                        id: savedNote
+                                        visible: savedTimer.running
+                                        text: Ui.tr("Saved")
+                                        color: Theme.success; font.pixelSize: Theme.smallSize; font.bold: true
+                                        Timer { id: savedTimer; interval: 2000 }
+                                    }
+                                    AppButton {
+                                        implicitWidth: 120; implicitHeight: 34
+                                        kind: "success"
+                                        label: "Save"
+                                        onClicked: if (page.chat.save()) savedTimer.restart()
                                     }
                                 }
                             }

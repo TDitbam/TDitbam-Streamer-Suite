@@ -176,6 +176,6 @@ class ChatController(StateObject):
         self.service.filter_text = text or ""
         self.update_state(filter_text=self.service.filter_text)
 
-    @Slot()
+    @Slot(result=bool)
     def save(self):
-        self.service.save()
+        return bool(self.service.save())
