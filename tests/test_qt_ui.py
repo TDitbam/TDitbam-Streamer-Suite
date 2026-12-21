@@ -325,6 +325,71 @@ class QmlCompileTest(unittest.TestCase):
                 spin(lambda: component.status() != QQmlComponent.Loading, 5)
                 self.assertEqual(component.status(), QQmlComponent.Ready, component.errorString())
 
+    def test_combo_keeps_picked_item_without_backend_key(self):
+        """The Optimizer's process picker used to jump back to the first item.
+
+        Runs in its own process: a second QQmlEngine next to the other Qt
+        tests of this run crashes Qt.
+        """
+        import subprocess
+        import sys
+
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+        done = subprocess.run([sys.executable, "-c", COMBO_PROBE, os.path.join(ROOT, "gui", "qt", "qml")],
+                              capture_output=True, text=True, timeout=60, env=env)
+        lines = [l for l in done.stdout.splitlines() if l.startswith("RESULT ")]
+        self.assertTrue(lines, done.stdout + done.stderr)
+        # First item at start, the click sticks, and a new search list that
+        # still holds the pick keeps it selected.
+        self.assertEqual(lines[0], "RESULT a.exe,c.exe,c.exe")
+
+
+COMBO_PROBE = r'''
+import os, sys, time
+from PySide6.QtCore import Property, QEventLoop, QObject, QUrl
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlComponent, QQmlEngine, qmlRegisterSingletonInstance
+from PySide6.QtQuickControls2 import QQuickStyle
+
+class FakeBackend(QObject):
+    strings = Property("QVariantMap", lambda self: {}, constant=True)
+    animations = Property(bool, lambda self: False, constant=True)
+
+def settle(app):
+    end = time.monotonic() + 0.1
+    while time.monotonic() < end:
+        app.processEvents(QEventLoop.AllEvents, 20)
+
+app = QGuiApplication([])
+QQuickStyle.setStyle("Basic")
+backend = FakeBackend()
+qmlRegisterSingletonInstance(FakeBackend, "StreamerSuite", 1, 0, "Backend", backend)
+qml_dir = sys.argv[1]
+engine = QQmlEngine()
+engine.addImportPath(qml_dir)
+component = QQmlComponent(engine)
+component.setData(b"""import QtQuick
+AppComboBox {
+    items: ["a.exe", "b.exe", "c.exe"]
+    property string pickedName: ""
+    currentKey: pickedName
+    onPicked: function(key) { pickedName = key }
+}""", QUrl.fromLocalFile(os.path.join(qml_dir, "components", "Probe.qml")))
+combo = component.create()
+if combo is None:
+    sys.exit("QML error: " + component.errorString())
+seen = [combo.property("currentText")]
+combo.setProperty("currentIndex", 2)
+combo.activated.emit(2)
+settle(app)
+seen.append(combo.property("currentText"))
+combo.setProperty("items", ["c.exe", "d.exe"])
+settle(app)
+seen.append(combo.property("currentText"))
+print("RESULT " + ",".join(seen), flush=True)
+os._exit(0)
+'''
+
 
 if __name__ == "__main__":
     unittest.main()

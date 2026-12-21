@@ -69,7 +69,13 @@ Item {
                                                        onTextEdited: page.opt.searchProcesses(text) }
                                         RowLayout {
                                             Layout.fillWidth: true
-                                            AppComboBox { id: processPicker; Layout.fillWidth: true; items: page.s.process_choices || [] }
+                                            // Keep the picked name: without a currentKey the combo
+                                            // snaps back to the first entry after every click.
+                                            AppComboBox { id: processPicker; Layout.fillWidth: true; items: page.s.process_choices || []
+                                                          property string pickedName: ""
+                                                          objectName: "processPicker"
+                                                          currentKey: pickedName
+                                                          onPicked: function(key) { pickedName = key } }
                                             AppComboBox { implicitWidth: 112; items: page.s.priorities || []; currentKey: page.s.priority
                                                           onPicked: function(key) { page.opt.setChoice("priority", key) } }
                                             AppButton { label: "Add Selected"; onClicked: page.opt.addSelectedProcess(processPicker.currentText) }
