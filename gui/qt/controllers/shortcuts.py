@@ -1,4 +1,5 @@
-"""Shortcuts page: buttons that open a website, start a program or run a command."""
+"""Shortcuts page: buttons that open a website, start a program, run a command
+or run one of Streamer Suite's own actions. The Dashboard shows the same list."""
 
 import os
 import subprocess
@@ -11,6 +12,16 @@ from core import shortcuts
 from core.app_logger import get_logger
 
 from ..base import StateObject, plain
+
+
+# Labels for core.shortcuts.ACTIONS (translated when published).
+ACTION_LABELS = {
+    "mic_usb": "Phone Mic: connect USB and start",
+    "mic_wifi": "Phone Mic: connect Wi-Fi and start",
+    "mic_stop": "Phone Mic: stop",
+    "chat_toggle": "Start / stop Bot Live Chat",
+    "optimizer_toggle": "Start / stop Optimizer",
+}
 
 
 def cli_prefix():
@@ -32,6 +43,34 @@ class ShortcutsController(StateObject):
         self._items = shortcuts.load(path)
         self.update_state(kinds=list(shortcuts.KINDS), picked_path="", picked_folder="")
         self._publish()
+        self.apply_language()
+
+    def apply_language(self):
+        self.update_state(actions=[{"key": key, "label": self.app.tr(ACTION_LABELS[key])}
+                                   for key in shortcuts.ACTIONS])
+
+    def _actions(self):
+        """Callables for ``action`` shortcuts; they run on the UI thread."""
+        mic = self.app.mobile_mic
+        dashboard = self.app.controllers.get("dashboard")
+        actions = {
+            "mic_usb": mic.connect_usb_and_start,
+            "mic_wifi": mic.connect_wireless_and_start,
+            "mic_stop": mic.stop_mic,
+        }
+        if dashboard is not None:
+            actions["chat_toggle"] = dashboard.toggleTts
+            actions["optimizer_toggle"] = dashboard.toggleOptimizer
+        return actions
+
+    @Slot(str)
+    def runAction(self, name):
+        """Built-in buttons on the Dashboard (no saved shortcut needed)."""
+        action = self._actions().get(name)
+        if action is None:
+            return
+        self.logger.info(f"Running action: {self.app.tr(ACTION_LABELS.get(name, name))}")
+        action()
 
     def _command(self, entry):
         return subprocess.list2cmdline(cli_prefix() + ["--shortcut", entry["name"]])
@@ -123,6 +162,13 @@ class ShortcutsController(StateObject):
             self.app.inform("Shortcuts", str(error), kind="error")
 
         self.logger.info(f"Running shortcut: {entry['name']}")
+        if entry["kind"] == "action":
+            # App actions only queue work for their own threads: run them here.
+            try:
+                self._runner(entry, actions=self._actions())
+            except shortcuts.ShortcutError as error:
+                failed(error)
+            return
         # Starting a program can take a moment: never on the UI thread.
         self.app.run_task(lambda: self._runner(entry), error=failed)
 

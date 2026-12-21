@@ -1,4 +1,5 @@
-"""Shortcuts: saved buttons that open a website, start a program or run a command.
+"""Shortcuts: saved buttons that open a website, start a program, run a
+command or run one of Streamer Suite's own actions (``action``).
 
 Stored in ``%APPDATA%\\TDitbam-Streamer-Suite\\shortcuts.json``. The Qt page
 and the command line (``StreamerSuite.exe --shortcut "Name"``) both use this
@@ -11,7 +12,13 @@ import os
 import subprocess
 import uuid
 
-KINDS = ("url", "program", "command")
+KINDS = ("url", "program", "command", "action")
+# Streamer Suite's own actions. They need the running window, so they work
+# from the Dashboard and the Shortcuts page, not from ``--shortcut`` in cmd.
+ACTIONS = (
+    "mic_usb", "mic_wifi", "mic_stop",
+    "chat_toggle", "optimizer_toggle",
+)
 FILE_NAME = "shortcuts.json"
 MAX_SHORTCUTS = 200
 CREATE_NEW_CONSOLE = 0x00000010
@@ -52,6 +59,8 @@ def clean(entry):
     target = str(entry.get("target") or "").strip()
     if kind == "url":
         target = normalize_url(target)
+    if kind == "action" and target not in ACTIONS:
+        raise ShortcutError(f"Unknown action: {target or '(empty)'}")
     if not target:
         raise ShortcutError("Target is required")
     return {
@@ -60,7 +69,7 @@ def clean(entry):
         "kind": kind,
         "target": target,
         "args": str(entry.get("args") or "").strip() if kind == "program" else "",
-        "workdir": str(entry.get("workdir") or "").strip() if kind != "url" else "",
+        "workdir": str(entry.get("workdir") or "").strip() if kind in ("program", "command") else "",
         "show_window": bool(entry.get("show_window", kind == "command")) if kind == "command" else True,
     }
 
@@ -123,10 +132,19 @@ def _workdir(entry, fallback=None):
     return folder or None
 
 
-def run(entry, popen=subprocess.Popen, startfile=None):
-    """Start the shortcut without waiting for it. Raises ShortcutError."""
+def run(entry, popen=subprocess.Popen, startfile=None, actions=None):
+    """Start the shortcut without waiting for it. Raises ShortcutError.
+
+    ``actions`` maps ACTIONS names to callables; the window passes them.
+    """
     startfile = startfile or getattr(os, "startfile", None)
     kind, target = entry["kind"], entry["target"]
+    if kind == "action":
+        action = (actions or {}).get(target)
+        if action is None:
+            raise ShortcutError(f"{entry['name']} works only inside the Streamer Suite window")
+        action()
+        return
     try:
         if kind == "url":
             if startfile is None:

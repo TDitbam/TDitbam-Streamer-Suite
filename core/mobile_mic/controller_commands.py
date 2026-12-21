@@ -115,6 +115,16 @@ class ConnectionCommandsMixin:
         self._on_connected(device)
         self._set(busy=False)
 
+    def _cmd_connect_usb_start(self):
+        # A failed connect raises OperationFailed, so audio never starts on
+        # some other (remembered Wi-Fi) phone instead of the USB one.
+        self._cmd_connect_usb()
+        self._cmd_start_mic()
+
+    def _cmd_connect_wireless_start(self, host="", port=""):
+        self._cmd_connect_wireless(host, port)
+        self._cmd_start_mic()
+
     def _cmd_enable_tcpip(self):
         self._tcpip_flow(connect=self.settings.auto_connect_after_tcpip, start_after=False, name="Enable ADB TCP/IP")
 

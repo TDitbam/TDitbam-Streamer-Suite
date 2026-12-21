@@ -44,6 +44,7 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
     USER_INTENT = (
         "connect_usb", "connect_wireless", "pair", "enable_tcpip", "usb_to_wifi", "disable_tcpip",
         "start_mic", "restart_mic", "reconnect", "detect_ip", "open_settings", "auto_connect",
+        "connect_usb_start", "connect_wireless_start",
     )
 
     def __init__(self, app_dir, settings, logger, on_settings_changed=None,
@@ -197,6 +198,15 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
 
     def connect_wireless(self, host="", port=""):
         self._enqueue("connect_wireless", host, port)
+
+    def connect_usb_and_start(self):
+        """One-click USB microphone: connect the USB phone, then start audio."""
+        self._enqueue("connect_usb_start")
+
+    def connect_wireless_and_start(self, host="", port=""):
+        """One-click Wi-Fi microphone: connect (the remembered phone when no
+        address is given), then start audio."""
+        self._enqueue("connect_wireless_start", host, port)
 
     def reconnect(self):
         self._enqueue("reconnect")

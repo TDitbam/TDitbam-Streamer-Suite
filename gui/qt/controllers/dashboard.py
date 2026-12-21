@@ -274,8 +274,27 @@ class DashboardController(StateObject):
 
         self.app.run_task(work, done)
 
+    def _refresh_mic(self):
+        """Phone microphone status for the Dashboard shortcut buttons."""
+        mic = getattr(self.app, "mobile_mic", None)
+        if mic is None:
+            return
+        snap = mic.snapshot()
+        device = snap.get("device") or {}
+        name = device.get("name") or device.get("model") or device.get("serial") or ""
+        settings = mic.settings
+        self.update_state(
+            mic_state=self.app.tr(snap.get("state") or ""),
+            mic_streaming=snap.get("state") == "Streaming",
+            mic_active=bool(mic.is_mic_active()),
+            mic_busy=bool(snap.get("busy")),
+            mic_device=name,
+            mic_wifi_ip=settings.last_device_ip or "",
+        )
+
     @Slot()
     def _pull_snapshot(self):
+        self._refresh_mic()
         version, snapshot = self.monitor.snapshot.get()
         if snapshot is None or version == self._seen_version:
             return

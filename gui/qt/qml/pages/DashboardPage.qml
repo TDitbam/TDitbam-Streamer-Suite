@@ -14,6 +14,9 @@ Item {
     readonly property var cs: chat.state
     readonly property var choices: cs.choices || ({})
     property bool chatEditorOpen: true
+    // Shortcuts (same list as the Shortcuts page) and phone mic buttons.
+    readonly property var sc: Backend.shortcuts
+    readonly property var shortcutItems: sc.state.items || []
 
     function pct(value) { return value < 0 ? "N/A" : Math.round(value) + "%" }
 
@@ -240,6 +243,86 @@ Item {
                             }
                         }
 
+                        // Shortcuts: one-click phone microphone (USB / Wi-Fi)
+                        // and every saved shortcut, with "Add Shortcut" here.
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: shortcutPanel.implicitHeight + 22
+                            color: Theme.surfaceAlt
+                            radius: Theme.radius
+                            border.color: Theme.border
+                            ColumnLayout {
+                                id: shortcutPanel
+                                anchors.fill: parent
+                                anchors.margins: 11
+                                spacing: 8
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 8
+                                    Layout.rightMargin: 8
+                                    Text { text: Ui.tr("Shortcuts"); color: Theme.text; font.bold: true; font.pixelSize: Theme.boldSize }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        leftPadding: 8
+                                        elide: Text.ElideRight
+                                        text: Ui.tr("Phone Mic:") + " " + (page.s.mic_state || "—")
+                                              + (page.s.mic_device ? "  ·  " + page.s.mic_device : "")
+                                        color: page.s.mic_streaming ? Theme.success : page.s.mic_busy ? Theme.warning : Theme.muted
+                                        font.pixelSize: Theme.smallSize
+                                    }
+                                    AppButton {
+                                        implicitWidth: 110; implicitHeight: 30
+                                        kind: "neutral"
+                                        label: "Manage"
+                                        onClicked: Backend.showPage("shortcuts")
+                                    }
+                                    AppButton {
+                                        implicitWidth: 150; implicitHeight: 30
+                                        label: "+ Add Shortcut"
+                                        onClicked: { addForm.resetForm(); addPopup.open() }
+                                    }
+                                }
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    AppButton {
+                                        implicitHeight: 36
+                                        kind: "success"
+                                        label: "USB Mic"
+                                        enabled: !page.s.mic_busy
+                                        onClicked: page.sc.runAction("mic_usb")
+                                    }
+                                    AppButton {
+                                        implicitHeight: 36
+                                        kind: "cyan"
+                                        label: "Wi-Fi Mic"
+                                        enabled: !page.s.mic_busy
+                                        onClicked: page.sc.runAction("mic_wifi")
+                                    }
+                                    AppButton {
+                                        implicitHeight: 36
+                                        kind: "danger"
+                                        label: "Stop Mic"
+                                        enabled: !!page.s.mic_active || !!page.s.mic_busy
+                                        onClicked: page.sc.runAction("mic_stop")
+                                    }
+                                    Rectangle { width: 1; height: 36; color: Theme.border; visible: page.shortcutItems.length > 0 }
+                                    Repeater {
+                                        model: page.shortcutItems
+                                        delegate: AppButton {
+                                            required property var modelData
+                                            implicitHeight: 36
+                                            translate: false
+                                            label: modelData.name
+                                            kind: modelData.kind === "command" ? "cyan" : modelData.kind === "program" ? "success"
+                                                : modelData.kind === "action" ? "neutral" : "primary"
+                                            onClicked: page.sc.run(modelData.id)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -359,6 +442,34 @@ Item {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    Popup {
+        id: addPopup
+        objectName: "addShortcutPopup"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(680, parent ? parent.width - 40 : 680)
+        modal: true
+        focus: true
+        padding: 18
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        background: Rectangle { color: Theme.surface; radius: Theme.radius; border.color: Theme.border }
+        contentItem: Column {
+            spacing: 8
+            RowLayout {
+                width: parent.width
+                Item { Layout.fillWidth: true }
+                AppButton { kind: "ghost"; implicitWidth: 36; implicitHeight: 30; translate: false; label: "✕"; onClicked: addPopup.close() }
+            }
+            ShortcutForm {
+                id: addForm
+                width: parent.width
+                sc: page.sc
+                onSaved: addPopup.close()
+                onCancelled: addPopup.close()
             }
         }
     }

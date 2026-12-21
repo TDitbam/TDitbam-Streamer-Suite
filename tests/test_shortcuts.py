@@ -34,6 +34,22 @@ class CleanTest(unittest.TestCase):
         self.assertFalse(cmd["show_window"])
 
 
+class ActionTest(unittest.TestCase):
+    def test_action_targets_are_checked(self):
+        entry = shortcuts.clean({"kind": "action", "name": "USB", "target": "mic_usb", "workdir": "C:\\"})
+        self.assertEqual((entry["target"], entry["workdir"], entry["args"]), ("mic_usb", "", ""))
+        with self.assertRaises(shortcuts.ShortcutError):
+            shortcuts.clean({"kind": "action", "name": "x", "target": "format_c"})
+
+    def test_action_runs_only_with_the_window(self):
+        entry = shortcuts.clean({"kind": "action", "name": "USB", "target": "mic_usb"})
+        called = []
+        shortcuts.run(entry, actions={"mic_usb": lambda: called.append(1)})
+        self.assertEqual(called, [1])
+        with self.assertRaises(shortcuts.ShortcutError):
+            shortcuts.run(entry)  # cmd: no window, no action
+
+
 class StorageTest(unittest.TestCase):
     def setUp(self):
         self.path = os.path.join(tempfile.mkdtemp(), "sub", "shortcuts.json")
@@ -211,9 +227,38 @@ class ControllerTest(unittest.TestCase):
         self.ctl.confirmRemove(first)
         self.assertEqual([i["name"] for i in shortcuts.load(self.path)], ["B"])
 
+    def test_action_shortcuts_and_dashboard_buttons(self):
+        calls = []
+
+        class FakeMic:
+            def connect_usb_and_start(self):
+                calls.append("usb")
+
+            def connect_wireless_and_start(self):
+                calls.append("wifi")
+
+            def stop_mic(self):
+                calls.append("stop")
+
+        self.app.mobile_mic = FakeMic()
+        self.app.controllers = {}
+        ctl = shortcuts_controller(self.app, self.path)
+        self.assertEqual([a["key"] for a in ctl.get("actions")], list(shortcuts.ACTIONS))
+        self.assertEqual(ctl.save({"kind": "action", "name": "Mic", "target": "mic_wifi"}), "")
+        ctl.run(ctl.get("items")[0]["id"])
+        ctl.runAction("mic_usb")
+        ctl.runAction("mic_stop")
+        ctl.runAction("chat_toggle")  # no dashboard: ignored
+        self.assertEqual(calls, ["wifi", "usb", "stop"])
+
     def test_invalid_returns_error(self):
         self.assertEqual(self.ctl.save({"kind": "url", "name": "", "target": "a"}), "Name is required")
         self.assertEqual(self.ctl.get("count"), 0)
+
+
+def shortcuts_controller(app, path):
+    from gui.qt.controllers.shortcuts import ShortcutsController
+    return ShortcutsController(app, path=path)
 
 
 if __name__ == "__main__":

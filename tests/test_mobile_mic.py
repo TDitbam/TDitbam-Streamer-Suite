@@ -589,6 +589,40 @@ class UsbFirstTests(ControllerTestBase):
         self.assertEqual(self.c.snapshot()["device"]["serial"], self.WIFI, "another phone on USB is not ours")
 
 
+class OneClickMicTests(ControllerTestBase):
+    """Dashboard shortcuts: connect over USB / Wi-Fi, then start the mic."""
+
+    def test_usb_connects_then_starts(self):
+        self.make()
+        snap = self.run_cmd("connect_usb_start")
+        self.assertEqual(snap["state"], ctl.STARTING)
+        self.assertEqual(self.processes[0].args[1:3], ["-s", "USB123"])
+
+    def test_usb_without_phone_never_starts_audio(self):
+        self.make(FakePhone(usb=False), last_device_ip="192.168.1.39", last_connection_port="5555")
+        snap = self.run_cmd("connect_usb_start")
+        self.assertEqual(self.processes, [])
+        self.assertEqual(snap["state"], ctl.ERROR)
+
+    def test_wifi_uses_the_remembered_phone_then_starts(self):
+        phone = FakePhone(usb=False)
+        phone.tcpip_port = 5555
+        self.make(phone, connection_mode="usb_tcpip", last_device_ip="192.168.1.39", last_connection_port="5555")
+        snap = self.run_cmd("connect_wireless_start", "", "")
+        self.assertIn(("connect", "192.168.1.39:5555"), phone.calls)
+        self.assertEqual(snap["state"], ctl.STARTING)
+        self.assertEqual(self.processes[0].args[1:3], ["-s", "192.168.1.39:5555"])
+
+    def test_public_api_enqueues_user_intent(self):
+        self.make()
+        self.c._cancel.set()
+        self.c.connect_usb_and_start()
+        self.assertFalse(self.c._cancel.is_set(), "a new click lifts an earlier Stop")
+        self.assertEqual(self.c._commands.get_nowait(), ("connect_usb_start",))
+        self.c.connect_wireless_and_start()
+        self.assertEqual(self.c._commands.get_nowait(), ("connect_wireless_start", "", ""))
+
+
 class UsbToWifiTests(ControllerTestBase):
     def test_one_click_usb_to_wifi_verifies_and_remembers(self):
         self.make()
