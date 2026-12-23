@@ -7,7 +7,8 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import patch
 
-from PySide6.QtCore import QCoreApplication, QObject
+from PySide6.QtCore import QObject
+from PySide6.QtWidgets import QApplication
 
 from core import local_ai
 from core.tts_engine import ChatTTSEngine
@@ -119,7 +120,7 @@ class EngineSpeakAloudTests(unittest.TestCase):
 class AssistantControllerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.qt = QCoreApplication.instance() or QCoreApplication([])
+        cls.qt = QApplication.instance() or QApplication([])
 
     def setUp(self):
         from gui.qt.controllers.assistant import AssistantController

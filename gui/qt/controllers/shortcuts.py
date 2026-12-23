@@ -21,6 +21,7 @@ ACTION_LABELS = {
     "mic_stop": "Phone Mic: stop",
     "chat_toggle": "Start / stop Bot Live Chat",
     "optimizer_toggle": "Start / stop Optimizer",
+    "system_tts_toggle": "Turn System TTS into the microphone on / off",
 }
 
 
@@ -61,6 +62,9 @@ class ShortcutsController(StateObject):
         if dashboard is not None:
             actions["chat_toggle"] = dashboard.toggleTts
             actions["optimizer_toggle"] = dashboard.toggleOptimizer
+        settings = self.app.controllers.get("settings")
+        if settings is not None:
+            actions["system_tts_toggle"] = settings.toggleSystemTts
         return actions
 
     @Slot(str)

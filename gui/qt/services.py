@@ -352,27 +352,3 @@ class OptimizerService:
             _, pending = self.registry.release_inactive({})
             if pending:
                 self.logger.warning("Could not restore process settings for PIDs %s", pending)
-
-
-def sync_shutdown_task(enabled, time_str, logger):
-    """Sync the daily auto-shutdown task with Task Scheduler (worker thread)."""
-    if os.name != "nt":
-        return True
-    task_name = "TDitbam_AutoShutdown"
-    subprocess.run(["schtasks", "/delete", "/tn", task_name, "/f"],
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
-    if enabled and time_str:
-        if re.match(r"^([01]?[0-9]|2[0-3]):[0-5][0-9]$", time_str):
-            cmd = ["schtasks", "/create", "/tn", task_name, "/tr", "shutdown /s /f /t 60",
-                   "/sc", "daily", "/st", time_str, "/f"]
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                 creationflags=CREATE_NO_WINDOW)
-            if res.returncode == 0:
-                logger.info(f"Auto-Shutdown scheduled at {time_str} (Daily)")
-                return True
-            logger.error(f"Failed to schedule task. Error: {res.stderr.strip()}")
-            return False
-        logger.error(f"Invalid shutdown time format: '{time_str}'. Use HH:mm (e.g., 23:30)")
-        return False
-    logger.info("Auto-Shutdown task disabled (or time is empty).")
-    return True

@@ -23,7 +23,6 @@ ApplicationWindow {
         { page: "dashboard", title: "Dashboard", source: "pages/DashboardPage.qml" },
         { page: "chat", title: "Bot Live Chat", source: "pages/ChatPage.qml" },
         { page: "optimizer", title: "Optimizer", source: "pages/OptimizerPage.qml" },
-        { page: "cleanup", title: "Cleanup", source: "pages/CleanupPage.qml" },
         { page: "windowstools", title: "Windows Tools", source: "pages/WindowsToolsPage.qml" },
         { page: "mobilemic", title: "Mobile Microphone", source: "pages/MobileMicPage.qml" },
         { page: "screenshare", title: "Screen Share", source: "pages/ScreenSharePage.qml" },

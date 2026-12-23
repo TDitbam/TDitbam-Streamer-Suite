@@ -39,6 +39,12 @@ class PhoneProcessFollower:
     def stopped(self):
         self.want = False
 
+    def restart(self, reason):
+        """Start the running process again, e.g. with changed settings."""
+        serial = self._current_serial()
+        if self.want and serial and self.process.active and not self._busy.locked():
+            self._restart(serial, reason)
+
     def poll(self):
         """Call regularly from the UI tick."""
         process = self.process

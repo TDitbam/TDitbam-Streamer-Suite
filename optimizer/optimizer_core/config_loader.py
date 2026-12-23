@@ -25,6 +25,7 @@ DEFAULT_SETTINGS = {
     "last_cleanup": "0",
     "auto_shutdown": "false",
     "shutdown_time": "23:59",
+    "shutdown_list": "",
 }
 
 _TRANSIENT_CATALOG_SECTIONS = {

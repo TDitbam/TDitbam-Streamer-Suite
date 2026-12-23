@@ -27,7 +27,7 @@ from PySide6.QtGui import QFont, QGuiApplication, QIcon, QWindow
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterSingletonInstance
 from PySide6.QtQuick import QQuickWindow, QSGRendererInterface
 from PySide6.QtQuickControls2 import QQuickStyle
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from core.app_logger import get_app_dir, get_logger
 
@@ -40,9 +40,11 @@ from .controllers.optimizer import OptimizerController
 from .controllers.screen_share import ScreenShareController
 from .controllers.shortcuts import ShortcutsController
 from .controllers.assistant import AssistantController
+from .controllers.shutdown_timer import ShutdownTimerController
 from .controllers.windows_tools import WindowsToolsController
 from .backend import SettingsController
 from .services import ChatService, OptimizerService
+from .tray_menu import TrayMenu
 
 QML_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "qml")
 ICON_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "icon.ico"))
@@ -172,26 +174,11 @@ class WindowManager(QObject):
         icon = QIcon(ICON_PATH) if os.path.exists(ICON_PATH) else self.qapp.windowIcon()
         tray = QSystemTrayIcon(icon, self)
         tray.setToolTip("Streamer Suite")
-        menu = QMenu()
-        tr = self.backend.tr
-        self._open_action = menu.addAction(tr("Open Streamer Suite"), self.restore)
-        self._mic_action = menu.addAction("", lambda: self.backend.mobile_mic.toggle_mic())
-        menu.addSeparator()
-        self._exit_action = menu.addAction(tr("Exit"), self.backend.requestExit)
-
-        def refresh_menu():
-            tr = self.backend.tr
-            self._open_action.setText(tr("Open Streamer Suite"))
-            self._exit_action.setText(tr("Exit"))
-            self._mic_action.setText(tr("Stop Mobile Microphone") if self.backend.mobile_mic.is_mic_active()
-                                     else tr("Start Mobile Microphone"))
-
-        menu.aboutToShow.connect(refresh_menu)
-        refresh_menu()
-        tray.setContextMenu(menu)
+        self._tray_menu = TrayMenu(self.backend, self.restore)
+        tray.setContextMenu(self._tray_menu.menu)
+        self._tray_menu.menuReplaced.connect(lambda: tray.setContextMenu(self._tray_menu.menu))
         tray.activated.connect(self._tray_activated)
         tray.show()
-        self._menu = menu
         self.tray = tray
         self.backend.notifier = lambda title, message: tray.showMessage(
             title, message, QSystemTrayIcon.MessageIcon.Information, 5000)
@@ -347,6 +334,7 @@ def build_controllers(backend):
         "optimizer": optimizer,
         "cpustability": CpuStabilityController(backend, optimizer_service, optimizer),
         "windowstools": WindowsToolsController(backend),
+        "shutdowntimer": ShutdownTimerController(backend),
         "mobilemic": MobileMicPageController(backend),
         "screenshare": ScreenShareController(backend),
         "shortcuts": ShortcutsController(backend),
@@ -368,6 +356,14 @@ def build_controllers(backend):
 STARTED = time.perf_counter()
 
 
+def platform_arguments():
+    """Let Qt draw menus itself. With a Qt Quick window it would use native
+    Windows menus, whose submenus crash Qt 6.10 (stack overflow in qwindows)."""
+    if os.name != "nt" or os.environ.get("QT_QPA_PLATFORM"):
+        return []
+    return ["-platform", "windows:menus=none"]
+
+
 def run(engine, instance_guard=None, argv=None):
     global STARTED
     STARTED = time.perf_counter()
@@ -385,7 +381,7 @@ def run(engine, instance_guard=None, argv=None):
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("TDitbam.StreamerSuite")
         except Exception:
             pass
-    qapp = QApplication.instance() or QApplication(argv)
+    qapp = QApplication.instance() or QApplication(argv + platform_arguments())
     qapp.setQuitOnLastWindowClosed(False)  # the tray keeps the app alive
     font = QFont("Segoe UI", 10)
     font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)

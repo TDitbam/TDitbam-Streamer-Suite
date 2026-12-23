@@ -218,13 +218,16 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
         self._enqueue("prepare_standby", done)
         done.wait(timeout)
 
-    def apply_usb_buffer(self):
-        """Use a changed USB buffer now: a microphone running on USB restarts."""
+    def apply_buffer(self, wireless):
+        """Use a changed USB or Wi-Fi buffer now: a microphone running on that
+        transport restarts. Returns True when it does."""
         with self._lock:
             serial = self._state["device"].get("serial", "")
             running = self._process is not None
-        if running and serial and not is_wireless_serial(serial):
-            self.restart_mic()
+        if not running or not serial or is_wireless_serial(serial) != wireless:
+            return False
+        self.restart_mic()
+        return True
 
     def reconnect(self):
         self._enqueue("reconnect")

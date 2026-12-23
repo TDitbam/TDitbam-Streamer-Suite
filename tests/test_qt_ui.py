@@ -14,22 +14,23 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 try:
-    from PySide6.QtCore import QCoreApplication, QEventLoop, QObject, QTimer, QUrl
+    from PySide6.QtCore import QEventLoop, QObject, QTimer, QUrl
+    from PySide6.QtWidgets import QApplication
     HAVE_QT = True
 except ImportError:  # pragma: no cover - PySide6 is a runtime dependency
     HAVE_QT = False
 
 
 def qt_app():
-    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtWidgets import QApplication
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    return QGuiApplication.instance() or QGuiApplication([])
+    return QApplication.instance() or QApplication([])
 
 
 def spin(predicate, timeout=3.0):
     """Process Qt events until ``predicate()`` is true or the timeout passes."""
-    app = QCoreApplication.instance()
+    app = QApplication.instance()
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         app.processEvents(QEventLoop.AllEvents, 20)
@@ -347,7 +348,7 @@ class QmlCompileTest(unittest.TestCase):
 COMBO_PROBE = r'''
 import os, sys, time
 from PySide6.QtCore import Property, QEventLoop, QObject, QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine, qmlRegisterSingletonInstance
 from PySide6.QtQuickControls2 import QQuickStyle
 
@@ -360,7 +361,7 @@ def settle(app):
     while time.monotonic() < end:
         app.processEvents(QEventLoop.AllEvents, 20)
 
-app = QGuiApplication([])
+app = QApplication([])
 QQuickStyle.setStyle("Basic")
 backend = FakeBackend()
 qmlRegisterSingletonInstance(FakeBackend, "StreamerSuite", 1, 0, "Backend", backend)
@@ -389,6 +390,159 @@ seen.append(combo.property("currentText"))
 print("RESULT " + ",".join(seen), flush=True)
 os._exit(0)
 '''
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
+class ScreenShareControllerTests(unittest.TestCase):
+    """The screen and the phone sound are started, stopped and set up separately."""
+
+    def setUp(self):
+        qt_app()
+        from core.mobile_mic.settings import DEFAULTS
+        from gui.qt.controllers import screen_share
+
+        self.module = screen_share
+        self.app = mock.Mock()
+        self.app.tr = lambda text: text
+        self.app.shutdown_event = threading.Event()
+        self.mic = mic = self.app.mobile_mic
+        mic.settings = DEFAULTS
+        mic.update_settings = lambda settings: setattr(mic, "settings", settings)
+        mic.snapshot.return_value = {"device": {"serial": "192.168.1.39:5555"}, "scrcpy_path": "s.exe", "adb_path": "a"}
+        self.page = screen_share.ScreenShareController(self._parent())
+        self.starts = []
+
+    def _parent(self):
+        app = self.app
+
+        class Host(QObject):
+            def __getattr__(self, name):
+                return getattr(app, name)
+
+        self.host = Host()
+        return self.host
+
+    def run_sound(self, serial):
+        """Pretend the sound is running on ``serial`` with the current settings."""
+        sound = self.page._sound
+        sound._settings = self.page._sound_settings(serial)
+        sound.state, sound.serial = self.module.RUNNING, serial
+        self.page._sound_follow.restart = self.starts.append
+
+    def test_each_start_opens_only_its_own_part(self):
+        with mock.patch.object(self.module.share, "private_scrcpy", return_value="private.exe"), \
+                mock.patch.object(self.page._share, "start", return_value=True) as screen, \
+                mock.patch.object(self.page._sound, "start", return_value=True) as sound:
+            self.page.start()
+            self.assertTrue(spin(lambda: not self.page._starting))
+            sound.assert_not_called()
+            self.assertEqual(screen.call_args.args[3].audio, "off")
+            self.page.startSound()
+            self.assertTrue(spin(lambda: not self.page._sound_starting))
+            screen.assert_called_once()
+            settings = sound.call_args.args[3]
+            self.assertEqual((settings.audio, settings.audio_buffer), ("output", 50))
+
+    def test_separate_buffer_leaves_the_microphone_alone(self):
+        self.run_sound("192.168.1.39:5555")
+        self.page.set("wifi_buffer", 150)
+        self.assertEqual((self.mic.settings.share_wifi_buffer, self.mic.settings.audio_buffer), (150, 200))
+        self.mic.apply_buffer.assert_not_called()
+        self.assertEqual(len(self.starts), 1, "a running phone sound restarts at once")
+
+    def test_buffer_of_the_other_transport_does_not_restart(self):
+        self.run_sound("192.168.1.39:5555")
+        self.page.set("usb_buffer", 100)
+        self.assertEqual(self.starts, [])
+
+    def test_linked_buffer_changes_both(self):
+        self.page.set("same_buffer", True)
+        self.run_sound("192.168.1.39:5555")
+        self.page.set("wifi_buffer", 100)
+        self.assertEqual(self.mic.settings.audio_buffer, 100)
+        self.mic.apply_buffer.assert_called_once_with(wireless=True)
+        self.assertEqual(len(self.starts), 1)
+
+    def test_picture_buffer_restarts_only_the_running_screen(self):
+        screen, serial = self.page._share, "192.168.1.39:5555"
+        self.run_sound(serial)
+        screen._settings = self.page._settings(serial)
+        screen.state, screen.serial = self.module.RUNNING, serial
+        restarts = []
+        self.page._follow.restart = restarts.append
+        self.page.set("usb_video_buffer", 50)
+        self.assertEqual(restarts, [], "the cable's buffer is not in use on Wi-Fi")
+        self.page.set("wifi_video_buffer", 100)
+        self.assertEqual(len(restarts), 1)
+        self.assertEqual(self.page._settings(serial).video_buffer, 100)
+        self.assertEqual(self.page._settings("USB123").video_buffer, 50)
+        self.assertEqual(self.starts, [], "the phone sound keeps playing")
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
+class NavigationTests(unittest.TestCase):
+    def test_cleanup_is_a_tab_of_the_optimizer(self):
+        import re
+        from gui.i18n import THAI
+        from gui.qt.backend import PAGES
+
+        qml = os.path.join(ROOT, "gui", "qt", "qml")
+        with open(os.path.join(qml, "Main.qml"), encoding="utf-8") as file:
+            pages = re.findall(r'\{ page: "(\w+)"', file.read())
+        self.assertEqual(sorted(pages), sorted(PAGES))
+        self.assertNotIn("cleanup", pages)
+        with open(os.path.join(qml, "pages", "OptimizerPage.qml"), encoding="utf-8") as file:
+            optimizer = file.read()
+        self.assertIn('"CPU Stability", "Cleanup"]', optimizer)
+        self.assertIn("CleanupTab {}", optimizer)
+        self.assertEqual(THAI["Bot Live Chat"], "บอทอ่านแชท")
+
+
+class WindowsScriptTests(unittest.TestCase):
+    def test_commands_are_the_authors_own(self):
+        from core.windows_scripts import SCRIPTS
+
+        self.assertEqual([s.command for s in SCRIPTS], [
+            "irm https://christitus.com/win | iex",
+            '& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/zoicware/RemoveWindowsAI/main/'
+            'RemoveWindowsAi.ps1")))'])
+        self.assertTrue(all(s.website.startswith("https://github.com/") for s in SCRIPTS))
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
+class SystemTtsSettingTests(unittest.TestCase):
+    def test_switch_is_saved_at_once_without_other_pending_switches(self):
+        import configparser
+        from gui.qt import backend
+
+        qt_app()
+        app = mock.Mock()
+        app.tr = lambda text: text
+        app.config = configparser.ConfigParser()
+        app.app_settings = dict(backend.APP_SETTING_DEFAULTS)
+
+        class Host(QObject):
+            def __getattr__(self, name):
+                return getattr(app, name)
+
+        host = Host()
+        page = backend.SettingsController(host)
+        self.assertFalse(app.app_settings["system_tts_to_mic"], "off unless chosen")
+        page.set("start_minimized", True)
+        with mock.patch.object(backend.cable_output, "find_cable", return_value=1):
+            page.set("system_tts_to_mic", True)
+        self.assertEqual(dict(app.config["settings"]), {"system_tts_to_mic": "True"})
+        app.write_config.assert_called_once()
+        app.inform.assert_not_called()
+        with mock.patch.object(backend.cable_output, "find_cable", return_value=None):
+            page.set("system_tts_to_mic", False)
+            app.inform.assert_not_called()
+            page.set("system_tts_to_mic", True)
+        app.inform.assert_called_once()
+        page.toggleSystemTts()
+        self.assertEqual(dict(app.config["settings"]), {"system_tts_to_mic": "False"})
+        self.assertFalse(page.get("system_tts_to_mic"))
+        app.notify_windows.assert_called_once_with("System TTS", "System TTS now plays on the speakers only")
 
 
 if __name__ == "__main__":

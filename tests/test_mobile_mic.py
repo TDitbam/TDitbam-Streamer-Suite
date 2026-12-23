@@ -17,6 +17,7 @@ import time
 import unittest
 import zipfile
 from dataclasses import replace
+from unittest import mock
 
 from core.mobile_mic import adb as adb_mod
 from core.mobile_mic import audio_devices, audio_routing, core_audio, vbcable
@@ -1289,6 +1290,20 @@ class ScreenShareTests(unittest.TestCase):
         self.assertNotIn("--turn-screen-off", no_control)
         self.assertIn("--turn-screen-off", build(screen_off=True))
 
+    def test_picture_buffer(self):
+        build = lambda **kw: share.build_share_command("s", share.ScreenShareSettings(**kw))
+        self.assertFalse([a for a in build() if "video-buffer" in a], "no buffer unless chosen")
+        self.assertIn("--video-buffer=80", build(video_buffer=80))
+        caps = scrcpy.parse_capabilities("scrcpy 5.0.1", "    --max-fps=value\n")
+        self.assertIn("video-buffer", share.missing_options(caps, share.ScreenShareSettings(video_buffer=80)))
+        self.assertEqual((DEFAULTS.video_buffer(True), DEFAULTS.video_buffer(False)), (0, 0))
+        config = configparser.ConfigParser()
+        store_settings(config, replace(DEFAULTS, share_wifi_video_buffer=100, share_usb_video_buffer=20))
+        loaded = load_settings(config)
+        self.assertEqual((loaded.video_buffer(True), loaded.video_buffer(False)), (100, 20))
+        bad = replace(DEFAULTS, share_wifi_video_buffer=9999, share_usb_video_buffer=-5).normalized()
+        self.assertEqual((bad.video_buffer(True), bad.video_buffer(False)), (1000, 0))
+
     def test_every_option_is_checked_against_help(self):
         caps = scrcpy.parse_capabilities("scrcpy 5.0.1", self.HELP)
         for audio in ("output", "playback", "dup", "off"):
@@ -1327,6 +1342,51 @@ class ScreenShareTests(unittest.TestCase):
         screen.stop()
         self.assertTrue(_wait_for(lambda: screen.state == phone_camera.STOPPED))
         self.assertTrue(any(m.startswith("Starting screen share:") for m in logs))
+
+    def test_sound_only_command(self):
+        settings = share.ScreenShareSettings(audio="dup", audio_buffer=80)
+        args = share.build_sound_command("scrcpy.exe", settings, serial="S1")
+        self.assertEqual(args, ["scrcpy.exe", "-s", "S1", "--no-video", "--no-control", "--audio-source=playback",
+                                "--audio-dup", "--audio-buffer=80", "--require-audio",
+                                "--window-title=" + share.SOUND_WINDOW_TITLE])
+        caps = scrcpy.parse_capabilities("scrcpy 5.0.1", self.HELP)
+        self.assertEqual(share.missing_sound_options(caps, settings), ["no-video", "audio-buffer", "require-audio"])
+
+    def sound(self, process):
+        now = [0.0]
+        routes = []
+
+        def router(pid, endpoint_id):
+            routes.append(endpoint_id)
+            return audio_routing.RouteResult(True, "ok")
+
+        def sleep(seconds):
+            now[0] += seconds
+            time.sleep(0.001)
+
+        sound = share.PhoneSound(lambda *_a: None, router=router, sleep=sleep, clock=lambda: now[0],
+                                 popen=lambda *a, **k: process)
+        return sound, routes
+
+    def test_sound_runs_and_routes_without_a_video_line(self):
+        sound, routes = self.sound(_ShareProcess())
+        output = "{0.0.0.00000000}.{speakers}"
+        self.assertTrue(sound.start("scrcpy.exe", None, "S1", share.ScreenShareSettings(output_id=output)))
+        self.assertTrue(_wait_for(lambda: sound.output_route == output))
+        self.assertEqual((sound.state, routes), (phone_camera.RUNNING, [output]))
+        sound.stop()
+        self.assertTrue(_wait_for(lambda: sound.state == phone_camera.STOPPED))
+
+    def test_sound_buffers_separate_or_linked(self):
+        own = replace(DEFAULTS, audio_buffer=200, usb_audio_buffer=20, share_wifi_buffer=80, share_usb_buffer=30)
+        self.assertEqual((own.sound_buffer(True), own.sound_buffer(False)), (80, 30))
+        linked = replace(own, share_same_buffer=True)
+        self.assertEqual((linked.sound_buffer(True), linked.sound_buffer(False)), (200, 20))
+
+    def test_upgrade_keeps_the_usb_buffer_for_phone_sound(self):
+        config = configparser.ConfigParser()
+        config.read_string("[mobile_microphone]\nconfig_version = 2\nusb_audio_buffer = 80\n")
+        self.assertEqual(load_settings(config).sound_buffer(False), 80)
 
     def test_no_routing_without_sound(self):
         routes = []
@@ -1593,7 +1653,7 @@ class FailoverTests(ControllerTestBase):
         self.setup_failover()
         self.run_cmd("start_mic")
         self.c.update_settings(replace(self.c.settings, usb_audio_buffer=80))
-        self.c.apply_usb_buffer()
+        self.assertTrue(self.c.apply_buffer(wireless=False))
         self.run_cmd(*self.c._commands.get_nowait())
         self.assertIn("--audio-buffer=80", self.processes[-1].args)
         self.assertEqual(len(self.processes), 2)
@@ -1601,8 +1661,17 @@ class FailoverTests(ControllerTestBase):
     def test_usb_buffer_leaves_a_wifi_microphone_alone(self):
         self.setup_failover(usb=False)
         self.run_cmd("start_mic")
-        self.c.apply_usb_buffer()
+        self.assertFalse(self.c.apply_buffer(wireless=False))
         self.assertTrue(self.c._commands.empty())
+
+    def test_wifi_buffer_applies_to_a_running_wifi_microphone(self):
+        self.setup_failover(usb=False)
+        self.run_cmd("start_mic")
+        self.c.update_settings(replace(self.c.settings, audio_buffer=80))
+        self.assertTrue(self.c.apply_buffer(wireless=True))
+        self.run_cmd(*self.c._commands.get_nowait())
+        self.assertIn("--audio-buffer=80", self.processes[-1].args)
+        self.assertEqual(len(self.processes), 2)
 
     def test_usb_buffer_menu_keeps_a_custom_value(self):
         keys = [c["key"] for c in scrcpy.usb_buffer_choices(70)]
@@ -1670,6 +1739,35 @@ class VoiceAlertTests(unittest.TestCase):
         alerts.say("mic_started")
         self.assertTrue(_wait_for(lambda: alerts.spoken == ["mic_started"]))
         alerts.shutdown()
+
+    def test_system_tts_into_the_microphone(self):
+        alerts = self.make()
+        sent, closed, on = [], [], [False]
+
+        class Clip:
+            def done(self):
+                return True
+
+            def close(self):
+                closed.append(True)
+
+        alerts._to_mic = lambda: on[0]
+        alerts._play_to_mic = lambda path: sent.append(path) or Clip()
+        alerts.speak_now("mic_started")
+        self.assertEqual((len(sent), len(self.played)), (0, 1), "off: speakers only")
+        on[0] = True
+        alerts.speak_now("share_started")
+        self.assertEqual(sent, self.played[1:], "on: the microphone and the speakers")
+        self.assertEqual(closed, [True])
+
+    def test_missing_cable_still_plays_on_speakers(self):
+        alerts = self.make()
+        logs = []
+        alerts._log = lambda level, message: logs.append(level)
+        alerts._to_mic = lambda: True
+        alerts._play_to_mic = mock.Mock(side_effect=RuntimeError("VB-CABLE is not installed"))
+        alerts.speak_now("sound_started")
+        self.assertEqual((len(self.played), logs), (1, ["warning"]))
 
     def test_every_phrase_has_both_languages(self):
         for key, (english, thai) in voice_alerts.PHRASES.items():
@@ -1764,6 +1862,17 @@ class FollowerTests(unittest.TestCase):
         self.settle(follower)
         self.assertEqual(self.proc.starts, ["USB123"])
         self.assertIn("share_stopped", self.alerts)
+
+    def test_changed_settings_restart_a_running_process_only(self):
+        follower = self.make()
+        follower.started()
+        follower.restart("new buffer")
+        self.assertEqual(self.proc.starts, [])
+        self.proc.start_on("USB123")
+        follower.restart("new buffer")
+        self.settle(follower)
+        self.assertEqual(self.proc.starts, ["USB123", "USB123"])
+        self.assertTrue(follower.want)
 
     def test_gives_up_and_announces_error(self):
         follower = self.make()

@@ -17,7 +17,7 @@ KINDS = ("url", "program", "command", "action")
 # from the Dashboard and the Shortcuts page, not from ``--shortcut`` in cmd.
 ACTIONS = (
     "mic_usb", "mic_wifi", "mic_stop",
-    "chat_toggle", "optimizer_toggle",
+    "chat_toggle", "optimizer_toggle", "system_tts_toggle",
 )
 FILE_NAME = "shortcuts.json"
 MAX_SHORTCUTS = 200

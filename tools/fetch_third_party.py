@@ -74,11 +74,21 @@ def download(url, sha256, folder):
     return path
 
 
+def unpacked(package, files, target):
+    """True when ``target`` holds exactly the files of the package, byte for byte."""
+    found = {os.path.realpath(os.path.join(folder, name)) for folder, _, names in os.walk(target) for name in names}
+    if found != set(files):
+        return False
+    for path, info in files.items():
+        with open(path, "rb") as current:
+            if current.read() != package.read(info):
+                return False
+    return True
+
+
 def extract(archive, target, strip_top=False):
-    if os.path.isdir(target):
-        shutil.rmtree(target)
-    os.makedirs(target)
     with zipfile.ZipFile(archive) as package:
+        files = {}
         for info in package.infolist():
             name = info.filename.split("/", 1)[1] if strip_top and "/" in info.filename else info.filename
             if not name or name.endswith("/"):
@@ -86,6 +96,14 @@ def extract(archive, target, strip_top=False):
             destination = os.path.realpath(os.path.join(target, name))
             if not destination.startswith(os.path.realpath(target) + os.sep):
                 raise SystemExit(f"unsafe path in {archive}: {info.filename}")
+            files[destination] = info
+        # A running adb.exe cannot be deleted, and need not be when nothing changed.
+        if unpacked(package, files, target):
+            print(f"{os.path.basename(target)}: unpacked files already match the package", flush=True)
+            return
+        if os.path.isdir(target):
+            shutil.rmtree(target)
+        for destination, info in files.items():
             os.makedirs(os.path.dirname(destination), exist_ok=True)
             with package.open(info) as source, open(destination, "wb") as out:
                 shutil.copyfileobj(source, out)

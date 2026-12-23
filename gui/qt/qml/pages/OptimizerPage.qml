@@ -12,7 +12,7 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
-        PageHeader { Layout.fillWidth: true; title: "Optimizer"; subtitle: "Choose CPU behavior and manage programs optimized during streaming." }
+        PageHeader { Layout.fillWidth: true; title: "Optimizer"; subtitle: "Choose CPU behavior, manage programs optimized during streaming, and clean junk files." }
 
         Card {
             Layout.fillWidth: true
@@ -39,7 +39,7 @@ Item {
                 anchors.fill: parent
                 anchors.margins: 10
                 AppTabBar { id: tabs; Layout.alignment: Qt.AlignHCenter
-                            tabs: ["Programs", "Supported Games", "Directories", "CPU Stability"] }
+                            tabs: ["Programs", "Supported Games", "Directories", "CPU Stability", "Cleanup"] }
                 StackLayout {
                     id: tabStack
                     Layout.fillWidth: true
@@ -264,6 +264,9 @@ Item {
                         source: "CpuStabilityTab.qml"
                         onLoaded: Backend.cpuStability.setTabVisible(tabs.currentIndex === 3 && page.visible)
                     }
+
+                    // ----------------------------------------------- cleanup
+                    CleanupTab {}
                 }
             }
         }

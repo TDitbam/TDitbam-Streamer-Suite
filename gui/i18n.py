@@ -44,7 +44,7 @@ THAI = {
     "Start or stop speech for every enabled platform.": "เริ่มหรือหยุดการอ่านเสียงสำหรับแพลตฟอร์มที่เปิดใช้งาน",
     "Connect live chats and choose how messages are spoken.": "เชื่อมต่อแชทสดและกำหนดรูปแบบการอ่านข้อความ",
     "Live Chat Connections": "การเชื่อมต่อแชทสด",
-    "Enable only the platforms you want Bot Live Chat to monitor.": "เปิดเฉพาะแพลตฟอร์มที่ต้องการให้ Bot Live Chat ติดตาม",
+    "Enable only the platforms you want Bot Live Chat to monitor.": "เปิดเฉพาะแพลตฟอร์มที่ต้องการให้บอทอ่านแชทติดตาม",
     "Voice & Provider": "เสียงและผู้ให้บริการ",
     "Provider-specific fields appear only when that provider is selected.": "แสดงเฉพาะการตั้งค่าของผู้ให้บริการเสียงที่เลือก",
     "Speech Behavior": "พฤติกรรมการอ่านเสียง",
@@ -92,8 +92,8 @@ THAI = {
     "CHECKING...": "กำลังตรวจสอบ...",
     "OPEN RELEASE": "เปิดหน้ารีลีส",
     "Application is ready": "โปรแกรมพร้อมใช้งานแล้ว",
-    "Bot Live Chat started": "เริ่ม Bot Live Chat แล้ว",
-    "Bot Live Chat stopped": "หยุด Bot Live Chat แล้ว",
+    "Bot Live Chat started": "เริ่มบอทอ่านแชทแล้ว",
+    "Bot Live Chat stopped": "หยุดบอทอ่านแชทแล้ว",
     "Optimizer started": "เริ่ม Optimizer แล้ว",
     "Optimizer stopped": "หยุด Optimizer แล้ว",
     "SAVE SETTINGS": "บันทึกการตั้งค่า",
@@ -739,7 +739,7 @@ THAI.update({
     'Speak into CABLE Input, so apps that use CABLE Output as the microphone (Discord, games) hear the voice.': 'ส่งเสียงพูดเข้า CABLE Input โปรแกรมที่ใช้ CABLE Output เป็นไมค์ (Discord, เกม) จะได้ยินเสียงนี้',
     'VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Mobile Microphone page.': 'ไม่พบ VB-CABLE (CABLE Input) ติดตั้ง VB-CABLE ได้ที่หน้า Mobile Microphone',
     'Send chat voice into the microphone': 'ส่งเสียงอ่านแชทเข้าไมค์ด้วย',
-    'Bot Live Chat messages are also spoken into CABLE Input.': 'ข้อความที่ Bot Live Chat อ่าน จะถูกส่งเข้า CABLE Input ด้วย',
+    'Bot Live Chat messages are also spoken into CABLE Input.': 'ข้อความที่บอทอ่านแชทอ่าน จะถูกส่งเข้า CABLE Input ด้วย',
     'Hear it on my speakers too': 'ให้ได้ยินที่ลำโพงด้วย',
     'Off: the voice goes only into the microphone. Applies to chat voice and typed text.': 'ปิด: เสียงเข้าไมค์อย่างเดียว ใช้กับทั้งเสียงอ่านแชทและข้อความที่พิมพ์',
     'Type here, then press Enter or Speak': 'พิมพ์ตรงนี้ แล้วกด Enter หรือ พูด',
@@ -814,9 +814,9 @@ THAI.update({
     'VB-CABLE not found': 'ไม่พบ VB-CABLE',
     'Open Mobile Microphone': 'ไปหน้า Mobile Microphone',
     'Speak a Message': 'พูดข้อความ',
-    'Type, then press Enter or Speak. Works even when Bot Live Chat is stopped.': 'พิมพ์ แล้วกด Enter หรือ พูด ใช้ได้แม้ปิด Bot Live Chat อยู่',
+    'Type, then press Enter or Speak. Works even when Bot Live Chat is stopped.': 'พิมพ์ แล้วกด Enter หรือ พูด ใช้ได้แม้ปิดบอทอ่านแชทอยู่',
     'Voice:': 'เสียง:',
-    '(change it on the Bot Live Chat page)': '(เปลี่ยนได้ที่หน้า Bot Live Chat)',
+    '(change it on the Bot Live Chat page)': '(เปลี่ยนได้ที่หน้าบอทอ่านแชท)',
     'Speaking into the microphone...': 'กำลังพูดเข้าไมค์...',
     'Options': 'ตัวเลือก',
     'Saved at once.': 'บันทึกทันทีที่เปลี่ยน',
@@ -825,7 +825,7 @@ THAI.update({
     'Phone Mic: connect USB and start': 'ไมค์มือถือ: ต่อ USB แล้วเปิดไมค์',
     'Phone Mic: connect Wi-Fi and start': 'ไมค์มือถือ: ต่อ Wi-Fi แล้วเปิดไมค์',
     'Phone Mic: stop': 'ไมค์มือถือ: ปิดไมค์',
-    'Start / stop Bot Live Chat': 'เริ่ม / หยุด Bot Live Chat',
+    'Start / stop Bot Live Chat': 'เริ่ม / หยุดบอทอ่านแชท',
     'Start / stop Optimizer': 'เริ่ม / หยุด Optimizer',
     'Program / file / folder': 'โปรแกรม / ไฟล์ / โฟลเดอร์',
     'Streamer Suite action': 'คำสั่งใน Streamer Suite',
@@ -839,7 +839,7 @@ THAI.update({
     'USB Mic': 'ไมค์ USB',
     'Wi-Fi Mic': 'ไมค์ Wi-Fi',
     'Stop Mic': 'ปิดไมค์',
-    'Bot Live Chat Settings': 'ตั้งค่า Bot Live Chat',
+    'Bot Live Chat Settings': 'ตั้งค่าบอทอ่านแชท',
     'Voice changes apply now. Platform changes apply on the next start.': 'เปลี่ยนเสียงมีผลทันที ส่วนแพลตฟอร์ม/ช่อง มีผลเมื่อเริ่มใหม่',
     'More Settings': 'ตั้งค่าเพิ่มเติม',
     'Edit': 'แก้ไข',
@@ -856,6 +856,109 @@ THAI.update({
     'Preparing the Wi-Fi backup': 'กำลังเตรียม Wi-Fi สำรอง',
     'Wi-Fi Audio Buffer (ms)': 'บัฟเฟอร์เสียงตอนใช้ Wi-Fi (ms)',
     'USB Audio Buffer': 'บัฟเฟอร์ตอนใช้ USB',
-    'The USB buffer is used while the phone is on the cable, also by Screen Share. A microphone running on USB restarts with the new value at once. Sound breaks up: choose a larger one.': 'บัฟเฟอร์ USB ใช้ตอนมือถือต่อสายอยู่ และใช้กับแชร์หน้าจอด้วย ถ้าไมค์กำลังใช้ USB จะเริ่มใหม่ด้วยค่าที่เลือกทันที ถ้าเสียงขาดให้เลือกค่ามากขึ้น',
-    'The USB buffer is shared with the Mobile Microphone: a microphone running on USB restarts at once, Screen Share uses it from the next start.': 'บัฟเฟอร์ USB เป็นค่าเดียวกับหน้าไมโครโฟนมือถือ ไมค์ที่ใช้ USB อยู่จะเริ่มใหม่ทันที ส่วนแชร์หน้าจอจะใช้ค่าใหม่เมื่อเริ่มครั้งถัดไป',
+})
+
+# 3.12.4: phone sound separate from the screen, Wi-Fi buffers
+THAI.update({
+    "Show the phone screen on the PC, play the phone's sound on the PC, or both. Separate from the Mobile Microphone.": 'แสดงหน้าจอมือถือบนคอม เล่นเสียงมือถือบนคอม หรือใช้พร้อมกันก็ได้ แยกจากไมโครโฟนมือถือ',
+    'Phone Sound Status': 'สถานะเสียงมือถือ',
+    'Start Phone Sound': 'เริ่มเสียงมือถือ',
+    'Stop Phone Sound': 'หยุดเสียงมือถือ',
+    'USB Picture Buffer': 'บัฟเฟอร์ภาพ USB',
+    'Wi-Fi Picture Buffer': 'บัฟเฟอร์ภาพ Wi-Fi',
+    'No buffer (fastest)': 'ไม่ใช้บัฟเฟอร์ (เร็วที่สุด)',
+    'The picture buffer makes a stuttering picture smoother, but the picture arrives later by the same amount. A running screen share reopens its window with a new value at once. To keep picture and sound together, choose about the same value as the phone sound buffer.': 'บัฟเฟอร์ภาพช่วยให้ภาพที่กระตุกลื่นขึ้น แต่ภาพจะช้าลงเท่ากับค่าที่ตั้ง ถ้าเปลี่ยนค่าตอนแชร์จออยู่ หน้าต่างภาพจะปิดแล้วเปิดใหม่ด้วยค่าใหม่ทันที ถ้าอยากให้ภาพตรงกับเสียง ให้เลือกค่าใกล้เคียงกับบัฟเฟอร์เสียงมือถือ',
+    'Use the same buffers as the Mobile Microphone': 'ใช้บัฟเฟอร์เดียวกับไมโครโฟนมือถือ',
+    'Wi-Fi Audio Buffer': 'บัฟเฟอร์ตอนใช้ Wi-Fi',
+    'The buffers are used by the phone sound only, unless they are linked: then they are the same values as on the Mobile Microphone page. A running phone sound restarts with a new value at once. Sound breaks up: choose a larger one. Sound lags behind the picture: choose a smaller one.': 'บัฟเฟอร์ตรงนี้ใช้กับเสียงมือถืออย่างเดียว ถ้าติ๊กใช้ร่วมกันจะเป็นค่าเดียวกับหน้าไมโครโฟนมือถือ เปลี่ยนค่าแล้วเสียงมือถือที่เปิดอยู่จะเริ่มใหม่ด้วยค่าใหม่ทันที ถ้าเสียงขาดให้เลือกค่ามากขึ้น ถ้าเสียงช้ากว่าภาพให้เลือกค่าน้อยลง',
+    'The screen and the sound run separately: start only the one you need, or both. The Mobile Microphone keeps its own output (for example CABLE Input). The default device of Windows is never changed.': 'หน้าจอกับเสียงทำงานแยกกัน เปิดเฉพาะอย่างที่ต้องใช้หรือเปิดทั้งคู่ก็ได้ ไมโครโฟนมือถือยังใช้เอาต์พุตของตัวเอง (เช่น CABLE Input) และโปรแกรมจะไม่เปลี่ยนอุปกรณ์เสียงหลักของ Windows',
+    '1. Press Start Screen Share (a window titled "TDitbam Phone Screen" opens)\n2. In OBS add Sources > Window Capture > [scrcpy.exe]: TDitbam Phone Screen\n3. For the sound press Start Phone Sound, then add Sources > Application Audio Capture > TDitbam Phone Sound, or keep it on Desktop Audio\n4. Keep the windows open (they may be behind other windows, but not minimized)': '1. กด เริ่มแชร์หน้าจอ (จะมีหน้าต่างชื่อ "TDitbam Phone Screen" เปิดขึ้น)\n2. ใน OBS เพิ่ม Sources > Window Capture > [scrcpy.exe]: TDitbam Phone Screen\n3. สำหรับเสียง กด เริ่มเสียงมือถือ แล้วเพิ่ม Sources > Application Audio Capture > TDitbam Phone Sound หรือใช้ Desktop Audio ก็ได้\n4. เปิดหน้าต่างค้างไว้ (อยู่หลังหน้าต่างอื่นได้ แต่ห้ามย่อ)',
+    'The Wi-Fi buffer is used while the phone is on Wi-Fi, the USB buffer while it is on the cable. A running microphone restarts with the new value at once. Sound breaks up: choose a larger one.': 'บัฟเฟอร์ Wi-Fi ใช้ตอนมือถือต่อผ่าน Wi-Fi ส่วนบัฟเฟอร์ USB ใช้ตอนต่อสาย เปลี่ยนค่าแล้วไมค์ที่เปิดอยู่จะเริ่มใหม่ด้วยค่าใหม่ทันที ถ้าเสียงขาดให้เลือกค่ามากขึ้น',
+    'Start Phone Sound first: the output is applied while it plays.': 'เริ่มเสียงมือถือก่อน อุปกรณ์เสียงจะเปลี่ยนได้ขณะกำลังเล่นเสียง',
+})
+
+# 3.12.5: System TTS into the microphone
+THAI.update({
+    'System TTS': 'System TTS (เสียงแจ้งเตือนระบบ)',
+    'Spoken alerts of the Mobile Microphone, Screen Share, Phone Sound and Phone Webcam.': 'เสียงพูดแจ้งเตือนของไมโครโฟนมือถือ แชร์หน้าจอ เสียงมือถือ และเว็บแคมมือถือ',
+    'Send System TTS into the microphone': 'ให้ System TTS เข้าไมค์',
+    'Off: alerts play only on the speakers. On: they are also spoken into CABLE Input, so apps that use CABLE Output as the microphone hear them. Needs VB-CABLE. Saved at once.': 'ปิด: แจ้งเตือนออกลำโพงอย่างเดียว เปิด: พูดเข้า CABLE Input ด้วย โปรแกรมที่ใช้ CABLE Output เป็นไมค์จะได้ยิน ต้องมี VB-CABLE บันทึกทันที',
+    'Turn the alerts themselves on or off with "Voice alerts (gTTS)" on the Mobile Microphone page. Bot Live Chat has its own switch on the Voice to Mic page.': 'เปิดหรือปิดตัวเสียงแจ้งเตือนได้ที่ "เสียงแจ้งเตือน (gTTS)" ในหน้าไมโครโฟนมือถือ ส่วนบอทอ่านแชทมีสวิตช์ของตัวเองในหน้าเสียงพูดเข้าไมค์',
+})
+
+# 3.12.5: Thai name of Bot Live Chat, Cleanup inside Optimizer
+THAI.update({
+    'Bot Live Chat': 'บอทอ่านแชท',
+    'Choose CPU behavior, manage programs optimized during streaming, and clean junk files.': 'เลือกการทำงานของ CPU จัดการโปรแกรมที่ปรับแต่งระหว่างสตรีม และล้างไฟล์ขยะ',
+})
+
+# 3.12.5: automatic shutdown on chosen days or once
+THAI.update({
+    'Next shutdown:': 'ปิดเครื่องครั้งถัดไป:',
+    'Repeat': 'ทำซ้ำ',
+    'Every day': 'ทุกวัน',
+    'Chosen days': 'เฉพาะวันที่เลือก',
+    'Once, on a date': 'ครั้งเดียว ตามวันที่',
+    'Monday': 'จันทร์',
+    'Tuesday': 'อังคาร',
+    'Wednesday': 'พุธ',
+    'Thursday': 'พฤหัสบดี',
+    'Friday': 'ศุกร์',
+    'Saturday': 'เสาร์',
+    'Sunday': 'อาทิตย์',
+    '24-hour clock': 'ชั่วโมง : นาที (24 ชั่วโมง)',
+    'Saved.': 'บันทึกแล้ว',
+    'Choose at least one day.': 'เลือกอย่างน้อยหนึ่งวัน',
+    'Choose a time that has not passed.': 'เวลาที่เลือกผ่านไปแล้ว เลือกใหม่',
+    'Windows did not accept the schedule. The previous one is unchanged.': 'Windows ไม่รับการตั้งเวลานี้ ค่าเดิมยังเหมือนเดิม',
+    'Uses Windows Task Scheduler, so it also works when Streamer Suite is closed. Windows warns 60 seconds before it shuts down and then closes every program, saved or not. To cancel in that minute, run shutdown /a in cmd.': 'ใช้ Windows Task Scheduler จึงทำงานแม้ปิด Streamer Suite อยู่ Windows จะเตือนก่อน 60 วินาที แล้วปิดทุกโปรแกรมแม้งานยังไม่ได้บันทึก ถ้าจะยกเลิกในช่วงนั้น ให้รัน shutdown /a ใน cmd',
+})
+
+# 3.12.5: Windows Tools > Scripts (copy only)
+THAI.update({
+    'Scripts': 'สคริปต์',
+    'Windows Scripts': 'สคริปต์ Windows',
+    'Copied': 'คัดลอกแล้ว',
+    'Copy a command and run it yourself in PowerShell.': 'คัดลอกคำสั่งแล้วรันเองใน PowerShell',
+    'Install programs, apply Windows tweaks, fix problems and manage Windows Update from one window.': 'ติดตั้งโปรแกรม ปรับแต่ง Windows แก้ปัญหา และจัดการ Windows Update จากหน้าต่างเดียว',
+    'Remove or turn off Copilot, Recall and other AI features of Windows 11. Needs Windows PowerShell 5.1, not PowerShell 7.': 'ลบหรือปิด Copilot, Recall และฟีเจอร์ AI อื่นของ Windows 11 ต้องใช้ Windows PowerShell 5.1 ไม่ใช่ PowerShell 7',
+    'Click Start, type PowerShell, right-click Windows PowerShell, choose Run as administrator, then paste the command and press Enter.': 'กด Start พิมพ์ PowerShell คลิกขวาที่ Windows PowerShell เลือก Run as administrator แล้ววางคำสั่งและกด Enter',
+    'These tools are made by other developers. The command downloads their newest script every time, Streamer Suite does not check it, and it can change Windows deeply. Create a restore point first.': 'เครื่องมือเหล่านี้เป็นของผู้พัฒนาอื่น คำสั่งจะดาวน์โหลดสคริปต์ล่าสุดทุกครั้ง Streamer Suite ไม่ได้ตรวจให้ และสคริปต์แก้ Windows ได้ลึก ควรสร้างจุดคืนค่า (Restore Point) ก่อน',
+})
+
+# 3.12.5: several automatic shutdown times
+THAI.update({
+    'Add as many times as you need: every day, on chosen days, or once on a date.': 'เพิ่มได้หลายเวลา ทั้งทุกวัน เฉพาะวันที่เลือก หรือครั้งเดียวตามวันที่',
+    '+ Add time': '+ เพิ่มเวลา',
+    'New shutdown time': 'เพิ่มเวลาปิดเครื่อง',
+    'Edit shutdown time': 'แก้ไขเวลาปิดเครื่อง',
+    'No automatic shutdown is on.': 'ยังไม่มีเวลาปิดเครื่องที่เปิดใช้งาน',
+    'Once': 'ครั้งเดียว',
+    'passed': 'ผ่านไปแล้ว',
+    'This date has passed. Press Edit to choose a new one.': 'วันที่นี้ผ่านไปแล้ว กด แก้ไข เพื่อเลือกวันใหม่',
+})
+
+# 3.12.5: tray icon menu
+THAI.update({
+    'Open Streamer Suite': 'เปิด Streamer Suite',
+    'Open page': 'เปิดหน้า',
+    'Exit': 'ออกจากโปรแกรม',
+    'Start Bot Live Chat': 'เริ่มบอทอ่านแชท',
+    'Stop Bot Live Chat': 'หยุดบอทอ่านแชท',
+    'Start Optimizer': 'เริ่มตัวปรับแต่งระบบ',
+    'Stop Optimizer': 'หยุดตัวปรับแต่งระบบ',
+    'Start Mobile Microphone': 'เริ่มไมโครโฟนมือถือ',
+    'Stop Mobile Microphone': 'หยุดไมโครโฟนมือถือ',
+    'Start Phone Webcam': 'เริ่มเว็บแคมมือถือ',
+    'Stop Phone Webcam': 'หยุดเว็บแคมมือถือ',
+    'No shortcuts yet': 'ยังไม่มีทางลัด',
+})
+
+# 3.12.5: System TTS shortcut
+THAI.update({
+    'Turn System TTS into the microphone on / off': 'เปิด/ปิด System TTS เข้าไมค์',
+    'System TTS to Mic: On': 'System TTS เข้าไมค์: เปิด',
+    'System TTS to Mic: Off': 'System TTS เข้าไมค์: ปิด',
+    'System TTS now goes into the microphone': 'System TTS เข้าไมค์แล้ว',
+    'System TTS now plays on the speakers only': 'System TTS ออกลำโพงอย่างเดียวแล้ว',
 })

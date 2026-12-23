@@ -26,6 +26,7 @@ BUFFER_STEP_MS = 10
 BUFFER_DEFAULT_MS = 200
 # Offered while the phone is on USB (microphone and Screen Share).
 USB_BUFFER_CHOICES = (10, 20, 30, 50, 80, 100, 150, 200, 300, 500)
+WIFI_BUFFER_CHOICES = (20, 30, 50, 80, 100, 150, 200, 300, 500, 1000)
 PRESETS = (
     ("Ultra Low Latency", 30),
     ("Low Latency", 50),
@@ -46,7 +47,25 @@ MIN_AUDIO_VERSION = (2, 0)
 
 def usb_buffer_choices(current):
     """Menu entries for the USB buffer; keeps a custom saved value selectable."""
-    return [{"key": ms, "label": f"{ms} ms"} for ms in sorted(set(USB_BUFFER_CHOICES) | {int(current)})]
+    return _buffer_choices(USB_BUFFER_CHOICES, current)
+
+
+def wifi_buffer_choices(current):
+    """Menu entries for the Wi-Fi buffer; keeps a custom saved value selectable."""
+    return _buffer_choices(WIFI_BUFFER_CHOICES, current)
+
+
+def clamp_video_buffer(value):
+    """Picture buffer in ms; 0 shows every frame at once (scrcpy's default)."""
+    try:
+        value = int(round(float(value) / BUFFER_STEP_MS) * BUFFER_STEP_MS)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    return max(0, min(BUFFER_MAX_MS, value))
+
+
+def _buffer_choices(choices, current):
+    return [{"key": ms, "label": f"{ms} ms"} for ms in sorted(set(choices) | {int(current)})]
 
 
 @dataclass

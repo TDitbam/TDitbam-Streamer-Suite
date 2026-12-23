@@ -55,5 +55,28 @@ class DownloadCacheTests(unittest.TestCase):
         self.assertEqual(os.listdir(self.folder), [])
 
 
+class ExtractTests(unittest.TestCase):
+    def test_matching_files_are_kept_and_changed_ones_replaced(self):
+        import zipfile
+        from unittest import mock
+
+        folder = tempfile.mkdtemp()
+        archive, target = os.path.join(folder, "a.zip"), os.path.join(folder, "out")
+        with zipfile.ZipFile(archive, "w") as package:
+            package.writestr("top/adb.exe", b"adb")
+            package.writestr("top/sub/x.txt", b"x")
+        fetch.extract(archive, target, strip_top=True)
+        with mock.patch.object(fetch.shutil, "rmtree") as rmtree:
+            fetch.extract(archive, target, strip_top=True)
+        rmtree.assert_not_called()
+        for name, data in (("adb.exe", b"bad"), ("extra.dll", b"new")):
+            with open(os.path.join(target, name), "wb") as out:
+                out.write(data)
+            fetch.extract(archive, target, strip_top=True)
+            self.assertEqual(sorted(os.listdir(target)), ["adb.exe", "sub"])
+            with open(os.path.join(target, "adb.exe"), "rb") as source:
+                self.assertEqual(source.read(), b"adb")
+
+
 if __name__ == "__main__":
     unittest.main()

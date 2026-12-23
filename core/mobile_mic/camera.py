@@ -260,6 +260,10 @@ class PhoneCamera:
     def hint(self, line):
         return hint_for_line(line)
 
+    def window_ready(self, line):
+        """True for the (lowercase) scrcpy line printed once the video window is up."""
+        return "texture:" in line or "renderer:" in line
+
     def on_running(self, process):
         """Called once on the reader thread when the window is up."""
 
@@ -281,7 +285,7 @@ class PhoneCamera:
                     "warning" if "warn" in lowered else "debug")
                 self._log(level, f"{self.NAME}: {line}")
                 hint = self.hint(line) or hint
-                if self.state == STARTING and ("texture:" in lowered or "renderer:" in lowered):
+                if self.state == STARTING and self.window_ready(lowered):
                     self._set(RUNNING, "")
                     try:
                         self.on_running(process)
@@ -293,8 +297,11 @@ class PhoneCamera:
         self.exit_code = code
         with self._lock:
             stopping = self._stopping
-            if self._process is process:
+            replaced = self._process is not None and self._process is not process
+            if not replaced:
                 self._process = None
+        if replaced:
+            return  # already restarted: the state belongs to the new process
         self.started_at = None
         if stopping or code == 0:
             self._log("info", f"{self.TITLE} stopped")

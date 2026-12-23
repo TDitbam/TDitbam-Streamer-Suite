@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, fields, replace
 from .scrcpy import (
     AUDIO_CODECS, AUDIO_SOURCES, BITRATE_DEFAULT_KBPS, BUFFER_DEFAULT_MS, CONNECTION_MODES,
     OUTPUT_BUFFER_DEFAULT_MS, AudioSettings, clamp_bitrate, clamp_buffer, clamp_output_buffer,
+    clamp_video_buffer,
 )
 
 SECTION = "mobile_microphone"
@@ -17,6 +18,7 @@ DEFAULT_TCPIP_PORT = 5555
 TIMEOUT_MIN_S, TIMEOUT_MAX_S, TIMEOUT_DEFAULT_S = 3, 60, 10
 RECONNECT_MAX_LIMIT, RECONNECT_DEFAULT = 100, 10  # 0 = no limit
 USB_BUFFER_DEFAULT_MS = 10
+SOUND_WIFI_BUFFER_DEFAULT_MS = 50  # scrcpy's own default: keeps phone sound close to the picture
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,12 @@ class MobileMicSettings:
     share_stay_awake: bool = True
     share_screen_off: bool = False
     share_output_id: str = ""  # Windows render endpoint id, "" = default
+    share_usb_video_buffer: int = 0  # Screen Share picture buffer (ms), 0 = none
+    share_wifi_video_buffer: int = 0
+    # Phone Sound on PC: its own buffers, or the microphone's when linked.
+    share_same_buffer: bool = False
+    share_usb_buffer: int = USB_BUFFER_DEFAULT_MS
+    share_wifi_buffer: int = SOUND_WIFI_BUFFER_DEFAULT_MS
     vbcable_pending_boot: int = 0  # boot time when VB-CABLE was installed and a restart was pending
     auto_start: bool = False
     auto_connect_after_tcpip: bool = True
@@ -85,6 +93,16 @@ class MobileMicSettings:
             audio_bitrate=self.audio_bitrate,
             require_audio=self.require_audio,
         )
+
+    def sound_buffer(self, wireless):
+        """Buffer (ms) of Phone Sound on PC on the given transport."""
+        if self.share_same_buffer:
+            return self.audio_buffer if wireless else self.usb_audio_buffer
+        return self.share_wifi_buffer if wireless else self.share_usb_buffer
+
+    def video_buffer(self, wireless):
+        """Picture buffer (ms) of Screen Share on the given transport."""
+        return self.share_wifi_video_buffer if wireless else self.share_usb_video_buffer
 
     @property
     def has_remembered_device(self):
@@ -126,6 +144,10 @@ class MobileMicSettings:
             self,
             reconnect_max_attempts=max(0, min(RECONNECT_MAX_LIMIT, attempts)),
             usb_audio_buffer=clamp_buffer(self.usb_audio_buffer),
+            share_usb_video_buffer=clamp_video_buffer(self.share_usb_video_buffer),
+            share_wifi_video_buffer=clamp_video_buffer(self.share_wifi_video_buffer),
+            share_usb_buffer=clamp_buffer(self.share_usb_buffer),
+            share_wifi_buffer=clamp_buffer(self.share_wifi_buffer),
             camera_id=self.camera_id if str(self.camera_id).isdigit() else "",
             camera_facing=self.camera_facing if self.camera_facing in ("front", "back") else "front",
             camera_max_size=self.camera_max_size if self.camera_max_size in (1280, 1920, 2560) else 1920,
@@ -216,6 +238,8 @@ def load_settings(config):
                 values[item.name] = config.get(SECTION, item.name)
         except ValueError:
             continue
+    # Up to 3.12.3 the phone sound used the microphone's USB buffer.
+    values.setdefault("share_usb_buffer", values.get("usb_audio_buffer", DEFAULTS.usb_audio_buffer))
     return replace(DEFAULTS, **values).normalized().privacy_filtered()
 
 

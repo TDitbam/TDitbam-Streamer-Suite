@@ -14,6 +14,11 @@ it: Screen Share therefore runs scrcpy from its own copied folder
 (``private_scrcpy``), which keeps "CABLE Input" for the microphone and the
 speakers for the phone sound apart.
 
+``PhoneSound`` is the sound on its own: an audio-only scrcpy with its own
+start/stop, so the screen and the sound can run separately. It keeps a small
+window ("TDitbam Phone Sound") because OBS Application Audio Capture picks
+programs by window.
+
 Only options listed by ``scrcpy --help`` (5.x) are used and only the process
 started here is ever stopped.
 """
@@ -26,9 +31,11 @@ from dataclasses import dataclass
 
 from .audio_routing import route_process_output
 from .detached import popen_outside_tree
-from .camera import PhoneCamera
+from .camera import RUNNING, STARTING, PhoneCamera
 
 WINDOW_TITLE = "TDitbam Phone Screen"
+SOUND_WINDOW_TITLE = "TDitbam Phone Sound"
+SOUND_SETTLE_S = 2.0  # audio-only scrcpy prints no "ready" line: running after this long
 # (value, label). 0 = keep the phone's own resolution (no --max-size).
 SIZES = ((0, "Original"), (1280, "720p (1280)"), (1920, "1080p (1920)"), (2560, "1440p (2560)"))
 FPS_CHOICES = (30, 60, 90, 120)
@@ -39,6 +46,7 @@ AUDIO_MODES = (
     ("dup", "Phone sound on PC and phone (Android 13+)"),
     ("off", "No sound (screen only)"),
 )
+VIDEO_BUFFERS = (0, 20, 30, 50, 80, 100, 150, 200, 300, 500)  # ms
 DEFAULT_SIZE, DEFAULT_FPS, DEFAULT_BITRATE, DEFAULT_AUDIO = 1920, 60, 8, "output"
 
 ERROR_HINTS = (
@@ -102,12 +110,15 @@ class ScreenShareSettings:
     screen_off: bool = False
     output_id: str = ""  # Windows render endpoint id, "" = Windows default
     audio_buffer: int = 0  # ms; 0 = scrcpy's default (USB uses a small buffer)
+    video_buffer: int = 0  # ms; 0 = show every frame as soon as it arrives
 
 
 def required_options(settings):
     names = ["max-fps", "video-bit-rate", "window-title"]
     if settings.max_size:
         names.append("max-size")
+    if settings.video_buffer:
+        names.append("video-buffer")
     if settings.audio == "off":
         names.append("no-audio")
     else:
@@ -132,6 +143,35 @@ def missing_options(capabilities, settings):
     return [name for name in required_options(settings) if not capabilities.has(name)]
 
 
+def _audio_args(settings):
+    if settings.audio == "output":
+        args = ["--audio-source=output"]
+    else:
+        args = ["--audio-source=playback"]
+        if settings.audio == "dup":
+            args.append("--audio-dup")
+    if settings.audio_buffer:
+        args.append(f"--audio-buffer={int(settings.audio_buffer)}")
+    return args
+
+
+def build_sound_command(scrcpy_path, settings, serial=None):
+    """Audio-only scrcpy that plays the phone's sound."""
+    args = [scrcpy_path or "scrcpy"]
+    if serial:
+        args += ["-s", serial]
+    args += ["--no-video", "--no-control"] + _audio_args(settings)
+    # --require-audio: stop with an error instead of running silently.
+    return args + ["--require-audio", f"--window-title={SOUND_WINDOW_TITLE}"]
+
+
+def missing_sound_options(capabilities, settings):
+    if capabilities is None:
+        return []
+    used = [arg[2:].split("=")[0] for arg in build_sound_command("", settings) if arg.startswith("--")]
+    return [name for name in used if not capabilities.has(name)]
+
+
 def build_share_command(scrcpy_path, settings, serial=None):
     args = [scrcpy_path or "scrcpy"]
     if serial:
@@ -139,16 +179,9 @@ def build_share_command(scrcpy_path, settings, serial=None):
     if settings.max_size:
         args.append(f"--max-size={int(settings.max_size)}")
     args += [f"--max-fps={int(settings.max_fps)}", f"--video-bit-rate={int(settings.bitrate)}M"]
-    if settings.audio == "off":
-        args.append("--no-audio")
-    elif settings.audio == "output":
-        args.append("--audio-source=output")
-    else:
-        args.append("--audio-source=playback")
-        if settings.audio == "dup":
-            args.append("--audio-dup")
-    if settings.audio != "off" and settings.audio_buffer:
-        args.append(f"--audio-buffer={int(settings.audio_buffer)}")
+    if settings.video_buffer:
+        args.append(f"--video-buffer={int(settings.video_buffer)}")
+    args += ["--no-audio"] if settings.audio == "off" else _audio_args(settings)
     if not settings.control:
         args.append("--no-control")  # --stay-awake and --turn-screen-off need control
     else:
@@ -192,6 +225,11 @@ class ScreenShare(PhoneCamera):
         self.output_route = ""
         return super().start(scrcpy_path, adb_path, serial, settings, capabilities)
 
+    @property
+    def settings(self):
+        """The settings of the last start."""
+        return self._settings
+
     def missing(self, capabilities, settings=None):
         return missing_options(capabilities, settings or self._settings)
 
@@ -219,16 +257,16 @@ class ScreenShare(PhoneCamera):
                 return self._routed(endpoint_id, last)
             self._sleep(delay)
         if endpoint_id:
-            self._log("error", f"Could not set the Screen Share sound output: {last.detail}. "
+            self._log("error", f"Could not set the {self.TITLE} output: {last.detail}. "
                                "Set it in the Windows Volume Mixer instead.")
         else:
-            self._log("debug", f"Screen Share uses the Windows default output ({last.detail})")
+            self._log("debug", f"{self.TITLE} uses the Windows default output ({last.detail})")
         return False
 
     def _routed(self, endpoint_id, result):
         self.output_route = endpoint_id
         target = "the selected device" if endpoint_id else "the Windows default output"
-        self._log("info", f"Screen Share sound plays on {target} ({result.detail})")
+        self._log("info", f"{self.TITLE} plays on {target} ({result.detail})")
         self._on_change()
         return True
 
@@ -240,6 +278,44 @@ class ScreenShare(PhoneCamera):
         result = self._route(pid, endpoint_id)
         if result.ok:
             return self._routed(endpoint_id, result)
-        self._log("error", f"Could not set the Screen Share sound output: {result.detail}. "
+        self._log("error", f"Could not set the {self.TITLE} output: {result.detail}. "
                            "Set it in the Windows Volume Mixer instead.")
         return False
+
+
+class PhoneSound(ScreenShare):
+    """Owns at most one audio-only scrcpy process playing the phone's sound."""
+
+    NAME = "phone sound"
+    TITLE = "Phone Sound"
+    UNSUPPORTED = "This scrcpy cannot play the phone sound with these options (update scrcpy). Missing: "
+
+    def missing(self, capabilities, settings=None):
+        return missing_sound_options(capabilities, settings or self._settings)
+
+    def build(self, scrcpy_path, settings, serial):
+        return build_sound_command(scrcpy_path, settings, serial)
+
+    def window_ready(self, line):
+        return False  # see _settle
+
+    def start(self, *args, **kwargs):
+        if not super().start(*args, **kwargs):
+            return False
+        with self._lock:
+            process = self._process
+        if process is not None:
+            threading.Thread(target=self._settle, args=(process,), name="phone-sound-settle", daemon=True).start()
+        return True
+
+    def _settle(self, process):
+        deadline = self._clock() + SOUND_SETTLE_S
+        while self._clock() < deadline:
+            if process.poll() is not None:
+                return
+            self._sleep(0.1)
+        with self._lock:
+            current = self._process is process
+        if current and process.poll() is None and self.state == STARTING:
+            self._set(RUNNING, "")
+            self.on_running(process)

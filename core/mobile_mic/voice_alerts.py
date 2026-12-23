@@ -4,6 +4,10 @@ Every phrase is generated once with gTTS and cached as an MP3 in the app
 folder, so later alerts play instantly and also work offline. Playback uses
 its own pygame mixer channel (``mixer.Sound``), so it never stops the chat
 reader, which plays through ``mixer.music``.
+
+These alerts are the "System TTS" of the App Settings page. They always play
+on the speakers; ``to_mic`` also sends them into CABLE Input (VB-CABLE), so
+programs that use CABLE Output as their microphone hear them.
 """
 
 import hashlib
@@ -29,6 +33,9 @@ PHRASES = {
     "share_started": ("Screen share started", "เริ่มแชร์หน้าจอแล้ว"),
     "share_stopped": ("Screen share stopped", "หยุดแชร์หน้าจอแล้ว"),
     "share_error": ("Screen share error", "แชร์หน้าจอมีปัญหา"),
+    "sound_started": ("Phone sound started", "เสียงมือถือเข้าคอมแล้ว"),
+    "sound_stopped": ("Phone sound stopped", "หยุดเสียงมือถือแล้ว"),
+    "sound_error": ("Phone sound error", "เสียงมือถือมีปัญหา"),
     "camera_started": ("Phone camera started", "เริ่มกล้องมือถือแล้ว"),
     "camera_stopped": ("Phone camera stopped", "หยุดกล้องมือถือแล้ว"),
     "camera_error": ("Phone camera error", "กล้องมือถือมีปัญหา"),
@@ -53,15 +60,29 @@ def _default_play(path, stop_event):
         time.sleep(0.03)
 
 
+def _default_play_to_mic(path):
+    """Start ``path`` on CABLE Input; raises when VB-CABLE is missing."""
+    from pygame import mixer
+
+    from .. import cable_output
+
+    if not mixer.get_init():
+        mixer.init()
+    return cable_output.play_on_cable(path, mixer)
+
+
 class VoiceAlerts:
     def __init__(self, cache_dir, enabled=lambda: True, language=lambda: "th", log=None,
-                 synth=_default_synth, play=_default_play, clock=time.monotonic):
+                 synth=_default_synth, play=_default_play, clock=time.monotonic,
+                 to_mic=lambda: False, play_to_mic=_default_play_to_mic):
         self.cache_dir = cache_dir
         self._enabled = enabled
         self._language = language
         self._log = log or (lambda level, message: None)
         self._synth = synth
         self._play = play
+        self._to_mic = to_mic
+        self._play_to_mic = play_to_mic
         self._clock = clock
         self._queue = queue.Queue()
         self._stop = threading.Event()
@@ -104,8 +125,23 @@ class VoiceAlerts:
             partial = path + ".part"
             self._synth(text, language, partial)
             os.replace(partial, path)
-        self._play(path, self._stop)
+        clip = self._start_mic_clip(path) if self._to_mic() else None
+        try:
+            self._play(path, self._stop)
+            while clip is not None and not clip.done() and not self._stop.is_set():
+                time.sleep(0.03)
+        finally:
+            if clip is not None:
+                clip.close()
         self.spoken.append(key)
+
+    def _start_mic_clip(self, path):
+        """The alert playing into the microphone, or None: the speakers still play it."""
+        try:
+            return self._play_to_mic(path)
+        except Exception as error:
+            self._log("warning", f"System TTS could not play into the microphone: {error}")
+            return None
 
     def _run(self):
         while not self._stop.is_set():

@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from core import elevation
+from core import cable_output, elevation
 from core.app_logger import get_app_dir, get_config_path, get_logger
 from core.mobile_mic.controller import MobileMicController
 from core.mobile_mic.settings import (
@@ -44,7 +44,7 @@ from .dispatch import Dispatcher, TaskPool
 CREATE_NO_WINDOW = 0x08000000
 
 PAGES = (
-    "dashboard", "chat", "optimizer", "cleanup", "windowstools",
+    "dashboard", "chat", "optimizer", "windowstools",
     "mobilemic", "screenshare", "voicemic", "assistant", "shortcuts", "settings",
 )
 
@@ -59,6 +59,8 @@ APP_SETTING_DEFAULTS = {
     "auto_check_updates": True,
     # New with the Qt UI: lightweight transitions can be turned off.
     "ui_animations": True,
+    # Mobile alerts ("System TTS") also go into CABLE Input.
+    "system_tts_to_mic": False,
 }
 
 
@@ -137,6 +139,7 @@ class AppBackend(QObject):
             enabled=lambda: self.mobile_mic.settings.voice_alerts,
             language=lambda: "th" if self.language_code == "th" else "en",
             log=self.mobile_mic.log,
+            to_mic=lambda: self.app_settings["system_tts_to_mic"],
         )
         self.mobile_mic.announce = self.mobile_voice.say
         self._phone_busy_checks = []
@@ -155,6 +158,7 @@ class AppBackend(QObject):
     chat = Property(QObject, _controller("chat"), constant=True)
     optimizer = Property(QObject, _controller("optimizer"), constant=True)
     cpuStability = Property(QObject, _controller("cpustability"), constant=True)
+    shutdownTimer = Property(QObject, _controller("shutdowntimer"), constant=True)
     windowsTools = Property(QObject, _controller("windowstools"), constant=True)
     mobileMic = Property(QObject, _controller("mobilemic"), constant=True)
     screenShare = Property(QObject, _controller("screenshare"), constant=True)
@@ -486,7 +490,29 @@ class SettingsController(StateObject):
         self.app.app_settings[key] = as_bool(value)
         if key == "ui_animations":
             self.app.animationsChanged.emit()
+        elif key == "system_tts_to_mic":
+            self._save_system_tts()
         self._publish()
+
+    @Slot()
+    def toggleSystemTts(self):
+        """Dashboard button, shortcut and tray menu: the page may be hidden, so say the result."""
+        self.set("system_tts_to_mic", not self.app.app_settings["system_tts_to_mic"])
+        on = self.app.app_settings["system_tts_to_mic"]
+        self.app.notify_windows("System TTS", self.app.tr(
+            "System TTS now goes into the microphone" if on else "System TTS now plays on the speakers only"))
+
+    def _save_system_tts(self):
+        """Saved at once, without the page's other unsaved switches."""
+        app = self.app
+        enabled = app.app_settings["system_tts_to_mic"]
+        if not app.config.has_section("settings"):
+            app.config.add_section("settings")
+        app.config.set("settings", "system_tts_to_mic", str(enabled))
+        app.write_config()
+        if enabled and cable_output.find_cable() is None:
+            app.inform("System TTS", app.tr(
+                "VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Mobile Microphone page."))
 
     @Slot(str, "QVariant")
     def setAndSave(self, key, value):

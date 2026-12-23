@@ -66,6 +66,14 @@ Item {
 
             Card {
                 width: parent.width
+                SectionHeading { title: "System TTS"; subtitle: "Spoken alerts of the Mobile Microphone, Screen Share, Phone Sound and Phone Webcam." }
+                SwitchRow { key: "system_tts_to_mic"; title: "Send System TTS into the microphone"; last: true
+                            description: "Off: alerts play only on the speakers. On: they are also spoken into CABLE Input, so apps that use CABLE Output as the microphone hear them. Needs VB-CABLE. Saved at once." }
+                Note { text: Ui.tr("Turn the alerts themselves on or off with \"Voice alerts (gTTS)\" on the Mobile Microphone page. Bot Live Chat has its own switch on the Voice to Mic page.") }
+            }
+
+            Card {
+                width: parent.width
                 SectionHeading { title: "Version & Updates"; subtitle: "Check stable GitHub tags without interrupting your work." }
                 RowLayout { width: parent.width
                     Text { Layout.fillWidth: true; text: Ui.tr("Current version"); color: Theme.text }

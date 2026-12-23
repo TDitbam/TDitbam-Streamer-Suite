@@ -1,13 +1,15 @@
-"""Screen Share page: phone screen and phone sound on the PC.
+"""Screen Share page: phone screen, and separately the phone sound, on the PC.
 
 Ported from ``gui/screen_share_frame.py``: its own scrcpy process and window
-("TDitbam Phone Screen") using the phone connection made on the Mobile
+("TDitbam Phone Screen"), and a second one with only the sound
+("TDitbam Phone Sound"), each with its own start/stop. Both use the phone connection made on the Mobile
 Microphone page. The follower is polled every second, also while the page is
 hidden, so sharing keeps following USB <-> Wi-Fi changes.
 """
 
 import os
 import threading
+import time
 from dataclasses import replace
 
 from PySide6.QtCore import QTimer, Slot
@@ -19,11 +21,12 @@ from core.mobile_mic import screen_share as share
 from core.mobile_mic.adb import is_wireless_serial
 from core.mobile_mic.camera import FAILED, RUNNING, STARTING
 from core.mobile_mic.follow import PhoneProcessFollower
-from core.mobile_mic.scrcpy import clamp_buffer, usb_buffer_choices
+from core.mobile_mic.scrcpy import clamp_buffer, clamp_video_buffer, usb_buffer_choices, wifi_buffer_choices
 
 from ..base import StateObject, as_bool, plain
 
 DEFAULT_OUTPUT = "Windows default output"
+SCREEN_KEYS = ("size", "fps", "bitrate", "control", "stay_awake", "screen_off")
 
 
 def private_scrcpy_dir():
@@ -42,12 +45,18 @@ class ScreenShareController(StateObject):
         self._follow = PhoneProcessFollower(
             self._share, self._current_serial, self._start_on, app.mobile_voice.say,
             ("share_started", "share_stopped", "share_error"), log=self.controller.log)
-        app.add_phone_busy_check(lambda: self._share.active)
+        self._sound = share.PhoneSound(self.controller.log, on_change=lambda: app.call_in_ui(self._render))
+        self._sound_follow = PhoneProcessFollower(
+            self._sound, self._current_serial, self._start_sound_on, app.mobile_voice.say,
+            ("sound_started", "sound_stopped", "sound_error"), log=self.controller.log)
+        app.add_phone_busy_check(lambda: self._share.active or self._sound.active)
+        self._launch_lock = threading.Lock()
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._tick)
         self._started = False
         self._starting = False
+        self._sound_starting = False
 
     def _ensure_started(self):
         if self._started:
@@ -60,7 +69,7 @@ class ScreenShareController(StateObject):
 
     def page_shown(self, _first):
         self._ensure_started()
-        self._fill_menus()  # the USB buffer can also be changed on the microphone page
+        self._fill_menus()  # linked buffers can also be changed on the microphone page
         self._render()
 
     def ui_active_changed(self, active):
@@ -73,11 +82,26 @@ class ScreenShareController(StateObject):
             self._render()
 
     # -------------------------------------------------------- settings
-    def _settings(self):
+    def _settings(self, serial):
         s = self.controller.settings
         return share.ScreenShareSettings(max_size=s.share_max_size, max_fps=s.share_fps, bitrate=s.share_bitrate,
-                                         audio=s.share_audio, control=s.share_control, stay_awake=s.share_stay_awake,
-                                         screen_off=s.share_screen_off, output_id=s.share_output_id)
+                                         audio="off", control=s.share_control, stay_awake=s.share_stay_awake,
+                                         screen_off=s.share_screen_off,
+                                         video_buffer=s.video_buffer(is_wireless_serial(serial)))
+
+    def _video_buffer_choices(self, current):
+        return [{"key": ms, "label": f"{ms} ms" if ms else self.app.tr("No buffer (fastest)")}
+                for ms in sorted({*share.VIDEO_BUFFERS, current})]
+
+    @staticmethod
+    def _sound_mode(s):
+        # "off" was saved when the sound was part of the screen share.
+        return s.share_audio if s.share_audio != "off" else share.DEFAULT_AUDIO
+
+    def _sound_settings(self, serial):
+        s = self.controller.settings
+        return share.ScreenShareSettings(audio=self._sound_mode(s), output_id=s.share_output_id,
+                                         audio_buffer=s.sound_buffer(is_wireless_serial(serial)))
 
     def _fill_menus(self):
         tr = self.app.tr
@@ -86,8 +110,14 @@ class ScreenShareController(StateObject):
             sizes=[{"key": v, "label": tr(label)} for v, label in share.SIZES], size=s.share_max_size,
             fps_choices=[{"key": fps, "label": f"{fps} fps"} for fps in share.FPS_CHOICES], fps=s.share_fps,
             bitrates=[{"key": rate, "label": f"{rate} Mbps"} for rate in share.BITRATES_MBPS], bitrate=s.share_bitrate,
-            audio_modes=[{"key": v, "label": tr(label)} for v, label in share.AUDIO_MODES], audio=s.share_audio,
-            usb_buffers=usb_buffer_choices(s.usb_audio_buffer), usb_buffer=s.usb_audio_buffer,
+            audio_modes=[{"key": v, "label": tr(label)} for v, label in share.AUDIO_MODES if v != "off"],
+            audio=self._sound_mode(s), same_buffer=s.share_same_buffer,
+            usb_buffers=usb_buffer_choices(s.sound_buffer(False)), usb_buffer=s.sound_buffer(False),
+            wifi_buffers=wifi_buffer_choices(s.sound_buffer(True)), wifi_buffer=s.sound_buffer(True),
+            usb_video_buffers=self._video_buffer_choices(s.share_usb_video_buffer),
+            usb_video_buffer=s.share_usb_video_buffer,
+            wifi_video_buffers=self._video_buffer_choices(s.share_wifi_video_buffer),
+            wifi_video_buffer=s.share_wifi_video_buffer,
             control=s.share_control, stay_awake=s.share_stay_awake, screen_off=s.share_screen_off,
         )
         self._fill_outputs()
@@ -118,8 +148,14 @@ class ScreenShareController(StateObject):
             changes["share_audio"] = str(value)
         elif key == "output":
             changes["share_output_id"] = str(value or "")
+        elif key in ("usb_video_buffer", "wifi_video_buffer"):
+            changes["share_" + key] = clamp_video_buffer(value)
         elif key == "usb_buffer":
-            changes["usb_audio_buffer"] = clamp_buffer(value)
+            changes["usb_audio_buffer" if s.share_same_buffer else "share_usb_buffer"] = clamp_buffer(value)
+        elif key == "wifi_buffer":
+            changes["audio_buffer" if s.share_same_buffer else "share_wifi_buffer"] = clamp_buffer(value)
+        elif key == "same_buffer":
+            changes["share_same_buffer"] = as_bool(value)
         elif key in ("control", "stay_awake", "screen_off"):
             changes["share_" + key] = as_bool(value)
         else:
@@ -131,11 +167,33 @@ class ScreenShareController(StateObject):
         self._commit(merged)
         self._fill_menus()
         if merged.usb_audio_buffer != s.usb_audio_buffer:
-            self.controller.apply_usb_buffer()  # the microphone uses the same value
-        if self._share.active:
-            self.controller.log("info", "Screen Share settings changed: press Stop, then Start to apply them "
-                                        "(Apply Output Now changes the sound output right away).")
+            self.controller.apply_buffer(wireless=False)  # linked: the microphone uses the same value
+        if merged.audio_buffer != s.audio_buffer:
+            self.controller.apply_buffer(wireless=True)
+        if key in SCREEN_KEYS and self._share.active:
+            self.controller.log("info", "Screen Share settings changed: press Stop, then Start to apply them.")
+        self._apply_screen_buffer()
+        self._apply_sound_changes()
         self._render()
+
+    def _apply_screen_buffer(self):
+        """Restart a running screen share whose picture buffer was changed."""
+        screen = self._share
+        if self._starting or screen.state != RUNNING or not screen.serial:
+            return
+        wanted = self._settings(screen.serial).video_buffer
+        if wanted != screen.settings.video_buffer:
+            self._follow.restart(f"applying {wanted} ms picture buffer")
+
+    def _apply_sound_changes(self):
+        """Restart a running phone sound whose mode or buffer was changed, here
+        or (linked buffers) on the microphone page."""
+        sound = self._sound
+        if self._sound_starting or sound.state != RUNNING or not sound.serial:
+            return
+        wanted, used = self._sound_settings(sound.serial), sound.settings
+        if (wanted.audio, wanted.audio_buffer) != (used.audio, used.audio_buffer):
+            self._sound_follow.restart(f"applying {wanted.audio_buffer} ms buffer, sound mode {wanted.audio}")
 
     def _commit(self, settings):
         settings = settings.normalized()
@@ -163,6 +221,14 @@ class ScreenShareController(StateObject):
         self.app.run_task(work, done)
 
     # --------------------------------------------------------- actions
+    @property
+    def screen_active(self):
+        return self._share.active or self._starting
+
+    @property
+    def sound_active(self):
+        return self._sound.active or self._sound_starting
+
     def _target(self):
         snap = self.controller.snapshot()
         device = snap.get("device") or {}
@@ -171,14 +237,21 @@ class ScreenShareController(StateObject):
     def _current_serial(self):
         return (self.controller.snapshot().get("device") or {}).get("serial")
 
+    def _ready_serial(self):
+        scrcpy_path, _adb, serial, _device = self._target()
+        if scrcpy_path and serial:
+            return serial
+        self.app.ask("Screen Share", "Connect the phone first. Open the Mobile Microphone page now?",
+                     lambda: self.app.showPage("mobilemic"))
+        return None
+
     @Slot()
     def start(self):
-        scrcpy_path, _adb, serial, _device = self._target()
-        if not scrcpy_path or not serial:
-            self.app.ask("Screen Share", "Connect the phone first. Open the Mobile Microphone page now?",
-                         lambda: self.app.showPage("mobilemic"))
-            return
         if self._starting:
+            return
+        self._ensure_started()  # the tray menu can start it before the page was opened
+        serial = self._ready_serial()
+        if not serial:
             return
         self._starting = True  # preparing the Wi-Fi backup can take a few seconds
         self.update_state(starting=True)
@@ -192,23 +265,55 @@ class ScreenShareController(StateObject):
 
         threading.Thread(target=run, name="screen-share-start", daemon=True).start()
 
+    @Slot()
+    def startSound(self):
+        if self._sound_starting:
+            return
+        self._ensure_started()
+        serial = self._ready_serial()
+        if not serial:
+            return
+        self._sound_starting = True
+        self.update_state(sound_starting=True)
+        self._sound_follow.started()
+
+        def run():
+            try:
+                self._start_sound_on(serial)
+            finally:
+                self._sound_starting = False
+
+        threading.Thread(target=run, name="phone-sound-start", daemon=True).start()
+
     def _start_on(self, serial):
-        """Start on ``serial`` (helper thread). USB gets the USB audio buffer."""
+        """Start the screen on ``serial`` (helper thread)."""
+        return self._launch(self._share, self._follow, serial, self._settings)
+
+    def _start_sound_on(self, serial):
+        """Start the sound on ``serial`` (helper thread) with that transport's buffer."""
+        return self._launch(self._sound, self._sound_follow, serial, self._sound_settings)
+
+    def _launch(self, process, follow, serial, settings_for):
         self.controller.prepare_standby()
-        if not self._follow.want:
-            return False  # stopped while the Wi-Fi backup was being prepared
-        serial = self._current_serial() or serial
-        scrcpy_path, adb_path, _serial, _device = self._target()
-        if not scrcpy_path:
-            return False
-        settings = self._settings()
-        if not is_wireless_serial(serial):
-            settings = replace(settings, audio_buffer=self.controller.settings.usb_audio_buffer)
-        path = share.private_scrcpy(scrcpy_path, private_scrcpy_dir())
-        if path == scrcpy_path:
-            self.controller.log("warning", "Screen Share uses the shared scrcpy.exe: its sound output may follow "
-                                           "the microphone's output setting.")
-        return self._share.start(path, adb_path, serial, settings, self.controller.capabilities)
+        # One at a time: every scrcpy pushes the same server file to the phone
+        # and deletes it once running, so two starts at once can break each other.
+        with self._launch_lock:
+            if not follow.want:
+                return False  # stopped while waiting
+            serial = self._current_serial() or serial
+            scrcpy_path, adb_path, _serial, _device = self._target()
+            if not scrcpy_path:
+                return False
+            path = share.private_scrcpy(scrcpy_path, private_scrcpy_dir())
+            if path == scrcpy_path:
+                self.controller.log("warning", f"{process.TITLE} uses the shared scrcpy.exe: its sound output may "
+                                               "follow the microphone's output setting.")
+            if not process.start(path, adb_path, serial, settings_for(serial), self.controller.capabilities):
+                return False
+            deadline = time.monotonic() + 5.0
+            while process.state == STARTING and process.active and time.monotonic() < deadline:
+                time.sleep(0.05)
+            return True
 
     @Slot()
     def stop(self):
@@ -216,13 +321,18 @@ class ScreenShareController(StateObject):
         threading.Thread(target=self._share.stop, name="screen-share-stop", daemon=True).start()
 
     @Slot()
+    def stopSound(self):
+        self._sound_follow.stopped()
+        threading.Thread(target=self._sound.stop, name="phone-sound-stop", daemon=True).start()
+
+    @Slot()
     def applyOutput(self):
-        if not self._share.active:
+        if not self._sound.active:
             self.app.inform("Screen Share", self.app.tr(
-                "Start Screen Share first: the output is applied while it plays sound."))
+                "Start Phone Sound first: the output is applied while it plays."))
             return
         endpoint_id = self.controller.settings.share_output_id
-        threading.Thread(target=lambda: self._share.route_output(endpoint_id), name="screen-share-route",
+        threading.Thread(target=lambda: self._sound.route_output(endpoint_id), name="screen-share-route",
                          daemon=True).start()
 
     @Slot()
@@ -253,21 +363,23 @@ class ScreenShareController(StateObject):
             device_info = {"text": f"{name} ({serial})", "style": "text"}
         else:
             device_info = {"text": tr("No phone connected"), "style": "warning"}
-        state = self._share
+        state, sound = self._share, self._sound
         styles = {RUNNING: "success", FAILED: "danger", STARTING: "warning"}
         s = self.controller.settings
-        if s.share_audio == "off":
-            output = tr("No sound")
-        else:
-            label = next((label for label, value in self._output_choices.items() if value == s.share_output_id),
-                         tr(DEFAULT_OUTPUT))
-            output = label + (" · " + tr("Applied") if state.active and state.output_route == s.share_output_id
-                              and state.output_route else "")
+        label = next((label for label, value in self._output_choices.items() if value == s.share_output_id),
+                     tr(DEFAULT_OUTPUT))
+        output = label + (" · " + tr("Applied") if sound.active and sound.output_route == s.share_output_id
+                          and sound.output_route else "")
+
+        def status(process):
+            return {"text": tr(process.state) + (f"\n{tr(process.detail)}" if process.detail else ""),
+                    "style": styles.get(process.state, "text")}
+
         self.update_state(
             device=device_info,
-            share_state={"text": tr(state.state) + (f"\n{tr(state.detail)}" if state.detail else ""),
-                         "style": styles.get(state.state, "text")},
-            active=state.active, starting=self._starting, sound_output=output,
+            share_state=status(state), active=state.active, starting=self._starting,
+            sound_state=status(sound), sound_active=sound.active, sound_starting=self._sound_starting,
+            sound_output=output,
         )
 
     @Slot()
@@ -276,10 +388,15 @@ class ScreenShareController(StateObject):
             self._timer.stop()
             return
         self._follow.poll()  # also while hidden: follow USB <-> Wi-Fi
+        self._sound_follow.poll()
+        self._apply_screen_buffer()  # changed while it was still starting
+        self._apply_sound_changes()
         if self.app.page_active("screenshare"):
             self._render()
 
     def shutdown(self):
         self._timer.stop()
         self._follow.stopped()
+        self._sound_follow.stopped()
         self._share.stop()
+        self._sound.stop()

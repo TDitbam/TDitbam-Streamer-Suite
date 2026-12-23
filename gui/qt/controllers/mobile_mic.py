@@ -163,7 +163,8 @@ class MobileMicPageController(StateObject):
             show_bitrate=s.audio_codec in BITRATE_CODECS,
             **{key: getattr(s, key) for key in BOOL_SETTINGS},
         )
-        self._publish_usb_buffer()
+        self._wifi_buffer = s.audio_buffer
+        self._publish_buffers()
         self._fill_camera_menus()
         self._refresh_option_lists(force=True)
 
@@ -252,12 +253,17 @@ class MobileMicPageController(StateObject):
         if value == self.controller.settings.usb_audio_buffer:
             return
         self._commit(replace(self.controller.settings, usb_audio_buffer=value))
-        self._publish_usb_buffer()
-        self.controller.apply_usb_buffer()
+        self._publish_buffers()
+        self.controller.apply_buffer(wireless=False)
 
-    def _publish_usb_buffer(self):
-        value = self.controller.settings.usb_audio_buffer
-        self.update_state(usb_buffer=value, usb_buffers=usb_buffer_choices(value))
+    def _publish_buffers(self):
+        """Both buffers can also change on the Screen Share page."""
+        s = self.controller.settings
+        self.update_state(usb_buffer=s.usb_audio_buffer, usb_buffers=usb_buffer_choices(s.usb_audio_buffer))
+        if s.audio_buffer != self._wifi_buffer:  # leave a slider being dragged alone
+            self._wifi_buffer = s.audio_buffer
+            self._set_field("buffer", s.audio_buffer)
+            self.update_state(buffer=s.audio_buffer)
 
     @Slot()
     def commitReconnectLimit(self):
@@ -328,7 +334,10 @@ class MobileMicPageController(StateObject):
         if updated == current:
             return
         self._commit(updated)
-        if self.controller.is_mic_active():
+        self._wifi_buffer = self.controller.settings.audio_buffer
+        if updated.audio_buffer != current.audio_buffer and self.controller.apply_buffer(wireless=True):
+            return  # a microphone on Wi-Fi restarts with the new buffer (and any other change)
+        if replace(updated, audio_buffer=current.audio_buffer) != current and self.controller.is_mic_active():
             self.controller.log("info", "Audio settings changed: press Restart Microphone to apply them.")
 
     def _option_label(self, value, text):
@@ -680,8 +689,13 @@ class MobileMicPageController(StateObject):
             self.controller.log("info", "Phone cameras: " + "; ".join(c.label for c in cameras))
         self._fill_camera_menus()
 
+    @property
+    def camera_active(self):
+        return self._camera.active or bool(self.get("camera_starting"))
+
     @Slot()
     def startCamera(self):
+        self._ensure_started()  # the tray menu can start it before the page was opened
         scrcpy_path, _adb, serial = self._camera_target()
         if not scrcpy_path or not serial:
             self.app.inform("Phone Webcam", self.app.tr("Connect the phone first."))
@@ -947,7 +961,7 @@ class MobileMicPageController(StateObject):
 
     def _render(self, s):
         tr = self.app.tr
-        self._publish_usb_buffer()  # may have changed on the Screen Share page
+        self._publish_buffers()
         state = s["state"]
         badge = tr(state)
         if state == ctl.RECONNECTING and s.get("next_retry_in") is not None:

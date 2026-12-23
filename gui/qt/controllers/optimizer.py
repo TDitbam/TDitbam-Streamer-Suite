@@ -1,5 +1,5 @@
 """Optimizer page (programs, supported games, directories) and the shared
-Optimizer settings used by Cleanup and Windows Tools > Scheduler."""
+Optimizer settings used by its Cleanup tab."""
 
 import os
 
@@ -24,7 +24,6 @@ from optimizer.optimizer_core.config_loader import (
 
 from ..base import StateObject, as_bool, plain
 from ..models import LogModel, RowsModel
-from ..services import sync_shutdown_task
 
 PRIORITIES = ["P-CORE", "E-CORE", "NORMAL"]
 DIR_PRIORITIES = ["P-CORE", "E-CORE"]
@@ -44,10 +43,7 @@ class OptimizerController(StateObject):
             "disable_smt": settings.getboolean("disable_smt", fallback=False),
             "auto_cleanup": settings.getboolean("auto_cleanup", fallback=False),
             "cleanup_interval": settings.get("cleanup_interval", "1440"),
-            "auto_shutdown": settings.getboolean("auto_shutdown", fallback=False),
-            "shutdown_time": settings.get("shutdown_time", fallback="23:59"),
         }
-        self._saved_shutdown = (self.values["auto_shutdown"], self.values["shutdown_time"].strip())
         self._running_names = []
         self._process_query = ""
         self._games_query = ""
@@ -126,23 +122,14 @@ class OptimizerController(StateObject):
 
     @Slot()
     def save(self):
-        """Same as AppLogic.save_opt_settings; schtasks runs on a worker."""
+        """Same as AppLogic.save_opt_settings (automatic shutdown: shutdown_timer.py)."""
         values = {
             "exclude_core_0": str(self.values["exclude_core_0"]).lower(),
             "disable_smt": str(self.values["disable_smt"]).lower(),
             "auto_cleanup": str(self.values["auto_cleanup"]).lower(),
             "cleanup_interval": str(self.values["cleanup_interval"]),
-            "auto_shutdown": str(self.values["auto_shutdown"]).lower(),
-            "shutdown_time": str(self.values["shutdown_time"]),
         }
         self.app.opt_config = update_opt_config(lambda latest: latest["Settings"].update(values))
-        wanted = (self.values["auto_shutdown"], self.values["shutdown_time"].strip())
-        if wanted != self._saved_shutdown:
-            def done(ok):
-                if ok:
-                    self._saved_shutdown = wanted
-
-            self.app.run_task(lambda: sync_shutdown_task(wanted[0], wanted[1], self.logger), done)
         self.dashboard.update_topology()
 
     @Slot(str, str)
@@ -320,13 +307,9 @@ class OptimizerController(StateObject):
                 disable_smt=settings.getboolean("disable_smt", fallback=False),
                 auto_cleanup=settings.getboolean("auto_cleanup", fallback=False),
                 cleanup_interval=settings.get("cleanup_interval", "1440"),
-                auto_shutdown=settings.getboolean("auto_shutdown", fallback=False),
-                shutdown_time=settings.get("shutdown_time", "23:59"),
             )
-            wanted = (self.values["auto_shutdown"], self.values["shutdown_time"].strip())
             # Resetting Auto Shutdown also removes a task from the old profile.
-            self.app.run_task(lambda: sync_shutdown_task(wanted[0], wanted[1], self.logger))
-            self._saved_shutdown = wanted
+            self.app.controllers["shutdowntimer"].config_reset()
             self.dashboard.update_topology()
             self._publish()
             self.refresh_lists()

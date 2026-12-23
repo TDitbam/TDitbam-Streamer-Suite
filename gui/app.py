@@ -210,6 +210,7 @@ class App(ctk.CTk):
             enabled=lambda: self.mobile_mic.settings.voice_alerts,
             language=lambda: "th" if self.language_code == "th" else "en",
             log=self.mobile_mic.log,
+            to_mic=lambda: self.config.getboolean("settings", "system_tts_to_mic", fallback=False),
         )
         self.mobile_mic.announce = self.mobile_voice.say
         self.mobile_mic.extra_activity = lambda: any(

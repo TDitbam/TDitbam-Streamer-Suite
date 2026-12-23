@@ -342,8 +342,7 @@ Item {
                         }
                         Menu2 { title: "USB Audio Buffer"; items: page.s.usb_buffers; currentKey: page.s.usb_buffer
                                 onChosen: function(k) { page.mm.setUsbBuffer(k) } }
-                        Note { text: Ui.tr("The USB buffer is used while the phone is on the cable, also by Screen Share. A microphone "
-                                           + "running on USB restarts with the new value at once. Sound breaks up: choose a larger one.") }
+                        Note { text: Ui.tr("The Wi-Fi buffer is used while the phone is on Wi-Fi, the USB buffer while it is on the cable. A running microphone restarts with the new value at once. Sound breaks up: choose a larger one.") }
                         Note { text: Ui.tr("Presets are starting points to experiment with, not a stability guarantee. The buffer is a "
                                            + "setting, not a measured delay. A larger buffer keeps audio continuous on busy Wi-Fi.") }
                         Bold { label: "Advanced Audio Settings" }

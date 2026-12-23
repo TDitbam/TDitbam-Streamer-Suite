@@ -10,6 +10,8 @@ import subprocess
 
 from PySide6.QtCore import QObject, QProcess, Property, Slot
 
+from core.windows_scripts import SCRIPTS
+
 from ..base import StateObject
 from ..models import LogModel
 
@@ -45,7 +47,10 @@ class WindowsToolsController(StateObject):
 
     def _publish(self, running):
         text, style = self._status
-        self.update_state(running=running, status=self.app.tr(text), status_style=style)
+        self.update_state(
+            running=running, status=self.app.tr(text), status_style=style,
+            scripts=[{"title": s.title, "author": s.author, "description": self.app.tr(s.description),
+                      "command": s.command, "website": s.website} for s in SCRIPTS])
 
     def page_shown(self, first_visit):
         if first_visit and not self._checked:
