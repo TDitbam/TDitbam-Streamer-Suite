@@ -19,7 +19,7 @@ import time
 from collections import deque
 from dataclasses import replace
 
-from .adb import AdbClient, AdbError, classify_connect_error, split_address
+from .adb import AdbClient, AdbError, classify_connect_error, is_wireless_serial, split_address
 from .audio_routing import route_process_output
 from .detached import popen_outside_tree
 from .process_utils import run_hidden
@@ -90,6 +90,7 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
         self._next_standby_try = 0.0
         self._failover_grace_until = 0.0
         self._standby_announced = ""
+        self._usb_loss_announced = False
         self._watchdog_misses = 0
         self._selected_serial = ""
 
@@ -207,6 +208,23 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
         """One-click Wi-Fi microphone: connect (the remembered phone when no
         address is given), then start audio."""
         self._enqueue("connect_wireless_start", host, port)
+
+    def prepare_standby(self, timeout=30.0):
+        """Get the Wi-Fi backup ready before Screen Share or the Phone Webcam
+        starts on USB. Blocks, so call it from a helper thread."""
+        if not self._failover_active() or not (self._thread and self._thread.is_alive()):
+            return
+        done = threading.Event()
+        self._enqueue("prepare_standby", done)
+        done.wait(timeout)
+
+    def apply_usb_buffer(self):
+        """Use a changed USB buffer now: a microphone running on USB restarts."""
+        with self._lock:
+            serial = self._state["device"].get("serial", "")
+            running = self._process is not None
+        if running and serial and not is_wireless_serial(serial):
+            self.restart_mic()
 
     def reconnect(self):
         self._enqueue("reconnect")
@@ -338,6 +356,10 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
                     deadlines.append(self._process_started_at + STREAMING_GRACE_S)
             elif self._want_connected and self._state["state"] in CONNECTED_STATES:
                 deadlines.append(self._next_device_poll)
+            if self._reconnect_at is None and self._state["device"].get("serial") \
+                    and self._failover_active() and self._phone_busy():
+                # Also with only Screen Share running: notice a pulled cable fast.
+                deadlines.append(max(self._next_failover, self._failover_grace_until))
             if self._reconnect_at is not None:
                 deadlines.append(min(self._reconnect_at, now + 1.0))  # 1 s countdown updates
         if not deadlines:

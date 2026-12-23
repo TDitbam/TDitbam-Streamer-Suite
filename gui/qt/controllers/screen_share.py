@@ -19,6 +19,7 @@ from core.mobile_mic import screen_share as share
 from core.mobile_mic.adb import is_wireless_serial
 from core.mobile_mic.camera import FAILED, RUNNING, STARTING
 from core.mobile_mic.follow import PhoneProcessFollower
+from core.mobile_mic.scrcpy import clamp_buffer, usb_buffer_choices
 
 from ..base import StateObject, as_bool, plain
 
@@ -46,6 +47,7 @@ class ScreenShareController(StateObject):
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._tick)
         self._started = False
+        self._starting = False
 
     def _ensure_started(self):
         if self._started:
@@ -58,6 +60,7 @@ class ScreenShareController(StateObject):
 
     def page_shown(self, _first):
         self._ensure_started()
+        self._fill_menus()  # the USB buffer can also be changed on the microphone page
         self._render()
 
     def ui_active_changed(self, active):
@@ -84,6 +87,7 @@ class ScreenShareController(StateObject):
             fps_choices=[{"key": fps, "label": f"{fps} fps"} for fps in share.FPS_CHOICES], fps=s.share_fps,
             bitrates=[{"key": rate, "label": f"{rate} Mbps"} for rate in share.BITRATES_MBPS], bitrate=s.share_bitrate,
             audio_modes=[{"key": v, "label": tr(label)} for v, label in share.AUDIO_MODES], audio=s.share_audio,
+            usb_buffers=usb_buffer_choices(s.usb_audio_buffer), usb_buffer=s.usb_audio_buffer,
             control=s.share_control, stay_awake=s.share_stay_awake, screen_off=s.share_screen_off,
         )
         self._fill_outputs()
@@ -114,6 +118,8 @@ class ScreenShareController(StateObject):
             changes["share_audio"] = str(value)
         elif key == "output":
             changes["share_output_id"] = str(value or "")
+        elif key == "usb_buffer":
+            changes["usb_audio_buffer"] = clamp_buffer(value)
         elif key in ("control", "stay_awake", "screen_off"):
             changes["share_" + key] = as_bool(value)
         else:
@@ -124,6 +130,8 @@ class ScreenShareController(StateObject):
             merged = replace(merged, share_stay_awake=False, share_screen_off=False)
         self._commit(merged)
         self._fill_menus()
+        if merged.usb_audio_buffer != s.usb_audio_buffer:
+            self.controller.apply_usb_buffer()  # the microphone uses the same value
         if self._share.active:
             self.controller.log("info", "Screen Share settings changed: press Stop, then Start to apply them "
                                         "(Apply Output Now changes the sound output right away).")
@@ -170,12 +178,26 @@ class ScreenShareController(StateObject):
             self.app.ask("Screen Share", "Connect the phone first. Open the Mobile Microphone page now?",
                          lambda: self.app.showPage("mobilemic"))
             return
+        if self._starting:
+            return
+        self._starting = True  # preparing the Wi-Fi backup can take a few seconds
         self.update_state(starting=True)
         self._follow.started()
-        threading.Thread(target=lambda: self._start_on(serial), name="screen-share-start", daemon=True).start()
+
+        def run():
+            try:
+                self._start_on(serial)
+            finally:
+                self._starting = False
+
+        threading.Thread(target=run, name="screen-share-start", daemon=True).start()
 
     def _start_on(self, serial):
-        """Start on ``serial`` (helper thread). USB gets the small USB audio buffer."""
+        """Start on ``serial`` (helper thread). USB gets the USB audio buffer."""
+        self.controller.prepare_standby()
+        if not self._follow.want:
+            return False  # stopped while the Wi-Fi backup was being prepared
+        serial = self._current_serial() or serial
         scrcpy_path, adb_path, _serial, _device = self._target()
         if not scrcpy_path:
             return False
@@ -245,7 +267,7 @@ class ScreenShareController(StateObject):
             device=device_info,
             share_state={"text": tr(state.state) + (f"\n{tr(state.detail)}" if state.detail else ""),
                          "style": styles.get(state.state, "text")},
-            active=state.active, starting=False, sound_output=output,
+            active=state.active, starting=self._starting, sound_output=output,
         )
 
     @Slot()

@@ -195,6 +195,7 @@ class PhoneCamera:
         self._popen = popen
         self._clock = clock
         self._lock = threading.Lock()
+        self._start_lock = threading.Lock()  # a second click or the follower never opens two windows
         self._process = None
         self._stopping = False
         self.state = STOPPED
@@ -214,6 +215,10 @@ class PhoneCamera:
         self._on_change()
 
     def start(self, scrcpy_path, adb_path, serial, settings, capabilities=None):
+        with self._start_lock:
+            return self._start(scrcpy_path, adb_path, serial, settings, capabilities)
+
+    def _start(self, scrcpy_path, adb_path, serial, settings, capabilities):
         if self.active:
             return False
         if not scrcpy_path:

@@ -89,7 +89,11 @@ class PhoneCameraMixin:
         threading.Thread(target=lambda: self._start_camera_on(serial), name="phone-camera-start", daemon=True).start()
 
     def _start_camera_on(self, serial):
-        scrcpy_path, adb_path, _serial = self._camera_target()
+        self.controller.prepare_standby()
+        if not self._camera_follow.want:
+            return False  # stopped while the Wi-Fi backup was being prepared
+        scrcpy_path, adb_path, current = self._camera_target()
+        serial = current or serial
         return self._camera.start(scrcpy_path, adb_path, serial, self._camera_settings(), self.controller.capabilities)
 
     def phone_busy(self):

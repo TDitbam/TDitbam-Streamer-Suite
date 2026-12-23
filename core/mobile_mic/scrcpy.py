@@ -24,6 +24,8 @@ BUFFER_MIN_MS = 10
 BUFFER_MAX_MS = 1000
 BUFFER_STEP_MS = 10
 BUFFER_DEFAULT_MS = 200
+# Offered while the phone is on USB (microphone and Screen Share).
+USB_BUFFER_CHOICES = (10, 20, 30, 50, 80, 100, 150, 200, 300, 500)
 PRESETS = (
     ("Ultra Low Latency", 30),
     ("Low Latency", 50),
@@ -40,6 +42,11 @@ BITRATE_MIN_KBPS, BITRATE_MAX_KBPS, BITRATE_DEFAULT_KBPS = 32, 512, 128
 # Raw PCM is uncompressed and FLAC is lossless: --audio-bit-rate has no effect.
 BITRATE_CODECS = ("opus", "aac")
 MIN_AUDIO_VERSION = (2, 0)
+
+
+def usb_buffer_choices(current):
+    """Menu entries for the USB buffer; keeps a custom saved value selectable."""
+    return [{"key": ms, "label": f"{ms} ms"} for ms in sorted(set(USB_BUFFER_CHOICES) | {int(current)})]
 
 
 @dataclass

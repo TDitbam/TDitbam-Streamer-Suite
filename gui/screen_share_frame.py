@@ -238,7 +238,11 @@ class ScreenShareFrame(ctk.CTkFrame):
         threading.Thread(target=lambda: self._start_on(serial), name="screen-share-start", daemon=True).start()
 
     def _start_on(self, serial):
-        """Start on ``serial`` (helper thread). USB gets the small USB audio buffer."""
+        """Start on ``serial`` (helper thread). USB gets the USB audio buffer."""
+        self.controller.prepare_standby()
+        if not self._follow.want:
+            return False  # stopped while the Wi-Fi backup was being prepared
+        serial = self._current_serial() or serial
         scrcpy_path, adb_path, _serial, _device = self._target()
         if not scrcpy_path:
             return False

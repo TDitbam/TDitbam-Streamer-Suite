@@ -49,6 +49,7 @@ STREAMING_GRACE_S = 3.0
 FAILOVER_POLL_S = 1.0  # USB <-> Wi-Fi check while Wi-Fi backup is on
 STANDBY_RETRY_S = 15.0  # how often a missing Wi-Fi standby is retried
 TCPIP_SETTLE_S = 8.0  # adbd restarts after "adb tcpip": USB drops briefly
+USB_RETURN_S = 15.0  # longest wait for USB after "adb tcpip" before audio starts
 QUICK_CONNECT_S = 3
 DEVICE_POLL_STREAMING_S = 5.0
 DEVICE_POLL_IDLE_S = 10.0

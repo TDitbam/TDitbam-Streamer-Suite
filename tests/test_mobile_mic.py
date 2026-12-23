@@ -1482,6 +1482,151 @@ class FailoverTests(ControllerTestBase):
         self.assertIn("mic_started", self.alerts)
         self.assertIn("mic_stopped", self.alerts)
 
+    # ---- 3.12.3: the backup is ready before audio / video starts on USB
+    def test_usb_start_prepares_wifi_before_audio_then_switches(self):
+        for mode in ("usb_tcpip", "auto", "usb"):
+            with self.subTest(mode=mode):
+                phone = self.setup_failover(wifi=False, connection_mode=mode)  # phone was restarted
+                launched_after = []
+                real_launch = self.c._launch_scrcpy
+                self.c._launch_scrcpy = lambda: (launched_after.append(list(phone.calls)), real_launch())
+                self.run_cmd("connect_usb_start")
+                self.assertIn(("tcpip", "USB123", 5555), launched_after[0], "TCP/IP comes before the audio")
+                self.assertEqual(self.processes[0].args[2], "USB123", "audio still starts on USB")
+                self.assertEqual(self.c.snapshot()["wifi_standby"], f"Ready ({self.WIFI})")
+                phone.usb_attached = False
+                self.processes[0].crash(2)
+                self.drain_exit()
+                self.assertEqual(self.processes[-1].args[2], self.WIFI)
+
+    def test_ready_backup_does_not_restart_adbd(self):
+        phone = self.setup_failover()
+        self.run_cmd("connect_usb_start")
+        self.assertFalse(any(call[0] == "tcpip" for call in phone.calls))
+
+    def test_mic_start_never_cuts_a_running_screen_share(self):
+        phone = self.setup_failover(wifi=False)
+        self.c.extra_activity = lambda: True
+        self.run_cmd("connect_usb_start")
+        self.assertFalse(any(call[0] == "tcpip" for call in phone.calls))
+        self.assertEqual(self.processes[0].args[2], "USB123", "the microphone still starts")
+
+    def test_phone_without_wifi_still_starts_on_usb(self):
+        phone = self.setup_failover(wifi=False, last_device_ip="", last_connection_port="")
+        phone.ip = ""
+        snap = self.run_cmd("connect_usb_start")
+        self.assertEqual(snap["state"], ctl.STARTING)
+        self.assertEqual(snap["wifi_standby"], "No Wi-Fi on the phone")
+        self.assertFalse(snap["busy"])
+
+    def test_usb_that_stays_away_after_tcpip_continues_on_wifi(self):
+        phone = self.setup_failover(wifi=False)
+        real = phone.tcpip
+
+        def tcpip(serial, port):
+            result = real(serial, port)
+            phone.usb_attached = False
+            return result
+
+        phone.tcpip = tcpip
+        self.run_cmd("connect_usb_start")
+        self.assertEqual(self.processes[0].args[2], self.WIFI)
+
+    def test_stop_while_preparing_starts_nothing(self):
+        phone = self.setup_failover(wifi=False)
+        real = phone.tcpip
+
+        def tcpip(serial, port):
+            self.c._cancel.set()
+            return real(serial, port)
+
+        phone.tcpip = tcpip
+        snap = self.run_cmd("connect_usb_start")
+        self.assertEqual(self.processes, [])
+        self.assertFalse(snap["busy"])
+
+    def test_reconnect_on_usb_prepares_wifi_again(self):
+        phone = self.setup_failover(wifi=False)
+        self.c._want_stream = True
+        self.c._attempt_reconnect()
+        self.assertIn(("tcpip", "USB123", 5555), phone.calls)
+        self.assertEqual(self.processes[-1].args[2], "USB123")
+
+    def test_auto_mode_keeps_trying_wifi_after_usb_is_lost(self):
+        phone = self.setup_failover(wifi=False, connection_mode="auto", last_connection="usb")
+        phone.usb_attached = False
+        phone.tcpip_port = 5555
+        self.assertTrue(self.c._try_reconnect())
+        self.assertEqual(self.c.snapshot()["device"]["serial"], self.WIFI)
+
+    def test_screen_share_prepares_wifi_first(self):
+        phone = self.setup_failover(wifi=False)
+        self.c._on_connected(phone.devices()[0])
+        done = threading.Event()
+        self.run_cmd("prepare_standby", done)
+        self.assertTrue(done.is_set())
+        self.assertIn(("connect", self.WIFI), phone.calls)
+        self.assertEqual(self.c.snapshot()["state"], ctl.USB_CONNECTED, "the microphone state is untouched")
+        self.assertEqual(self.processes, [])
+
+    def test_screen_share_alone_notices_a_pulled_cable_fast(self):
+        phone = self.setup_failover()
+        self.c._on_connected(phone.devices()[0])
+        self.c.extra_activity = lambda: True
+        self.c._tick()
+        self.assertLessEqual(self.c._idle_timeout(), ctl.FAILOVER_POLL_S)
+        phone.usb_attached = False
+        self.tick_failover()
+        self.assertEqual(self.c.snapshot()["device"]["serial"], self.WIFI)
+        self.assertEqual(self.processes, [], "the microphone was off and stays off")
+
+    def test_lost_usb_without_wifi_is_announced_once(self):
+        phone = self.setup_failover(wifi=False)
+        phone.refuse = True
+        self.c._on_connected(phone.devices()[0])
+        phone.usb_attached = False
+        for _ in range(4):
+            self.tick_failover()
+        self.assertEqual(self.alerts.count("usb_lost_no_wifi"), 1)
+
+    def test_usb_buffer_applies_to_a_running_usb_microphone(self):
+        self.setup_failover()
+        self.run_cmd("start_mic")
+        self.c.update_settings(replace(self.c.settings, usb_audio_buffer=80))
+        self.c.apply_usb_buffer()
+        self.run_cmd(*self.c._commands.get_nowait())
+        self.assertIn("--audio-buffer=80", self.processes[-1].args)
+        self.assertEqual(len(self.processes), 2)
+
+    def test_usb_buffer_leaves_a_wifi_microphone_alone(self):
+        self.setup_failover(usb=False)
+        self.run_cmd("start_mic")
+        self.c.apply_usb_buffer()
+        self.assertTrue(self.c._commands.empty())
+
+    def test_usb_buffer_menu_keeps_a_custom_value(self):
+        keys = [c["key"] for c in scrcpy.usb_buffer_choices(70)]
+        self.assertIn(70, keys)
+        self.assertEqual(keys, sorted(set(keys)))
+
+    def test_two_starts_at_once_open_one_window(self):
+        opened = []
+
+        def popen(args, **_kwargs):
+            time.sleep(0.05)  # a slow process start widens the race
+            opened.append(FakeProcess())
+            return opened[-1]
+
+        window = share.ScreenShare(lambda *_: None, popen=popen)
+        self.addCleanup(lambda: [p.crash(0) for p in opened])
+        threads = [threading.Thread(target=window.start, args=("scrcpy.exe", "", "USB123",
+                                                               share.ScreenShareSettings())) for _ in range(3)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(5)
+        self.assertEqual(len(opened), 1)
+
 
 class VoiceAlertTests(unittest.TestCase):
     def make(self, language="th", enabled=True):

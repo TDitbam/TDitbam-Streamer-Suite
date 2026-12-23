@@ -849,3 +849,13 @@ THAI.update({
     'Saved': 'บันทึกแล้ว',
     'OBS "Application Audio Capture" of Streamer Suite also records this voice.':'ถ้า OBS ใช้ "Application Audio Capture" จับ Streamer Suite จะได้เสียงนี้ด้วย',
 })
+
+# 3.12.3: Wi-Fi backup prepared before start, USB buffer menu
+THAI.update({
+    'USB is always used first. With Wi-Fi backup on, the phone stays reachable over Wi-Fi (ADB TCP/IP is turned on over USB before the microphone or Screen Share starts): when the cable is pulled the microphone, Screen Share and Phone Webcam move to Wi-Fi at once, and back to USB when it returns. After a phone restart the first start takes a few seconds longer while the backup is prepared.': 'ใช้ USB ก่อนเสมอ ถ้าเปิด Wi-Fi สำรอง โปรแกรมจะเปิด ADB TCP/IP ผ่านสาย USB ให้เสร็จก่อนเริ่มไมค์หรือแชร์หน้าจอ พอดึงสายออก ไมค์ แชร์หน้าจอ และเว็บแคมจะย้ายไป Wi-Fi ทันที และย้ายกลับเมื่อเสียบ USB หลังรีสตาร์ทมือถือ การเริ่มครั้งแรกจะช้าลงไม่กี่วินาทีเพราะต้องเตรียม Wi-Fi สำรองก่อน',
+    'Preparing the Wi-Fi backup': 'กำลังเตรียม Wi-Fi สำรอง',
+    'Wi-Fi Audio Buffer (ms)': 'บัฟเฟอร์เสียงตอนใช้ Wi-Fi (ms)',
+    'USB Audio Buffer': 'บัฟเฟอร์ตอนใช้ USB',
+    'The USB buffer is used while the phone is on the cable, also by Screen Share. A microphone running on USB restarts with the new value at once. Sound breaks up: choose a larger one.': 'บัฟเฟอร์ USB ใช้ตอนมือถือต่อสายอยู่ และใช้กับแชร์หน้าจอด้วย ถ้าไมค์กำลังใช้ USB จะเริ่มใหม่ด้วยค่าที่เลือกทันที ถ้าเสียงขาดให้เลือกค่ามากขึ้น',
+    'The USB buffer is shared with the Mobile Microphone: a microphone running on USB restarts at once, Screen Share uses it from the next start.': 'บัฟเฟอร์ USB เป็นค่าเดียวกับหน้าไมโครโฟนมือถือ ไมค์ที่ใช้ USB อยู่จะเริ่มใหม่ทันที ส่วนแชร์หน้าจอจะใช้ค่าใหม่เมื่อเริ่มครั้งถัดไป',
+})

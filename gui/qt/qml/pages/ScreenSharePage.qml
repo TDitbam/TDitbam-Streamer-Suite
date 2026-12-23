@@ -75,6 +75,9 @@ Item {
                         SectionHeading { title: "Phone Sound on PC"; subtitle: "Game, music and app sound from the phone plays on this PC." }
                         MenuRow { title: "Sound"; key: "audio"; items: page.s.audio_modes; currentKey: page.s.audio }
                         MenuRow { title: "Play On"; key: "output"; items: page.s.outputs; currentKey: page.s.output }
+                        MenuRow { title: "USB Audio Buffer"; key: "usb_buffer"; items: page.s.usb_buffers; currentKey: page.s.usb_buffer }
+                        Note { text: Ui.tr("The USB buffer is shared with the Mobile Microphone: a microphone running on USB restarts at once, "
+                                           + "Screen Share uses it from the next start.") }
                         GridLayout {
                             width: parent.width
                             columns: 2

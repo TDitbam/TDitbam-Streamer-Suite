@@ -364,6 +364,7 @@ class ConnectionCommandsMixin:
             elif self._state["state"] != USB_SETUP_REQUIRED:
                 self._fail("Reconnect Failed", self._state["last_error"] or "Phone not reachable")
         elif self._want_stream:
+            self._prepare_standby()
             self._launch_scrcpy()
 
     def _cmd_open_settings(self, screen):
@@ -441,7 +442,16 @@ class ConnectionCommandsMixin:
                     if self._state["state"] != USB_SETUP_REQUIRED:
                         self._fail("No Device Connected", self._state["last_error"] or "Connect the phone first.")
                 return
+        self._prepare_standby()
         self._launch_scrcpy()
+
+    def _cmd_prepare_standby(self, done):
+        try:
+            self._prepare_standby(show=False)
+        except OperationFailed as failure:
+            self._log("info", f"Wi-Fi backup: {failure.reason}")
+        finally:
+            done.set()
 
     def _cmd_stop_mic(self):
         stopped = self._kill_process()

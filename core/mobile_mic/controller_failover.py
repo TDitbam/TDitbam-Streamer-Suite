@@ -6,9 +6,9 @@ Mixed into MobileMicController; runs only on its worker thread.
 from .adb import AdbError, format_address, is_wireless_serial, split_address, valid_host, valid_port
 from .scrcpy import WIRELESS_MODES
 from .states import (
-    USB_FIRST_MODES, DISCONNECTED, WAITING_AUTH, USB_CONNECTED, WIRELESS_CONNECTED, STARTING,
+    USB_FIRST_MODES, DISCONNECTED, WAITING_AUTH, USB_CONNECTED, ENABLING_TCPIP, WIRELESS_CONNECTED, STARTING,
     STREAMING, USB_SETUP_REQUIRED, CONNECTED_STATES, MULTIPLE_DEVICES, DEVICE_MISMATCH, CANCELLED,
-    STANDBY_RETRY_S, TCPIP_SETTLE_S, QUICK_CONNECT_S, DEVICE_POLL_IDLE_S, OperationFailed,
+    STANDBY_RETRY_S, TCPIP_SETTLE_S, USB_RETURN_S, QUICK_CONNECT_S, DEVICE_POLL_IDLE_S, OperationFailed,
 )
 
 
@@ -57,7 +57,7 @@ class FailoverMixin:
                 if len(usb_ready) > 1:
                     self._fail(MULTIPLE_DEVICES, "Select the phone to use in the device list.")
                     return False
-            if mode == "usb":
+            if mode == "usb" and not self._failover_active():
                 self._set(last_error="Phone not found on USB")
                 return False
 
@@ -69,6 +69,8 @@ class FailoverMixin:
 
         # 3. Wireless: remembered address, then mDNS for Wireless debugging.
         effective = mode if mode != "auto" else (last if last in WIRELESS_MODES else "")
+        if self._failover_active() and effective in ("", "usb"):
+            effective = "usb_tcpip"  # the Wi-Fi backup that was set up over USB
         if not effective:
             self._set(last_error="No remembered wireless phone")
             return False
@@ -179,6 +181,7 @@ class FailoverMixin:
         wifi = next((d for d in devices if address and d.serial == address and d.ready), None)
         if not is_wireless_serial(serial):
             if usb is not None and usb.serial == serial:
+                self._usb_loss_announced = False
                 self._keep_standby(usb, wifi, address)
                 return False
             if usb is not None:  # same phone, new USB serial form
@@ -190,8 +193,10 @@ class FailoverMixin:
                 self._switch_to(wifi, "usb_lost_wifi", f"USB unplugged: switched to Wi-Fi ({wifi.serial})")
                 return True
             self._set(wifi_standby="Not available")
-            self.announce("usb_lost_no_wifi")
-            self._log("warning", "USB unplugged and the Wi-Fi backup is not available")
+            if not self._usb_loss_announced:
+                self._usb_loss_announced = True
+                self.announce("usb_lost_no_wifi")
+                self._log("warning", "USB unplugged and the Wi-Fi backup is not available")
             return False
         if usb is not None:
             self._switch_to(usb, "usb_back", f"USB is back: switched to USB ADB ({usb.serial})")
@@ -209,6 +214,7 @@ class FailoverMixin:
         self._reconnect_at = None
         self._reconnect_attempt = 0
         self._watchdog_misses = 0
+        self._usb_loss_announced = False
         if streaming:
             self._launch_scrcpy()
 
@@ -255,27 +261,93 @@ class FailoverMixin:
             return
         self._enable_standby(usb)
 
+    def _prepare_standby(self, show=True):
+        """Have the Wi-Fi backup connected before audio or video starts on USB.
+
+        Turning TCP/IP on restarts adbd and cuts everything that runs over the
+        cable. Once the microphone or Screen Share runs it is too late, so
+        without this step a pulled cable had no Wi-Fi to move to.
+        """
+        serial = self._state["device"].get("serial", "")
+        if not serial or is_wireless_serial(serial) or not self._failover_active():
+            return
+        try:
+            devices = self.adb.devices()
+        except AdbError:
+            return
+        settling = self._clock() < self._failover_grace_until  # TCP/IP was turned on a moment ago
+        usb = next((d for d in devices if d.serial == serial and d.ready), None)
+        if usb is None and not settling:
+            return
+        address = self._standby_address()
+        wifi = next((d for d in devices if address and d.serial == address and d.ready), None)
+        usb_back = True
+        self._next_standby_try = self._clock() + STANDBY_RETRY_S  # keep this attempt's result visible
+        try:
+            if wifi is None and not settling and address:
+                wifi = self._quick_connect(address)
+            if wifi is None:
+                if not settling:
+                    if self._phone_busy():
+                        self._set(wifi_standby="Waiting (phone in use)")
+                        self._log("warning", "Wi-Fi backup is off: stop Screen Share, the Phone Webcam and the "
+                                             "microphone, then start them again to turn it on")
+                        return
+                    if show:
+                        self._set(state=ENABLING_TCPIP, message="Preparing the Wi-Fi backup", busy=True)
+                    if not self._enable_standby(usb):
+                        return
+                    self._wait(1.0)  # adbd restarts: USB drops and returns
+                usb_back = self._wait_for(lambda devs: any(d.serial == serial and d.ready for d in devs), USB_RETURN_S)
+                address = self._standby_address()
+                for attempt in range(3):
+                    self._check_cancel()
+                    wifi = self._quick_connect(address)
+                    if wifi is not None:
+                        break
+                    self._wait(1.0)
+        except OperationFailed as failure:
+            if failure.reason == CANCELLED:
+                raise
+            self._log("warning", f"Wi-Fi backup: {failure.reason}: {failure.detail}")
+        finally:
+            if show:
+                self._set(busy=False)
+        now = self._clock()
+        self._failover_grace_until = now
+        self._next_standby_try = now + STANDBY_RETRY_S
+        if wifi is None:
+            self._set(wifi_standby="Not available")
+            self._log("warning", "The Wi-Fi backup did not connect: check that the phone and this PC use the same Wi-Fi")
+            return
+        self._keep_standby(usb, wifi, address)
+        if not usb_back:
+            self._log("info", "USB did not come back after turning TCP/IP on: using Wi-Fi until it does")
+            self._on_connected(wifi)
+
     def _enable_standby(self, usb):
         """Turn ADB TCP/IP on over the authorized USB cable (Wi-Fi backup is
-        on, so the user asked for it) and remember the address."""
+        on, so the user asked for it) and remember the address. Returns True
+        when the phone accepted."""
         settings = self.settings
         ip = settings.last_device_ip if (valid_host(settings.last_device_ip) and not settings.auto_detect_ip) else ""
         if not ip:
             ip, _iface = self.adb.detect_ip(usb.serial)
         if not ip:
             self._set(wifi_standby="No Wi-Fi on the phone")
-            return
+            return False
         port = int(settings.tcpip_port)
         accepted, output = self.adb.tcpip(usb.serial, port)
         if not accepted:
             self._set(wifi_standby="TCP/IP refused")
             self._log("warning", f"Wi-Fi backup: adb tcpip {port}: {(output or '').strip()}")
-            return
+            return False
         self._log("info", f"Wi-Fi backup: ADB TCP/IP enabled on {ip}:{port}")
         self._remember(last_device_ip=ip, last_connection_port=str(port), last_usb_serial=usb.serial)
         self._failover_grace_until = self._clock() + TCPIP_SETTLE_S
         self._next_standby_try = self._failover_grace_until  # connect right after adbd is back
         self._set(wifi_standby="Connecting", tcpip_status=f"Enabled on port {port}")
+        return True
 
     def _device_ready(self, serial):
         try:

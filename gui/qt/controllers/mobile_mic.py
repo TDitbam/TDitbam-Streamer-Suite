@@ -31,7 +31,7 @@ from core.mobile_mic.process_utils import CREATE_NO_WINDOW
 from core.mobile_mic.scrcpy import (
     AUDIO_CODECS, AUDIO_SOURCES, BITRATE_CODECS, BITRATE_MAX_KBPS, BITRATE_MIN_KBPS, BUFFER_MAX_MS, BUFFER_MIN_MS,
     BUFFER_STEP_MS, OUTPUT_BUFFER_MAX_MS, OUTPUT_BUFFER_MIN_MS, PRESETS, clamp_bitrate, clamp_buffer,
-    clamp_output_buffer,
+    clamp_output_buffer, usb_buffer_choices,
 )
 from core.mobile_mic.settings import DEFAULTS, TIMEOUT_MAX_S, TIMEOUT_MIN_S
 
@@ -142,7 +142,7 @@ class MobileMicPageController(StateObject):
         s = self.controller.settings
         fields = {
             "ip": s.last_device_ip, "tcpip_port": str(s.tcpip_port), "timeout": str(s.connection_timeout),
-            "reconnect_limit": str(s.reconnect_max_attempts), "usb_buffer": str(s.usb_audio_buffer),
+            "reconnect_limit": str(s.reconnect_max_attempts),
             "buffer": str(s.audio_buffer), "output_buffer": str(s.audio_output_buffer),
             "pair_ip": s.last_device_ip,
             "pair_conn_port": s.last_connection_port if s.connection_mode == "pairing" else "",
@@ -163,6 +163,7 @@ class MobileMicPageController(StateObject):
             show_bitrate=s.audio_codec in BITRATE_CODECS,
             **{key: getattr(s, key) for key in BOOL_SETTINGS},
         )
+        self._publish_usb_buffer()
         self._fill_camera_menus()
         self._refresh_option_lists(force=True)
 
@@ -243,12 +244,20 @@ class MobileMicPageController(StateObject):
         else:
             commit()
 
-    @Slot()
-    def commitUsbBuffer(self):
-        value = clamp_buffer(self._fields.get("usb_buffer") or self.controller.settings.usb_audio_buffer)
-        self._set_field("usb_buffer", value)
-        if value != self.controller.settings.usb_audio_buffer:
-            self._commit(replace(self.controller.settings, usb_audio_buffer=value))
+    @Slot(int)
+    def setUsbBuffer(self, value):
+        """USB buffer shared by the microphone and Screen Share; a microphone
+        that runs on USB restarts with it right away."""
+        value = clamp_buffer(value)
+        if value == self.controller.settings.usb_audio_buffer:
+            return
+        self._commit(replace(self.controller.settings, usb_audio_buffer=value))
+        self._publish_usb_buffer()
+        self.controller.apply_usb_buffer()
+
+    def _publish_usb_buffer(self):
+        value = self.controller.settings.usb_audio_buffer
+        self.update_state(usb_buffer=value, usb_buffers=usb_buffer_choices(value))
 
     @Slot()
     def commitReconnectLimit(self):
@@ -682,7 +691,11 @@ class MobileMicPageController(StateObject):
         threading.Thread(target=lambda: self._start_camera_on(serial), name="phone-camera-start", daemon=True).start()
 
     def _start_camera_on(self, serial):
-        scrcpy_path, adb_path, _serial = self._camera_target()
+        self.controller.prepare_standby()
+        if not self._camera_follow.want:
+            return False  # stopped while the Wi-Fi backup was being prepared
+        scrcpy_path, adb_path, current = self._camera_target()
+        serial = current or serial
         return self._camera.start(scrcpy_path, adb_path, serial, self._camera_settings(), self.controller.capabilities)
 
     @Slot()
@@ -934,6 +947,7 @@ class MobileMicPageController(StateObject):
 
     def _render(self, s):
         tr = self.app.tr
+        self._publish_usb_buffer()  # may have changed on the Screen Share page
         state = s["state"]
         badge = tr(state)
         if state == ctl.RECONNECTING and s.get("next_retry_in") is not None:

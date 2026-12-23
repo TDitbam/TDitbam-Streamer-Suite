@@ -120,6 +120,10 @@ class StreamProcessMixin:
             self._schedule_reconnect("Phone not reachable")
             return
         if self._want_stream:
+            try:
+                self._prepare_standby()
+            except OperationFailed:
+                return  # cancelled: the queued Stop / Disconnect sets the state
             self._launch_scrcpy()  # same audio settings as before
         else:
             self._reconnect_attempt = 0

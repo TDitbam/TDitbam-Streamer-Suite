@@ -284,11 +284,10 @@ Item {
                         AppCheckBox { label: "Wi-Fi backup when USB is unplugged"; checked: !!page.s.wifi_failover
                                       onToggled: page.mm.setFailover(checked) }
                         Toggle { key: "voice_alerts"; label: "Voice alerts (gTTS)" }
-                        FieldRow { title: "USB Audio Buffer (ms)"; key: "usb_buffer"; narrow: true; commit: page.mm.commitUsbBuffer }
                         Note { text: Ui.tr("USB is always used first. With Wi-Fi backup on, the phone stays reachable over Wi-Fi "
-                                           + "(ADB TCP/IP is turned on over USB while the phone is idle): when the cable is pulled the "
+                                           + "(ADB TCP/IP is turned on over USB before the microphone or Screen Share starts): when the cable is pulled the "
                                            + "microphone, Screen Share and Phone Webcam move to Wi-Fi at once, and back to USB when it "
-                                           + "returns. USB uses its own small audio buffer; Wi-Fi uses the Audio Buffer above.") }
+                                           + "returns. After a phone restart the first start takes a few seconds longer while the backup is prepared.") }
                         FieldRow { title: "Max Reconnect Attempts (0 = no limit)"; key: "reconnect_limit"; narrow: true
                                    commit: page.mm.commitReconnectLimit }
                         Note { text: Ui.tr("Start Minimized, Minimize to System Tray and Launch with Windows are shared with App Settings.") }
@@ -303,7 +302,7 @@ Item {
                                 onChosen: function(k) { page.mm.setCodec(k) } }
                         RowLayout {
                             width: parent.width
-                            Text { Layout.fillWidth: true; text: Ui.tr("Audio Buffer (ms)"); color: Theme.text; font.pixelSize: Theme.bodySize }
+                            Text { Layout.fillWidth: true; text: Ui.tr("Wi-Fi Audio Buffer (ms)"); color: Theme.text; font.pixelSize: Theme.bodySize }
                             AppTextField {
                                 implicitWidth: 80
                                 horizontalAlignment: TextInput.AlignHCenter
@@ -341,6 +340,10 @@ Item {
                                 }
                             }
                         }
+                        Menu2 { title: "USB Audio Buffer"; items: page.s.usb_buffers; currentKey: page.s.usb_buffer
+                                onChosen: function(k) { page.mm.setUsbBuffer(k) } }
+                        Note { text: Ui.tr("The USB buffer is used while the phone is on the cable, also by Screen Share. A microphone "
+                                           + "running on USB restarts with the new value at once. Sound breaks up: choose a larger one.") }
                         Note { text: Ui.tr("Presets are starting points to experiment with, not a stability guarantee. The buffer is a "
                                            + "setting, not a measured delay. A larger buffer keeps audio continuous on busy Wi-Fi.") }
                         Bold { label: "Advanced Audio Settings" }
