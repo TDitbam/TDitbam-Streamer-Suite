@@ -3,6 +3,7 @@ import queue
 from TikTokLive import TikTokLiveClient
 from TikTokLive.events import CommentEvent, DisconnectEvent
 from ..app_logger import get_logger
+from ..chat_emoji import strip_tiktok_emoji
 
 logger = get_logger("TikTok")
 
@@ -24,7 +25,7 @@ def tiktok_collector(username, msg_queue, is_running_func):
                 if not is_running_func():
                     return
                 try:
-                    msg_queue.put_nowait({"author": event.user.nickname, "message": event.comment})
+                    msg_queue.put_nowait({"author": event.user.nickname, "message": strip_tiktok_emoji(event.comment)})
                 except queue.Full:
                     logger.warning("Message queue full; dropping TikTok message.")
             except Exception as e:

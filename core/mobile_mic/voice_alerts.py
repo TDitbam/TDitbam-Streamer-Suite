@@ -5,9 +5,10 @@ folder, so later alerts play instantly and also work offline. Playback uses
 its own pygame mixer channel (``mixer.Sound``), so it never stops the chat
 reader, which plays through ``mixer.music``.
 
-These alerts are the "System TTS" of the App Settings page. They always play
+These alerts are the "System TTS" of the App Settings page. They play
 on the speakers; ``to_mic`` also sends them into CABLE Input (VB-CABLE), so
-programs that use CABLE Output as their microphone hear them.
+programs that use CABLE Output as their microphone hear them. ``enabled``
+(the ``voice_alerts`` setting) turns all of them off.
 """
 
 import hashlib
@@ -148,6 +149,8 @@ class VoiceAlerts:
             try:
                 key = self._queue.get(timeout=0.5)
             except queue.Empty:
+                continue
+            if not self._enabled():  # turned off while it waited
                 continue
             try:
                 self.speak_now(key)

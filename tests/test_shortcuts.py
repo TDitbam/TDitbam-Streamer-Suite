@@ -245,7 +245,11 @@ class ControllerTest(unittest.TestCase):
             def toggleSystemTts(self):
                 calls.append("tts")
 
-        self.app.controllers = {"settings": FakeSettings()}
+        class FakePhone:
+            def toggleVoiceAlerts(self):
+                calls.append("mute")
+
+        self.app.controllers = {"settings": FakeSettings(), "mobilemic": FakePhone()}
         ctl = shortcuts_controller(self.app, self.path)
         self.assertEqual([a["key"] for a in ctl.get("actions")], list(shortcuts.ACTIONS))
         self.assertEqual(ctl.save({"kind": "action", "name": "Mic", "target": "mic_wifi"}), "")
@@ -253,8 +257,9 @@ class ControllerTest(unittest.TestCase):
         ctl.runAction("mic_usb")
         ctl.runAction("mic_stop")
         ctl.runAction("system_tts_toggle")
+        ctl.runAction("system_tts_mute")
         ctl.runAction("chat_toggle")  # no dashboard: ignored
-        self.assertEqual(calls, ["wifi", "usb", "stop", "tts"])
+        self.assertEqual(calls, ["wifi", "usb", "stop", "tts", "mute"])
 
     def test_invalid_returns_error(self):
         self.assertEqual(self.ctl.save({"kind": "url", "name": "", "target": "a"}), "Name is required")

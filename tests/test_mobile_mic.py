@@ -1734,6 +1734,20 @@ class VoiceAlertTests(unittest.TestCase):
         alerts = self.make(enabled=False)
         self.assertFalse(alerts.say("mic_started"))
 
+    def test_turned_off_while_waiting(self):
+        alerts = self.make()
+        on = [True]
+        alerts._enabled = lambda: on[0]
+        alerts._ensure_thread = lambda: None
+        self.assertTrue(alerts.say("mic_started"))
+        on[0] = False
+        worker = threading.Thread(target=alerts._run)
+        worker.start()
+        self.assertTrue(_wait_for(alerts._queue.empty))
+        alerts.shutdown()
+        worker.join(5)
+        self.assertEqual((alerts.spoken, self.played), ([], []))
+
     def test_worker_plays_queued_alert(self):
         alerts = self.make()
         alerts.say("mic_started")

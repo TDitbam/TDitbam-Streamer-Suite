@@ -128,6 +128,16 @@ class TTSSpeakerNameTests(unittest.TestCase):
         self.assertIsNone(self.engine._process_message(":emoji:"))
         self.assertEqual("ประกาศแล้ว", self.engine._process_message("ประกาศแล้ว :bell:"))
 
+    def test_emoji_in_viewer_name_is_not_spoken(self):
+        self.assertEqual(
+            "Bob พูดว่า ดี",
+            self.engine._process_message({"author": "Bob🔥", "message": "ดี😂"}),
+        )
+        self.assertEqual(
+            "ผู้ชม พูดว่า ดี",
+            self.engine._process_message({"author": "🔥", "message": "ดี"}),
+        )
+
     def test_stopping_resets_last_spoken_user(self):
         self.engine._process_message({"author": "Alice", "message": "ก่อนหยุด"})
 

@@ -1,6 +1,7 @@
 """Windows hidden Qt baseline with offline chat and read-only process scans."""
 import argparse
 import asyncio
+import io
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,7 @@ def worker(mode, base):
     config = folder / "config.ini"
     config.write_text(config.read_text().replace("start_minimized = False", "start_minimized = True"))
     from PySide6.QtCore import QTimer
+    from pygame import mixer
     from PySide6.QtWidgets import QApplication
     from core.tts_engine import ChatTTSEngine
     from gui.qt import app
@@ -53,6 +55,9 @@ def worker(mode, base):
             out.writeframes(bytes(44100))
         counts["clips"] += 1
     engine._generate_audio = local_audio
+    # The engine names every clip .mp3; these offline ones are WAV.
+    load_clip = mixer.music.load
+    mixer.music.load = lambda path: load_clip(io.BytesIO(Path(path).read_bytes()), "wav")
     play = engine._play_chat_clip
     def counted_play(*args):
         play(*args)
@@ -62,7 +67,7 @@ def worker(mode, base):
     thread = threading.Thread(target=opt.optimize_processes, args=(stop, 5), daemon=True)
     def ready(manager):
         if mode in ("chat", "both"):
-            engine.start({"voice_provider": "gemini", "tts_to_mic": "False"})
+            engine.start({"voice_provider": "edge", "tts_to_mic": "False"})
             def send():
                 engine.msg_queue.put_nowait(dict(author="Offline", message=str(time.monotonic_ns())))
             timer = QTimer(manager.backend)

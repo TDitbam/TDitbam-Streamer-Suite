@@ -120,15 +120,6 @@ class AppLogic(OptimizerTargetsMixin, MonitorsMixin, AppSettingsMixin):
                         "voice": self.app.config.get(s, "voice", fallback="th-TH-PremwadeeNeural"),
                         "voice_provider": self.app.config.get(s, "voice_provider", fallback="edge"),
                         "gtts_language": self.app.config.get(s, "gtts_language", fallback="th"),
-                        "gemini_api_key": self.app.config.get(s, "gemini_api_key", fallback=""),
-                        "gemini_model": self.app.config.get(s, "gemini_model", fallback="gemini-3.1-flash-tts-preview"),
-                        "gemini_voice": self.app.config.get(s, "gemini_voice", fallback="Kore"),
-                        "gemini_style": self.app.config.get(s, "gemini_style", fallback="Read the transcript naturally and clearly."),
-                        "openai_api_key": self.app.config.get(s, "openai_api_key", fallback=""),
-                        "openai_model": self.app.config.get(s, "openai_model", fallback="tts-1"),
-                        "openai_voice": self.app.config.get(s, "openai_voice", fallback="alloy"),
-                        "openai_instructions": self.app.config.get(s, "openai_instructions", fallback="Speak naturally and clearly."),
-                        "openai_speed": self.app.config.get(s, "openai_speed", fallback="1.0"),
                         "delay_per_char": self.app.config.get(s, "delay_per_char", fallback="0.01"),
                         "max_delay": self.app.config.get(s, "max_delay", fallback="0.5"),
                         "speaker_change_delay": self.app.config.get(s, "speaker_change_delay", fallback="0.25"),
@@ -299,15 +290,6 @@ class AppLogic(OptimizerTargetsMixin, MonitorsMixin, AppSettingsMixin):
         self.app.config.set(s, "voice", self.app.voice_var.get())
         self.app.config.set(s, "voice_provider", self.app.voice_provider.get())
         self.app.config.set(s, "gtts_language", self.app.gtts_language.get())
-        self.app.config.set(s, "gemini_api_key", self.app.gemini_api_key.get())
-        self.app.config.set(s, "gemini_model", self.app.gemini_model.get())
-        self.app.config.set(s, "gemini_voice", self.app.gemini_voice.get())
-        self.app.config.set(s, "gemini_style", self.app.gemini_style.get())
-        self.app.config.set(s, "openai_api_key", self.app.openai_api_key.get())
-        self.app.config.set(s, "openai_model", self.app.openai_model.get())
-        self.app.config.set(s, "openai_voice", self.app.openai_voice.get())
-        self.app.config.set(s, "openai_instructions", self.app.openai_instructions.get())
-        self.app.config.set(s, "openai_speed", self.app.openai_speed.get())
         self.app.config.set(s, "delay_per_char", self.app.entry_delay_char.get())
         self.app.config.set(s, "max_delay", self.app.entry_max_delay.get())
         self.app.config.set(
@@ -363,15 +345,6 @@ class AppLogic(OptimizerTargetsMixin, MonitorsMixin, AppSettingsMixin):
                 "voice": self.app.voice_var.get(),
                 "voice_provider": self.app.voice_provider.get(),
                 "gtts_language": self.app.gtts_language.get(),
-                "gemini_api_key": self.app.gemini_api_key.get(),
-                "gemini_model": self.app.gemini_model.get(),
-                "gemini_voice": self.app.gemini_voice.get(),
-                "gemini_style": self.app.gemini_style.get(),
-                "openai_api_key": self.app.openai_api_key.get(),
-                "openai_model": self.app.openai_model.get(),
-                "openai_voice": self.app.openai_voice.get(),
-                "openai_instructions": self.app.openai_instructions.get(),
-                "openai_speed": self.app.openai_speed.get(),
                 "delay_per_char": delay_per_char,
                 "max_delay": max_delay,
                 "speaker_change_delay": speaker_change_delay,

@@ -55,15 +55,6 @@ THAI = {
     "Voice Model:": "โมเดลเสียง:",
     "Voice Provider:": "ผู้ให้บริการเสียง:",
     "gTTS Language:": "ภาษา gTTS:",
-    "Gemini Voice:": "เสียง Gemini:",
-    "Gemini Model:": "โมเดล Gemini:",
-    "Gemini API Key (Experimental):": "คีย์ Gemini API (อยู่ในขั้นทดลอง):",
-    "Voice Style:": "รูปแบบการพูด:",
-    "OpenAI API Key (Experimental):": "คีย์ OpenAI API (อยู่ในขั้นทดลอง):",
-    "OpenAI Model:": "โมเดล OpenAI:",
-    "OpenAI Voice:": "เสียง OpenAI:",
-    "OpenAI Voice Style:": "รูปแบบเสียง OpenAI:",
-    "Speed (0.25-4.0):": "ความเร็ว (0.25-4.0):",
     "Auto-Translate (TH)": "แปลอัตโนมัติ (ไทย)",
     "Filter Profanity": "กรองคำไม่เหมาะสม",
     "Delay/Char:": "หน่วงต่อตัวอักษร:",
@@ -883,7 +874,7 @@ THAI.update({
     'Spoken alerts of the Mobile Microphone, Screen Share, Phone Sound and Phone Webcam.': 'เสียงพูดแจ้งเตือนของไมโครโฟนมือถือ แชร์หน้าจอ เสียงมือถือ และเว็บแคมมือถือ',
     'Send System TTS into the microphone': 'ให้ System TTS เข้าไมค์',
     'Off: alerts play only on the speakers. On: they are also spoken into CABLE Input, so apps that use CABLE Output as the microphone hear them. Needs VB-CABLE. Saved at once.': 'ปิด: แจ้งเตือนออกลำโพงอย่างเดียว เปิด: พูดเข้า CABLE Input ด้วย โปรแกรมที่ใช้ CABLE Output เป็นไมค์จะได้ยิน ต้องมี VB-CABLE บันทึกทันที',
-    'Turn the alerts themselves on or off with "Voice alerts (gTTS)" on the Mobile Microphone page. Bot Live Chat has its own switch on the Voice to Mic page.': 'เปิดหรือปิดตัวเสียงแจ้งเตือนได้ที่ "เสียงแจ้งเตือน (gTTS)" ในหน้าไมโครโฟนมือถือ ส่วนบอทอ่านแชทมีสวิตช์ของตัวเองในหน้าเสียงพูดเข้าไมค์',
+    '"Voice alerts (gTTS)" on the Mobile Microphone page is the same switch as System TTS alerts. Bot Live Chat has its own switch on the Voice to Mic page.': '"เสียงแจ้งเตือน (gTTS)" ในหน้าไมโครโฟนมือถือคือสวิตช์เดียวกับเสียงแจ้งเตือน System TTS ส่วนบอทอ่านแชทมีสวิตช์ของตัวเองในหน้าเสียงพูดเข้าไมค์',
 })
 
 # 3.12.5: Thai name of Bot Live Chat, Cleanup inside Optimizer
@@ -961,4 +952,15 @@ THAI.update({
     'System TTS to Mic: Off': 'System TTS เข้าไมค์: ปิด',
     'System TTS now goes into the microphone': 'System TTS เข้าไมค์แล้ว',
     'System TTS now plays on the speakers only': 'System TTS ออกลำโพงอย่างเดียวแล้ว',
+})
+
+# 3.12.6: System TTS alerts on / off
+THAI.update({
+    'System TTS alerts': 'เสียงแจ้งเตือน System TTS',
+    'Off: no spoken alerts at all, neither on the speakers nor in the microphone. Bot Live Chat keeps reading. Saved at once.': 'ปิด: ไม่มีเสียงพูดแจ้งเตือนเลย ทั้งลำโพงและไมค์ บอทอ่านแชทยังอ่านตามปกติ บันทึกทันที',
+    'Turn System TTS alerts on / off': 'เปิด/ปิดเสียงแจ้งเตือน System TTS',
+    'System TTS: On': 'System TTS: เปิด',
+    'System TTS: Off': 'System TTS: ปิด',
+    'System TTS is on': 'เปิดเสียงแจ้งเตือน System TTS แล้ว',
+    'System TTS is off': 'ปิดเสียงแจ้งเตือน System TTS แล้ว',
 })

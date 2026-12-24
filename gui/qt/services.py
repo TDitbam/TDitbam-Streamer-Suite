@@ -15,6 +15,7 @@ import threading
 from core.app_logger import get_logger
 from core.chat_filter import profanity_file_path, save_filter
 from core.local_ai import DEFAULT_MODEL as OLLAMA_MODEL, DEFAULT_URL as OLLAMA_URL
+from core.removed_settings import drop_api_voice_settings
 from optimizer.engine.registry import ProcessRegistry
 from optimizer.optimizer_core.config_loader import update_config as update_opt_config
 from optimizer.optimizer_core.optimizer_engine import optimize_processes
@@ -34,15 +35,6 @@ CHAT_DEFAULTS = {
     "voice": "th-TH-PremwadeeNeural",
     "voice_provider": "edge",
     "gtts_language": "th",
-    "gemini_api_key": "",
-    "gemini_model": "gemini-3.1-flash-tts-preview",
-    "gemini_voice": "Kore",
-    "gemini_style": "Read the transcript naturally and clearly.",
-    "openai_api_key": "",
-    "openai_model": "tts-1",
-    "openai_voice": "alloy",
-    "openai_instructions": "Speak naturally and clearly.",
-    "openai_speed": "1.0",
     "delay_per_char": "0.01",
     "max_delay": "0.5",
     "speaker_change_delay": "0.25",
@@ -54,9 +46,7 @@ CHAT_DEFAULTS = {
 }
 # Keys pushed to a running engine by apply_realtime_config.
 REALTIME_KEYS = (
-    "voice", "voice_provider", "gtts_language", "gemini_api_key", "gemini_model", "gemini_voice",
-    "gemini_style", "openai_api_key", "openai_model", "openai_voice", "openai_instructions",
-    "openai_speed", "delay_per_char", "max_delay", "speaker_change_delay", "auto_translate",
+    "voice", "voice_provider", "gtts_language", "delay_per_char", "max_delay", "speaker_change_delay", "auto_translate",
     "profanity_enabled", "tts_to_mic", "tts_mic_monitor", "translate_provider", "ollama_model", "ollama_url",
 )
 
@@ -77,10 +67,10 @@ def load_chat_values(config):
     for key in ("yt_enabled", "tw_enabled", "tk_enabled", "auto_translate", "profanity_enabled"):
         values[key] = value(key, (old, key))
     values["voice"] = value("voice", (old, "voice"), (s, "VOICE"))
-    for key in ("voice_provider", "gtts_language", "gemini_api_key", "gemini_model", "gemini_voice",
-                "gemini_style", "openai_api_key", "openai_model", "openai_voice", "openai_instructions",
-                "openai_speed"):
+    for key in ("voice_provider", "gtts_language"):
         values[key] = value(key)
+    if values["voice_provider"] not in ("edge", "gtts"):
+        values["voice_provider"] = CHAT_DEFAULTS["voice_provider"]
     values["yt_video_id"] = value("yt_video_id", (old, "youtube_video_id"), (s, "YOUTUBE_VIDEO_ID"))
     values["tw_channel"] = value("tw_channel", (old, "tw_channel"))
     values["tk_username"] = value("tk_username", (old, "tk_username"))
@@ -98,6 +88,8 @@ class ChatService:
         self.app = app
         self.engine = app.engine
         self.logger = get_logger("Logic")
+        if drop_api_voice_settings(app.config):
+            app.write_config()
         self.values = load_chat_values(app.config)
         self.filter_text = self._read_filter()
         self.busy = False

@@ -6,6 +6,7 @@ from queue import Full
 import pytchat
 
 from ..app_logger import get_logger
+from ..chat_emoji import youtube_text
 
 
 logger = get_logger("YouTube")
@@ -46,7 +47,7 @@ def youtube_collector(video_id, msg_queue, stop_event):
                     if len(recent_ids) > RECENT_ID_LIMIT:
                         del recent_ids[next(iter(recent_ids))]
                     try:
-                        msg_queue.put_nowait({"author": item.author.name, "message": item.message})
+                        msg_queue.put_nowait({"author": item.author.name, "message": youtube_text(item)})
                     except Full:
                         logger.warning("Message queue full; dropping YouTube message.")
 

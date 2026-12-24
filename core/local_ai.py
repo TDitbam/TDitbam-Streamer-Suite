@@ -165,7 +165,7 @@ ASSISTANT_PROMPT = (
     "If you do not know something, say so instead of guessing.\n"
     "Facts about TDitbam Streamer Suite, a Windows app for streamers and gamers, for questions about it: "
     "Dashboard shows CPU (P-Core/E-Core), RAM and GPU use. Bot Live Chat (บอทอ่านแชท) reads YouTube, Twitch and "
-    "TikTok live chat aloud with Edge-TTS, gTTS, Gemini or OpenAI voices, can translate chat to Thai "
+    "TikTok live chat aloud with Edge-TTS or gTTS voices, can translate chat to Thai "
     "with Google or offline with Ollama, and filters bad words. Optimizer gives chosen games P-Cores or "
     "E-Cores and priority, and CPU Stability caps CPU clock through the Windows power plan (both need "
     "admin rights). The Cleanup tab of Optimizer removes temporary files. Windows Tools has WinGet and a shutdown timer. "

@@ -14,8 +14,6 @@ Item {
     function voiceName() {
         var p = s.voice_provider || "edge"
         if (p === "gtts") return "gTTS (" + (s.gtts_language || "th") + ")"
-        if (p === "gemini") return "Gemini - " + (s.gemini_voice || "")
-        if (p === "openai") return "OpenAI - " + (s.openai_voice || "")
         return "Edge - " + (s.voice || "")
     }
 

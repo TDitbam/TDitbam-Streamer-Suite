@@ -10,20 +10,16 @@
 
 ### 🔊 Bot Live Chat
 - อ่านแชทจาก **YouTube Live, Twitch และ TikTok Live** พร้อมกัน
-- เลือกเสียงได้ 4 ระบบ
+- เลือกเสียงได้ 2 ระบบ ไม่ต้องใช้ API key
 
   | Provider | การตั้งค่าหลัก | สถานะ |
   |---|---|---|
   | Edge TTS | เสียง Premwadee/Niwat | พร้อมใช้งาน |
   | gTTS | ภาษาไทย/อังกฤษ | พร้อมใช้งาน |
-  | Gemini API | Model, Voice, API key, Voice Style | ทดลอง |
-  | OpenAI API | Model, Voice, API key, Style, Speed | ทดลอง |
 
 - แปลแชทภาษาต่างประเทศเป็นไทย กรองคำหยาบ ข้ามอิโมจิ และอ่านชื่อเฉพาะตอนที่ผู้พูดเปลี่ยน
 - แปลแชทแบบ**ออฟไลน์**ด้วยโมเดล AI ในเครื่องผ่าน [Ollama](https://ollama.com) (ไม่ต้องใช้อินเทอร์เน็ต ข้อความไม่ออกนอกเครื่อง) ดู [docs/offline-ai-th.md](./docs/offline-ai-th.md)
 - ปรับเสียงและความหน่วงได้ทันทีโดยไม่ต้องรีสตาร์ท
-
-> API key ที่กรอกในโปรแกรมจะถูกบันทึกใน `config.ini` แบบข้อความปกติ ถ้าไม่ต้องการ ให้ตั้งผ่าน environment variable `GEMINI_API_KEY` หรือ `OPENAI_API_KEY` แทน
 
 ### 📱 มือถือ Android
 - **ไมโครโฟนมือถือ** ผ่าน scrcpy + ADB ไม่ต้องลงแอปบนมือถือ ใช้ USB ก่อนเสมอ และสลับไป Wi-Fi อัตโนมัติเมื่อสายหลุด

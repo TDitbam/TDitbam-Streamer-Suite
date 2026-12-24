@@ -64,6 +64,8 @@ class TrayMenu(QObject):
         self._toggle(lambda: mic.camera_active, lambda: mic.stopCamera() if mic.camera_active else mic.startCamera(),
                      "Start Phone Webcam", "Stop Phone Webcam")
         self.menu.addSeparator()
+        self._alerts = self._add(self.menu, "System TTS alerts", mic.toggleVoiceAlerts)
+        self._alerts.setCheckable(True)
         self._system_tts = self._add(self.menu, "Send System TTS into the microphone", pages["settings"].toggleSystemTts)
         self._system_tts.setCheckable(True)
         self._shortcuts = self._submenu("Shortcuts")
@@ -133,6 +135,7 @@ class TrayMenu(QObject):
             action.setText(label(text))
         for action, is_on, start, stop in self._toggles:
             action.setText(label(stop if is_on() else start))
+        self._alerts.setChecked(bool(backend.mobile_mic.settings.voice_alerts))
         self._system_tts.setChecked(bool(backend.app_settings["system_tts_to_mic"]))
 
         timer = backend.controllers["shutdowntimer"]

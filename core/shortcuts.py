@@ -18,6 +18,7 @@ KINDS = ("url", "program", "command", "action")
 ACTIONS = (
     "mic_usb", "mic_wifi", "mic_stop",
     "chat_toggle", "optimizer_toggle", "system_tts_toggle",
+    "system_tts_mute",
 )
 FILE_NAME = "shortcuts.json"
 MAX_SHORTCUTS = 200

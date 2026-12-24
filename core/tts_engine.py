@@ -5,11 +5,6 @@ import threading
 import asyncio
 import re
 import traceback
-import base64
-import json
-import wave
-import urllib.error
-import urllib.request
 from typing import Dict, Any, Optional
 
 import edge_tts
@@ -18,6 +13,7 @@ from pygame import mixer
 from gtts import gTTS
 
 from . import cable_output, local_ai
+from .chat_emoji import strip_emoji
 from .chat_filter import parse_filter, profanity_file_path
 from .app_logger import get_logger, get_app_dir
 from .thai_separator import TranslationRateLimiter, translate_mixed_text
@@ -26,7 +22,6 @@ from .collectors.twitch_chat import twitch_collector
 from .collectors.tiktok_chat import tiktok_collector
 
 logger = get_logger("Engine")
-EMOJI_SHORTCODE_PATTERN = re.compile(r"(?<![\w:]):[^\s:]+:(?![\w:])")
 
 class ChatTTSEngine:
     def __init__(self):
@@ -55,15 +50,6 @@ class ChatTTSEngine:
         self.voice = "th-TH-PremwadeeNeural"
         self.voice_provider = "edge"
         self.gtts_language = "th"
-        self.gemini_api_key = ""
-        self.gemini_model = "gemini-3.1-flash-tts-preview"
-        self.gemini_voice = "Kore"
-        self.gemini_style = "Read the transcript naturally and clearly."
-        self.openai_api_key = ""
-        self.openai_model = "tts-1"
-        self.openai_voice = "alloy"
-        self.openai_instructions = "Speak naturally and clearly."
-        self.openai_speed = 1.0
         # The Edge service is network-backed and can occasionally leave a
         # websocket connection pending indefinitely. Keep a failed message
         # from blocking the generator worker forever.
@@ -172,12 +158,12 @@ class ChatTTSEngine:
     def _process_message(self, data: Any) -> Optional[str]:
         """Filter, translate and format the incoming message."""
         if isinstance(data, str):
-            return self._strip_emoji_shortcodes(data) or None
+            return strip_emoji(data) or None
             
         author = data.get("author", "Unknown")
-        message = self._strip_emoji_shortcodes(data.get("message", ""))
+        message = strip_emoji(data.get("message", ""))
         if not message:
-            logger.debug(f"Message from {author} contained only emoji shortcodes, skipped.")
+            logger.debug(f"Message from {author} contained only emoji, skipped.")
             return None
 
         # Profanity Filter
@@ -222,13 +208,7 @@ class ChatTTSEngine:
             return message
 
         self.last_spoken_author = author
-        return f"{author} พูดว่า {message}"
-
-    @staticmethod
-    def _strip_emoji_shortcodes(text: str) -> str:
-        """Remove standalone :emoji: style tokens before sending text to TTS."""
-        without_shortcodes = EMOJI_SHORTCODE_PATTERN.sub(" ", text)
-        return re.sub(r"\s+", " ", without_shortcodes).strip()
+        return f"{strip_emoji(author) or 'ผู้ชม'} พูดว่า {message}"
 
     def _prepare_message(self, data: Any):
         """Return processed speech text and whether this message changes speaker."""
@@ -260,6 +240,11 @@ class ChatTTSEngine:
         except (TypeError, ValueError):
             return default
 
+    @staticmethod
+    def _voice_provider(value) -> str:
+        """Settings from older versions may name a voice service that was removed."""
+        return "gtts" if value == "gtts" else "edge"
+
     def _save_gtts(self, text: str, path: str):
         gTTS(text=text, lang=self.gtts_language).save(path)
 
@@ -273,94 +258,6 @@ class ChatTTSEngine:
         """Return whether Edge rejected the request instead of having a transient error."""
         return getattr(error, "status", None) in (401, 403)
 
-    def _save_gemini_tts(self, text: str, path: str):
-        """Generate 24 kHz mono PCM with Gemini and wrap it in a WAV file."""
-        api_key = self.gemini_api_key.strip() or os.environ.get("GEMINI_API_KEY", "").strip()
-        if not api_key:
-            raise ValueError("Gemini API key is required when Gemini Voice is selected.")
-
-        prompt = f"{self.gemini_style.strip()}\n\n### TRANSCRIPT\n{text}"
-        payload = {
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "responseModalities": ["AUDIO"],
-                "speechConfig": {
-                    "voiceConfig": {
-                        "prebuiltVoiceConfig": {"voiceName": self.gemini_voice}
-                    }
-                },
-            },
-        }
-        url = (
-            "https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.gemini_model}:generateContent"
-        )
-        request = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": api_key,
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=45) as response:
-                result = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as error:
-            detail = error.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"Gemini API HTTP {error.code}: {detail[:500]}") from error
-
-        try:
-            encoded_audio = result["candidates"][0]["content"]["parts"][0]["inlineData"]["data"]
-            pcm_audio = base64.b64decode(encoded_audio)
-        except (KeyError, IndexError, TypeError, ValueError) as error:
-            raise RuntimeError("Gemini API returned no audio data.") from error
-
-        with wave.open(path, "wb") as wav_file:
-            wav_file.setnchannels(1)
-            wav_file.setsampwidth(2)
-            wav_file.setframerate(24000)
-            wav_file.writeframes(pcm_audio)
-
-    def _save_openai_tts(self, text: str, path: str):
-        """Generate an MP3 through OpenAI's Audio Speech API."""
-        api_key = self.openai_api_key.strip() or os.environ.get("OPENAI_API_KEY", "").strip()
-        if not api_key:
-            raise ValueError("OpenAI API key is required when OpenAI Voice is selected.")
-
-        payload = {
-            "model": self.openai_model,
-            "voice": self.openai_voice,
-            "input": text,
-            "response_format": "mp3",
-            "speed": max(0.25, min(float(self.openai_speed), 4.0)),
-        }
-        # Style instructions are supported by GPT-4o mini TTS, but not by
-        # the classic tts-1 models.
-        if self.openai_model.startswith("gpt-4o-mini-tts") and self.openai_instructions.strip():
-            payload["instructions"] = self.openai_instructions.strip()
-
-        request = urllib.request.Request(
-            "https://api.openai.com/v1/audio/speech",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=45) as response:
-                audio = response.read()
-        except urllib.error.HTTPError as error:
-            detail = error.read().decode("utf-8", errors="replace")
-            raise RuntimeError(f"OpenAI API HTTP {error.code}: {detail[:500]}") from error
-        if not audio:
-            raise RuntimeError("OpenAI API returned no audio data.")
-        with open(path, "wb") as audio_file:
-            audio_file.write(audio)
-
     async def _generate_audio(self, text: str, path: str):
         """Generate audio using the selected provider with bounded retries."""
         max_retries = 2
@@ -372,11 +269,7 @@ class ChatTTSEngine:
                 if attempt > 0:
                     await asyncio.sleep(retry_delay * attempt)
                 
-                if self.voice_provider == "gemini":
-                    await asyncio.to_thread(self._save_gemini_tts, text, path)
-                elif self.voice_provider == "openai":
-                    await asyncio.to_thread(self._save_openai_tts, text, path)
-                elif self.voice_provider == "gtts":
+                if self.voice_provider == "gtts":
                     await asyncio.to_thread(self._save_gtts, text, path)
                 else:
                     await self._save_edge_tts(text, path)
@@ -388,7 +281,7 @@ class ChatTTSEngine:
                     await asyncio.to_thread(self._save_gtts, text, path)
                     return
                 if attempt == max_retries - 1:
-                    if self.voice_provider in ("gtts", "gemini", "openai"):
+                    if self.voice_provider == "gtts":
                         raise
                     logger.warning(f"All {self.voice_provider} attempts failed, using gTTS fallback.")
                     try:
@@ -428,8 +321,7 @@ class ChatTTSEngine:
                 processed_text, speaker_changed = prepared_message
 
                 logger.info(f"Processing: {processed_text}")
-                extension = ".wav" if self.voice_provider == "gemini" else ".mp3"
-                path = os.path.join(self.audio_dir, f"session_{session_id}_{time.time_ns()}{extension}")
+                path = os.path.join(self.audio_dir, f"session_{session_id}_{time.time_ns()}.mp3")
                 
                 try:
                     await self._generate_audio(processed_text, path)
@@ -593,8 +485,7 @@ class ChatTTSEngine:
                 self._mic_working = False
 
     def _speak_one(self, generation, text, target="mic"):
-        extension = ".wav" if self.voice_provider == "gemini" else ".mp3"
-        path = os.path.join(self.mic_audio_dir, f"mic_{time.time_ns()}{extension}")
+        path = os.path.join(self.mic_audio_dir, f"mic_{time.time_ns()}.mp3")
         try:
             os.makedirs(self.mic_audio_dir, exist_ok=True)
             asyncio.run(self._generate_audio(text, path))
@@ -671,17 +562,8 @@ class ChatTTSEngine:
             # Keep setup inside the lifecycle lock so Stop cannot invalidate
             # a half-built session while its worker list is being created.
             self.voice = config_dict.get("voice", "th-TH-PremwadeeNeural")
-            self.voice_provider = config_dict.get("voice_provider", "edge")
+            self.voice_provider = self._voice_provider(config_dict.get("voice_provider"))
             self.gtts_language = config_dict.get("gtts_language", "th")
-            self.gemini_api_key = config_dict.get("gemini_api_key", "")
-            self.gemini_model = config_dict.get("gemini_model", "gemini-3.1-flash-tts-preview")
-            self.gemini_voice = config_dict.get("gemini_voice", "Kore")
-            self.gemini_style = config_dict.get("gemini_style", "Read the transcript naturally and clearly.")
-            self.openai_api_key = config_dict.get("openai_api_key", "")
-            self.openai_model = config_dict.get("openai_model", "tts-1")
-            self.openai_voice = config_dict.get("openai_voice", "alloy")
-            self.openai_instructions = config_dict.get("openai_instructions", "Speak naturally and clearly.")
-            self.openai_speed = float(config_dict.get("openai_speed", 1.0))
             self.delay_per_char = self._coerce_playback_delay(
                 config_dict.get("delay_per_char", 0.01), 0.01, 0.01
             )
@@ -797,27 +679,9 @@ class ChatTTSEngine:
             if "voice" in config_dict:
                 self.voice = config_dict["voice"]
             if "voice_provider" in config_dict:
-                self.voice_provider = config_dict["voice_provider"]
+                self.voice_provider = self._voice_provider(config_dict["voice_provider"])
             if "gtts_language" in config_dict:
                 self.gtts_language = config_dict["gtts_language"]
-            if "gemini_api_key" in config_dict:
-                self.gemini_api_key = config_dict["gemini_api_key"]
-            if "gemini_model" in config_dict:
-                self.gemini_model = config_dict["gemini_model"]
-            if "gemini_voice" in config_dict:
-                self.gemini_voice = config_dict["gemini_voice"]
-            if "gemini_style" in config_dict:
-                self.gemini_style = config_dict["gemini_style"]
-            if "openai_api_key" in config_dict:
-                self.openai_api_key = config_dict["openai_api_key"]
-            if "openai_model" in config_dict:
-                self.openai_model = config_dict["openai_model"]
-            if "openai_voice" in config_dict:
-                self.openai_voice = config_dict["openai_voice"]
-            if "openai_instructions" in config_dict:
-                self.openai_instructions = config_dict["openai_instructions"]
-            if "openai_speed" in config_dict:
-                self.openai_speed = float(config_dict["openai_speed"])
             if "delay_per_char" in config_dict:
                 self.delay_per_char = self._coerce_playback_delay(
                     config_dict["delay_per_char"], 0.01, 0.01

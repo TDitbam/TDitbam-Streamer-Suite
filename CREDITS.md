@@ -43,8 +43,6 @@ These components are not owned by Tditbam and are included unmodified. Full noti
 
 - **Microsoft Edge online speech service** — Edge voice synthesis through `edge-tts`.
 - **Google Translate and Google Text-to-Speech** — translation and gTTS voice features.
-- **Google Gemini API** — experimental Gemini API Voice provider.
-- **OpenAI API** — experimental OpenAI API Voice provider.
 - **YouTube Live, Twitch, and TikTok Live** — supported chat platforms.
 
 The project is not affiliated with or endorsed by Microsoft, Google, OpenAI, YouTube, Twitch, or TikTok. Product names and trademarks belong to their respective owners.

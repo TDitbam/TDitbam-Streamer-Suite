@@ -544,6 +544,22 @@ class SystemTtsSettingTests(unittest.TestCase):
         self.assertFalse(page.get("system_tts_to_mic"))
         app.notify_windows.assert_called_once_with("System TTS", "System TTS now plays on the speakers only")
 
+    def test_alerts_toggle_saves_the_shared_setting(self):
+        from core.mobile_mic.settings import DEFAULTS
+        from gui.qt.controllers.mobile_mic import MobileMicPageController
+
+        page = mock.Mock()
+        page.app.tr = lambda text: text
+        page.controller.settings = DEFAULTS
+        page.setToggle = lambda key, value: MobileMicPageController.setToggle(page, key, value)
+        page._commit = lambda settings: setattr(page.controller, "settings", settings)
+        MobileMicPageController.toggleVoiceAlerts(page)
+        self.assertFalse(page.controller.settings.voice_alerts)
+        page.update_state.assert_called_once_with({"voice_alerts": False})
+        page.app.notify_windows.assert_called_once_with("System TTS", "System TTS is off")
+        MobileMicPageController.toggleVoiceAlerts(page)
+        self.assertTrue(page.controller.settings.voice_alerts)
+
 
 if __name__ == "__main__":
     unittest.main()

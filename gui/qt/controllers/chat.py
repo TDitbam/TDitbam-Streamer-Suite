@@ -12,10 +12,8 @@ from ..services import CHAT_DEFAULTS, REALTIME_KEYS
 
 # Changes to these apply to a running engine at once (the Tk trace_add list).
 LIVE_KEYS = {
-    "auto_translate", "profanity_enabled", "voice", "voice_provider", "gtts_language", "gemini_api_key",
-    "gemini_model", "gemini_voice", "gemini_style", "openai_api_key", "openai_model", "openai_voice",
-    "openai_instructions", "openai_speed", "tts_to_mic", "tts_mic_monitor",
-    "translate_provider", "ollama_model", "ollama_url",
+    "auto_translate", "profanity_enabled", "voice", "voice_provider", "gtts_language",
+    "tts_to_mic", "tts_mic_monitor", "translate_provider", "ollama_model", "ollama_url",
 }
 # Voice to Mic page switches: saved as soon as they change.
 INSTANT_KEYS = {"tts_to_mic", "tts_mic_monitor"}
@@ -23,14 +21,9 @@ BOOL_KEYS = {"yt_enabled", "tw_enabled", "tk_enabled", "auto_translate", "profan
              "tts_to_mic", "tts_mic_monitor"}
 
 CHOICES = {
-    "providers": ["edge", "gtts", "gemini", "openai"],
+    "providers": ["edge", "gtts"],
     "edge_voices": ["th-TH-PremwadeeNeural", "th-TH-NiwatNeural"],
     "gtts_languages": ["th", "en"],
-    "gemini_voices": ["Kore", "Puck", "Charon", "Fenrir", "Leda", "Orus", "Aoede", "Zephyr"],
-    "gemini_models": ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts", "gemini-2.5-pro-preview-tts"],
-    "openai_models": ["tts-1", "tts-1-hd", "gpt-4o-mini-tts"],
-    "openai_voices": ["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer",
-                      "verse", "marin", "cedar"],
 }
 
 

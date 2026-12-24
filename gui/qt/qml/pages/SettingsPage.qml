@@ -14,6 +14,8 @@ Item {
         property string description
         property string key
         property bool last: false
+        property var source: page.s
+        property var save: on => page.st.set(key, on)
         // Rows sit in a Card's Column (not a layout): take its full width so
         // every switch lines up on the right edge.
         width: parent ? parent.width : implicitWidth
@@ -27,7 +29,7 @@ Item {
                 Text { Layout.fillWidth: true; text: Ui.tr(title); color: Theme.text; font.pixelSize: Theme.bodySize; wrapMode: Text.WordWrap }
                 Text { Layout.fillWidth: true; text: Ui.tr(description); color: Theme.muted; font.pixelSize: Theme.smallSize; wrapMode: Text.WordWrap }
             }
-            AppSwitch { checked: !!page.s[key]; onToggled: page.st.set(key, checked) }
+            AppSwitch { checked: !!source[key]; onToggled: save(checked) }
         }
         Rectangle { visible: !last; Layout.fillWidth: true; height: 1; color: Theme.border }
     }
@@ -67,9 +69,12 @@ Item {
             Card {
                 width: parent.width
                 SectionHeading { title: "System TTS"; subtitle: "Spoken alerts of the Mobile Microphone, Screen Share, Phone Sound and Phone Webcam." }
+                SwitchRow { key: "voice_alerts"; title: "System TTS alerts"; source: Backend.mobileMic.state
+                            description: "Off: no spoken alerts at all, neither on the speakers nor in the microphone. Bot Live Chat keeps reading. Saved at once."
+                            save: on => Backend.mobileMic.setToggle("voice_alerts", on) }
                 SwitchRow { key: "system_tts_to_mic"; title: "Send System TTS into the microphone"; last: true
                             description: "Off: alerts play only on the speakers. On: they are also spoken into CABLE Input, so apps that use CABLE Output as the microphone hear them. Needs VB-CABLE. Saved at once." }
-                Note { text: Ui.tr("Turn the alerts themselves on or off with \"Voice alerts (gTTS)\" on the Mobile Microphone page. Bot Live Chat has its own switch on the Voice to Mic page.") }
+                Note { text: Ui.tr("\"Voice alerts (gTTS)\" on the Mobile Microphone page is the same switch as System TTS alerts. Bot Live Chat has its own switch on the Voice to Mic page.") }
             }
 
             Card {

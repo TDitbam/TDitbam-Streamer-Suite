@@ -232,6 +232,13 @@ class MobileMicPageController(StateObject):
         settings = replace(self.controller.settings, **{key: bool(value)})
         self._commit(settings.privacy_filtered())
 
+    @Slot()
+    def toggleVoiceAlerts(self):
+        """Dashboard button, shortcut and tray menu: the page may be hidden, so say the result."""
+        on = not self.controller.settings.voice_alerts
+        self.setToggle("voice_alerts", on)
+        self.app.notify_windows("System TTS", self.app.tr("System TTS is on" if on else "System TTS is off"))
+
     @Slot(bool)
     def setFailover(self, enabled):
         def commit():

@@ -13,11 +13,10 @@ Item {
 
     component Field: ColumnLayout {
         property string title
-        property bool warning: false
         default property alias content: holder.data
         spacing: 3
         Layout.fillWidth: true
-        Text { text: Ui.tr(parent.title); color: parent.warning ? Theme.warning : Theme.muted; font.pixelSize: Theme.smallSize }
+        Text { text: Ui.tr(parent.title); color: Theme.muted; font.pixelSize: Theme.smallSize }
         Item { id: holder; Layout.fillWidth: true; implicitHeight: Theme.controlHeight
                onChildrenChanged: { for (var i = 0; i < children.length; ++i) children[i].anchors.fill = holder } }
     }
@@ -107,7 +106,7 @@ Item {
                         id: providerGrid
                         x: 10; y: 10
                         width: parent.width - 20
-                        columns: page.s.voice_provider === "openai" ? 3 : page.s.voice_provider === "gemini" ? 2 : 1
+                        columns: 1
                         columnSpacing: 12
                         rowSpacing: 6
 
@@ -119,32 +118,6 @@ Item {
                         Field { visible: page.s.voice_provider === "gtts"; title: "gTTS Language:"
                             AppComboBox { items: page.choices.gtts_languages || []; currentKey: page.s.gtts_language
                                           onPicked: function(key) { page.chat.set("gtts_language", key) } } }
-                        // Gemini
-                        Field { visible: page.s.voice_provider === "gemini"; title: "Gemini Voice:"
-                            AppComboBox { items: page.choices.gemini_voices || []; currentKey: page.s.gemini_voice
-                                          onPicked: function(key) { page.chat.set("gemini_voice", key) } } }
-                        Field { visible: page.s.voice_provider === "gemini"; title: "Gemini Model:"
-                            AppComboBox { items: page.choices.gemini_models || []; currentKey: page.s.gemini_model
-                                          onPicked: function(key) { page.chat.set("gemini_model", key) } } }
-                        Field { visible: page.s.voice_provider === "gemini"; title: "Gemini API Key (Experimental):"; warning: true
-                            AppTextField { echoMode: TextInput.Password; hint: "GEMINI_API_KEY environment variable"; translateHint: false
-                                           text: page.s.gemini_api_key || ""; onTextEdited: page.chat.set("gemini_api_key", text) } }
-                        Field { visible: page.s.voice_provider === "gemini"; title: "Voice Style:"
-                            AppTextField { text: page.s.gemini_style || ""; onTextEdited: page.chat.set("gemini_style", text) } }
-                        // OpenAI
-                        Field { visible: page.s.voice_provider === "openai"; title: "OpenAI Model:"
-                            AppComboBox { items: page.choices.openai_models || []; currentKey: page.s.openai_model
-                                          onPicked: function(key) { page.chat.set("openai_model", key) } } }
-                        Field { visible: page.s.voice_provider === "openai"; title: "OpenAI Voice:"
-                            AppComboBox { items: page.choices.openai_voices || []; currentKey: page.s.openai_voice
-                                          onPicked: function(key) { page.chat.set("openai_voice", key) } } }
-                        Field { visible: page.s.voice_provider === "openai"; title: "Speed (0.25-4.0):"
-                            AppTextField { text: page.s.openai_speed || ""; onTextEdited: page.chat.set("openai_speed", text) } }
-                        Field { visible: page.s.voice_provider === "openai"; title: "OpenAI API Key (Experimental):"; warning: true
-                            AppTextField { echoMode: TextInput.Password; hint: "OPENAI_API_KEY environment variable"; translateHint: false
-                                           text: page.s.openai_api_key || ""; onTextEdited: page.chat.set("openai_api_key", text) } }
-                        Field { visible: page.s.voice_provider === "openai"; title: "OpenAI Voice Style:"; Layout.columnSpan: 2
-                            AppTextField { text: page.s.openai_instructions || ""; onTextEdited: page.chat.set("openai_instructions", text) } }
                     }
                 }
             }

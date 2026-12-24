@@ -24,16 +24,12 @@ Item {
     function voiceKey() {
         switch (cs.voice_provider) {
         case "gtts": return "gtts_language"
-        case "gemini": return "gemini_voice"
-        case "openai": return "openai_voice"
         default: return "voice"
         }
     }
     function voiceChoices() {
         switch (cs.voice_provider) {
         case "gtts": return choices.gtts_languages || []
-        case "gemini": return choices.gemini_voices || []
-        case "openai": return choices.openai_voices || []
         default: return choices.edge_voices || []
         }
     }
@@ -305,6 +301,12 @@ Item {
                                         label: "Stop Mic"
                                         enabled: !!page.s.mic_active || !!page.s.mic_busy
                                         onClicked: page.sc.runAction("mic_stop")
+                                    }
+                                    AppButton {
+                                        implicitHeight: 36
+                                        kind: Backend.mobileMic.state.voice_alerts ? "success" : "neutral"
+                                        label: Backend.mobileMic.state.voice_alerts ? "System TTS: On" : "System TTS: Off"
+                                        onClicked: page.sc.runAction("system_tts_mute")
                                     }
                                     AppButton {
                                         implicitHeight: 36

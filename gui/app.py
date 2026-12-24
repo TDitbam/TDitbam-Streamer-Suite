@@ -8,6 +8,7 @@ import pystray
 from tkinter import TclError
 from pystray import MenuItem as item
 from PIL import Image
+from core.removed_settings import drop_api_voice_settings
 from core.tts_engine import ChatTTSEngine
 from concurrent.futures import ThreadPoolExecutor
 
@@ -162,6 +163,9 @@ class App(ctk.CTk):
         self.config = configparser.ConfigParser()
         if os.path.exists(get_config_path()):
             self.config.read(get_config_path(), encoding="utf-8")
+            if drop_api_voice_settings(self.config):
+                with open(get_config_path(), "w", encoding="utf-8") as config_file:
+                    self.config.write(config_file)
         self.language_code = self.config.get("settings", "language", fallback="en-US")
         if self.language_code not in LANGUAGE_NAMES:
             self.language_code = "en-US"
@@ -239,17 +243,8 @@ class App(ctk.CTk):
         # Voice compatibility
         voice_val = self.config.get(s, "voice", fallback=self.config.get(tts_old, "voice", fallback=self.config.get(s, "VOICE", fallback="th-TH-PremwadeeNeural")))
         self.voice_var = ctk.StringVar(value=voice_val)
-        self.voice_provider = ctk.StringVar(value=self.config.get(s, "voice_provider", fallback="edge"))
+        self.voice_provider = ctk.StringVar(value="gtts" if self.config.get(s, "voice_provider", fallback="edge") == "gtts" else "edge")
         self.gtts_language = ctk.StringVar(value=self.config.get(s, "gtts_language", fallback="th"))
-        self.gemini_api_key = ctk.StringVar(value=self.config.get(s, "gemini_api_key", fallback=""))
-        self.gemini_model = ctk.StringVar(value=self.config.get(s, "gemini_model", fallback="gemini-3.1-flash-tts-preview"))
-        self.gemini_voice = ctk.StringVar(value=self.config.get(s, "gemini_voice", fallback="Kore"))
-        self.gemini_style = ctk.StringVar(value=self.config.get(s, "gemini_style", fallback="Read the transcript naturally and clearly."))
-        self.openai_api_key = ctk.StringVar(value=self.config.get(s, "openai_api_key", fallback=""))
-        self.openai_model = ctk.StringVar(value=self.config.get(s, "openai_model", fallback="tts-1"))
-        self.openai_voice = ctk.StringVar(value=self.config.get(s, "openai_voice", fallback="alloy"))
-        self.openai_instructions = ctk.StringVar(value=self.config.get(s, "openai_instructions", fallback="Speak naturally and clearly."))
-        self.openai_speed = ctk.StringVar(value=self.config.get(s, "openai_speed", fallback="1.0"))
         
         # General App Settings
         self.start_minimized = ctk.BooleanVar(value=self.config.getboolean(s, "start_minimized", fallback=False))
@@ -350,10 +345,7 @@ class App(ctk.CTk):
         """Setup listeners for real-time config updates."""
         for var in [
             self.auto_translate, self.profanity_enabled, self.voice_var,
-            self.voice_provider, self.gtts_language, self.gemini_api_key,
-            self.gemini_model, self.gemini_voice, self.gemini_style,
-            self.openai_api_key, self.openai_model, self.openai_voice,
-            self.openai_instructions, self.openai_speed,
+            self.voice_provider, self.gtts_language,
         ]:
             var.trace_add("write", lambda *args: self.logic.apply_realtime_config())
 

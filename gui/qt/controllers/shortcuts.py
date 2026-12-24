@@ -22,6 +22,7 @@ ACTION_LABELS = {
     "chat_toggle": "Start / stop Bot Live Chat",
     "optimizer_toggle": "Start / stop Optimizer",
     "system_tts_toggle": "Turn System TTS into the microphone on / off",
+    "system_tts_mute": "Turn System TTS alerts on / off",
 }
 
 
@@ -65,6 +66,9 @@ class ShortcutsController(StateObject):
         settings = self.app.controllers.get("settings")
         if settings is not None:
             actions["system_tts_toggle"] = settings.toggleSystemTts
+        phone = self.app.controllers.get("mobilemic")
+        if phone is not None:
+            actions["system_tts_mute"] = phone.toggleVoiceAlerts
         return actions
 
     @Slot(str)

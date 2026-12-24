@@ -15,8 +15,6 @@ Item {
         var c = chatState
         var p = c.voice_provider || "edge"
         if (p === "gtts") return "gTTS (" + (c.gtts_language || "th") + ")"
-        if (p === "gemini") return "Gemini - " + (c.gemini_voice || "")
-        if (p === "openai") return "OpenAI - " + (c.openai_voice || "")
         return "Edge - " + (c.voice || "")
     }
 

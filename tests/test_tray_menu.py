@@ -28,6 +28,7 @@ class FakeBackend(QObject):
         self.app_settings = {"system_tts_to_mic": False}
         self.mobile_mic = mock.Mock()
         self.mobile_mic.is_mic_active.return_value = False
+        self.mobile_mic.settings.voice_alerts = True
         self.showPage, self.requestExit = mock.Mock(), mock.Mock()
         share = mock.Mock(screen_active=False, sound_active=False)
         self.items = [{"id": "a1", "name": "Tom & Co"}]
@@ -76,6 +77,14 @@ class TrayMenuTests(unittest.TestCase):
         self.click("Stop Screen Share")
         share.stop.assert_called_once()
         self.restore.assert_not_called()
+
+    def test_system_tts_alerts_on_off(self):
+        self.assertTrue(self.tray._alerts.isChecked())
+        self.click("System TTS alerts")
+        self.backend.controllers["mobilemic"].toggleVoiceAlerts.assert_called_once()
+        self.backend.mobile_mic.settings.voice_alerts = False
+        self.tray.refresh()
+        self.assertFalse(self.tray._alerts.isChecked())
 
     def test_shortcuts_and_pages(self):
         self.click("Tom && Co", self.tray._shortcuts)
