@@ -1720,6 +1720,23 @@ class VoiceAlertTests(unittest.TestCase):
         self.assertEqual(self.synth_calls, [("USB หลุด สลับไปใช้ Wi-Fi แล้ว", "th")], "generated once, then cached")
         self.assertEqual(len(self.played), 2)
 
+    def test_all_clips_are_made_once_ahead_of_time(self):
+        alerts = self.make()
+        alerts._enabled = lambda key: not key.startswith("share_")
+        alerts.speak_now("mic_started")
+        wanted = [key for key in voice_alerts.PHRASES if not key.startswith("share_")]
+        self.assertEqual(alerts.prepare_all(), len(wanted) - 1)
+        self.assertEqual(alerts.prepare_all(), 0, "kept")
+        for key in wanted:
+            alerts.speak_now(key)
+        self.assertEqual(len(self.synth_calls), len(wanted), "playing never makes a clip again")
+
+    def test_making_clips_offline_stops_quietly(self):
+        alerts, logs = self.make(), []
+        alerts._synth = mock.Mock(side_effect=OSError("offline"))
+        alerts._log = lambda level, message: logs.append(level)
+        self.assertEqual((alerts.prepare_all(), alerts._synth.call_count, logs), (0, 1, ["info"]))
+
     def test_english_and_repeat_gap(self):
         alerts = self.make(language="en")
         self.assertEqual(alerts.text_for("usb_back"), "USB is back. Switched to USB")

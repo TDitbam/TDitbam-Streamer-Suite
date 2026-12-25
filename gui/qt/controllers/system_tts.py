@@ -21,6 +21,12 @@ class SystemTtsController(StateObject):
     systems = Property("QVariantList", lambda self: [{"key": key, "title": title} for key, title in SYSTEMS.items()],
                        constant=True)
 
+    def prepare_voice(self):
+        """Make the missing alert clips in the background, so that no alert waits for the internet."""
+        self.app.run_task(self.app.mobile_voice.prepare_all)
+
+    apply_language = prepare_voice  # each language has its own clips
+
     def _publish(self):
         values = {key: self._switches.on(key) for key in SYSTEMS}
         self.update_state(**values, **{key + "_mic": self._switches.to_mic(key) for key in SYSTEMS},
@@ -30,6 +36,8 @@ class SystemTtsController(StateObject):
         self._switches.set(on, systems, to_mic)
         self.app.write_config()
         self._publish()
+        if on and not to_mic:
+            self.prepare_voice()
         if to_mic and on and cable_output.find_cable() is None:
             self.app.inform("System TTS", self.app.tr(
                 "VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Mobile Microphone page."))

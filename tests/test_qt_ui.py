@@ -530,6 +530,7 @@ class SystemTtsSettingTests(unittest.TestCase):
         page = system_tts.SystemTtsController(host)
         self.assertEqual([page.get(key) for key in SYSTEMS], [True] * 5)
         page.setOn("share", False)
+        app.run_task.assert_not_called()
         self.assertEqual([key for key in SYSTEMS if not page.get(key)], ["share"], "only this one")
         self.assertEqual(page.get("on_count"), 4)
         app.write_config.assert_called_once()
@@ -544,6 +545,7 @@ class SystemTtsSettingTests(unittest.TestCase):
         again = Switches(app.config, alerts=False, to_mic=True)  # the old switches no longer count
         self.assertEqual((again.on("mic"), again.on("share"), again.to_mic("mic"), again.to_mic("camera")), (True, False, False, True))
         page.toggle("share")
+        app.run_task.assert_called_once_with(app.mobile_voice.prepare_all)
         app.notify_windows.assert_called_with("System TTS", "Screen Share: System TTS is on")
         page.toggle("")
         self.assertEqual(page.get("on_count"), 0)

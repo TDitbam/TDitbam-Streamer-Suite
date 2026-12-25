@@ -472,6 +472,7 @@ def run(engine, instance_guard=None, argv=None):
         activation_timer.timeout.connect(poll_activation)
         activation_timer.start(250)
     QTimer.singleShot(1200, backend.mobile_mic.startup)
+    QTimer.singleShot(5000, backend.controllers["systemtts"].prepare_voice)
     QTimer.singleShot(1500, lambda: backend.notify_windows("Streamer Suite", backend.tr("Application is ready")))
     if backend.app_settings.get("auto_check_updates"):
         QTimer.singleShot(2200, lambda: backend.controllers["settings"].check_for_updates(automatic=True))

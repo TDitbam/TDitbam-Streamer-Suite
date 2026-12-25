@@ -1,7 +1,8 @@
 """Spoken alerts for the mobile features, using the program's gTTS voice.
 
-Every phrase is generated once with gTTS and cached as an MP3 in the app
-folder, so later alerts play instantly and also work offline. Playback uses
+Every phrase is generated once with gTTS and kept as an MP3 in the app
+folder, so alerts play instantly and also work offline. ``prepare_all`` makes the
+missing ones ahead of time instead of at the first alert. Playback uses
 its own pygame mixer channel (``mixer.Sound``), so it never stops the chat
 reader, which plays through ``mixer.music``.
 
@@ -144,6 +145,23 @@ class VoiceAlerts:
                 self._synth(text, language, partial)
                 os.replace(partial, path)
         return path
+
+    def prepare_all(self):
+        """Make every missing clip of the systems that are switched on. Returns how many were made."""
+        made = 0
+        for key in PHRASES:
+            if self._stop.is_set():
+                break
+            if self._enabled(key) and not os.path.isfile(self._path_for(key)[0]):
+                try:
+                    self.prepare(key)
+                except Exception as error:  # offline: the next start tries again
+                    self._log("info", f"System TTS clips could not be made ahead of time: {error}")
+                    break
+                made += 1
+        if made:
+            self._log("info", f"System TTS: {made} alert clips made and kept")
+        return made
 
     def forget_texts(self, keep):
         """Remove the clips of texts that are no longer in ``keep``."""
