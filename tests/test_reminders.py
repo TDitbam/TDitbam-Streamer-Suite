@@ -102,7 +102,7 @@ class VoiceTests(unittest.TestCase):
             self.made.append((text, language))
             open(path, "wb").close()
 
-        self.voice = voice_alerts.VoiceAlerts(folder.name, enabled=lambda: self.on, synth=synth,
+        self.voice = voice_alerts.VoiceAlerts(folder.name, enabled=lambda _text: self.on, synth=synth,
                                               play=lambda path, _stop: self.played.append(path))
 
     def test_text_language_and_cache(self):
@@ -206,13 +206,13 @@ class ControllerTests(unittest.TestCase):
     def test_own_switches(self):
         self.page = self.module.RemindersController(self.host, self.path)
         self.page._timer.stop()
-        self.assertTrue(self.page.voice._enabled())
-        self.assertFalse(self.page.voice._to_mic())
+        self.assertTrue(self.page.voice._enabled("a"))
+        self.assertFalse(self.page.voice._to_mic("a"))
         self.page.setVoice("speak", False)
         with mock.patch.object(self.module.cable_output, "find_cable", return_value=None):
             self.page.setVoice("to_mic", True)
         self.host.inform.assert_called_once()
-        self.assertEqual((self.page.voice._enabled(), self.page.voice._to_mic()), (False, True))
+        self.assertEqual((self.page.voice._enabled("a"), self.page.voice._to_mic("a")), (False, True))
         self.assertEqual(reminders.load(self.path), ReminderBook((), False, True))
 
     def test_offline_and_unwritable(self):

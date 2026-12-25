@@ -7,8 +7,8 @@ reader, which plays through ``mixer.music``.
 
 These alerts are the "System TTS" of the App Settings page. They play
 on the speakers; ``to_mic`` also sends them into CABLE Input (VB-CABLE), so
-programs that use CABLE Output as their microphone hear them. ``enabled``
-(the ``voice_alerts`` setting) turns all of them off.
+programs that use CABLE Output as their microphone hear them. ``enabled`` and
+``to_mic`` get the phrase key: each system has its own switches (core.system_tts).
 
 Reminders use a second ``VoiceAlerts`` with switches of their own and speak free
 text (``say_text``).
@@ -78,9 +78,9 @@ def _default_play_to_mic(path):
 
 
 class VoiceAlerts:
-    def __init__(self, cache_dir, enabled=lambda: True, language=lambda: "th", log=None,
+    def __init__(self, cache_dir, enabled=lambda _key: True, language=lambda: "th", log=None,
                  synth=_default_synth, play=_default_play, clock=time.monotonic,
-                 to_mic=lambda: False, play_to_mic=_default_play_to_mic):
+                 to_mic=lambda _key: False, play_to_mic=_default_play_to_mic):
         self.cache_dir = cache_dir
         self._enabled = enabled
         self._language = language
@@ -103,7 +103,7 @@ class VoiceAlerts:
 
     def say(self, key):
         """Queue alert ``key``; returns False when muted or a recent repeat."""
-        if key not in PHRASES or not self._enabled():
+        if key not in PHRASES or not self._enabled(key):
             return False
         now = self._clock()
         if now - self._last.get(key, -REPEAT_GAP_S - 1) < REPEAT_GAP_S:
@@ -115,7 +115,7 @@ class VoiceAlerts:
 
     def say_text(self, text, force=False):
         """Queue free text; ``force`` speaks it even while switched off (a test)."""
-        if not text or not (force or self._enabled()):
+        if not text or not (force or self._enabled(text)):
             return False
         self._ensure_thread()
         self._queue.put((text, force))
@@ -158,7 +158,7 @@ class VoiceAlerts:
     def speak_now(self, key):
         """Generate (if needed) and play one alert on the calling thread."""
         path = self.prepare(key)
-        clip = self._start_mic_clip(path) if self._to_mic() else None
+        clip = self._start_mic_clip(path) if self._to_mic(key) else None
         try:
             self._play(path, self._stop)
             while clip is not None and not clip.done() and not self._stop.is_set():
@@ -182,7 +182,7 @@ class VoiceAlerts:
                 key, forced = self._queue.get(timeout=0.5)
             except queue.Empty:
                 continue
-            if not (forced or self._enabled()):  # turned off while it waited
+            if not (forced or self._enabled(key)):  # turned off while it waited
                 continue
             try:
                 self.speak_now(key)

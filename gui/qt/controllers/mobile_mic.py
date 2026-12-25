@@ -66,7 +66,7 @@ URI_VOLUME_MIXER = "ms-settings:apps-volume"
 URI_SOUND_SETTINGS = "ms-settings:sound"
 VB_CABLE_URL = "https://vb-audio.com/Cable/"
 BOOL_SETTINGS = ("auto_detect", "auto_connect", "auto_reconnect", "auto_start", "auto_connect_after_tcpip",
-                 "remember_device", "remember_ip", "auto_detect_ip", "voice_alerts")
+                 "remember_device", "remember_ip", "auto_detect_ip")
 
 
 def format_duration(seconds):
@@ -231,13 +231,6 @@ class MobileMicPageController(StateObject):
         self.update_state({key: bool(value)})
         settings = replace(self.controller.settings, **{key: bool(value)})
         self._commit(settings.privacy_filtered())
-
-    @Slot()
-    def toggleVoiceAlerts(self):
-        """Dashboard button, shortcut and tray menu: the page may be hidden, so say the result."""
-        on = not self.controller.settings.voice_alerts
-        self.setToggle("voice_alerts", on)
-        self.app.notify_windows("System TTS", self.app.tr("System TTS is on" if on else "System TTS is off"))
 
     @Slot(bool)
     def setFailover(self, enabled):

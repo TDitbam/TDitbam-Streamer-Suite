@@ -69,12 +69,8 @@ Item {
             Card {
                 width: parent.width
                 SectionHeading { title: "System TTS"; subtitle: "Spoken alerts of the Mobile Microphone, Screen Share, Phone Sound and Phone Webcam." }
-                SwitchRow { key: "voice_alerts"; title: "System TTS alerts"; source: Backend.mobileMic.state
-                            description: "Off: no spoken alerts at all, neither on the speakers nor in the microphone. Bot Live Chat keeps reading. Saved at once."
-                            save: on => Backend.mobileMic.setToggle("voice_alerts", on) }
-                SwitchRow { key: "system_tts_to_mic"; title: "Send System TTS into the microphone"; last: true
-                            description: "Off: alerts play only on the speakers. On: they are also spoken into CABLE Input, so apps that use CABLE Output as the microphone hear them. Needs VB-CABLE. Saved at once." }
-                Note { text: Ui.tr("\"Voice alerts (gTTS)\" on the Mobile Microphone page is the same switch as System TTS alerts. Bot Live Chat has its own switch on the Voice to Mic page.") }
+                SystemTtsSwitches { width: Math.min(parent.width, 560) }
+                Note { text: Ui.tr("Each system has its own switches, saved at once. Alert voice: spoken on the speakers. Into the mic: also spoken into CABLE Input, so apps that use CABLE Output as the microphone hear it. Needs VB-CABLE. Bot Live Chat and Reminders have switches of their own.") }
             }
 
             Card {

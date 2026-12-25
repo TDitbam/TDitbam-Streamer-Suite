@@ -12,6 +12,9 @@ import os
 import subprocess
 import uuid
 
+from . import hotkeys
+from .system_tts import SYSTEMS
+
 KINDS = ("url", "program", "command", "action")
 # Streamer Suite's own actions. They need the running window, so they work
 # from the Dashboard and the Shortcuts page, not from ``--shortcut`` in cmd.
@@ -19,6 +22,8 @@ ACTIONS = (
     "mic_usb", "mic_wifi", "mic_stop",
     "chat_toggle", "optimizer_toggle", "system_tts_toggle",
     "system_tts_mute",
+    *("system_tts_" + key for key in SYSTEMS),
+    *("system_tts_" + key + "_mic" for key in SYSTEMS),
 )
 FILE_NAME = "shortcuts.json"
 MAX_SHORTCUTS = 200
@@ -72,6 +77,7 @@ def clean(entry):
         "args": str(entry.get("args") or "").strip() if kind == "program" else "",
         "workdir": str(entry.get("workdir") or "").strip() if kind in ("program", "command") else "",
         "show_window": bool(entry.get("show_window", kind == "command")) if kind == "command" else True,
+        "hotkey": hotkeys.tidy(entry.get("hotkey")),
     }
 
 

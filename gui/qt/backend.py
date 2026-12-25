@@ -32,6 +32,7 @@ from core.mobile_mic.settings import (
     store_settings as store_mobile_mic_settings,
 )
 from core.mobile_mic.voice_alerts import VoiceAlerts
+from core.system_tts import Switches, system_of
 from core.update_checker import compare_versions, fetch_latest_tag, parse_version_tag
 from core.version import APP_VERSION, GITHUB_RELEASES_URL
 from optimizer.optimizer_core.config_loader import load_config as load_opt_config
@@ -59,8 +60,6 @@ APP_SETTING_DEFAULTS = {
     "auto_check_updates": True,
     # New with the Qt UI: lightweight transitions can be turned off.
     "ui_animations": True,
-    # Mobile alerts ("System TTS") also go into CABLE Input.
-    "system_tts_to_mic": False,
     # The menu on the left shows icons only.
     "sidebar_collapsed": False,
     # Empty the standby memory every hour (a Windows task).
@@ -138,12 +137,15 @@ class AppBackend(QObject):
                 lambda: self.save_mobile_mic_settings(settings, quiet=True)
             ),
         )
+        self.system_tts = Switches(
+            self.config, alerts=self.mobile_mic.settings.voice_alerts,
+            to_mic=self.config.getboolean("settings", "system_tts_to_mic", fallback=False))
         self.mobile_voice = VoiceAlerts(
             os.path.join(get_app_dir(), "voice_alerts"),
-            enabled=lambda: self.mobile_mic.settings.voice_alerts,
+            enabled=lambda key: self.system_tts.on(system_of(key)),
             language=lambda: "th" if self.language_code == "th" else "en",
             log=self.mobile_mic.log,
-            to_mic=lambda: self.app_settings["system_tts_to_mic"],
+            to_mic=lambda key: self.system_tts.to_mic(system_of(key)),
         )
         self.mobile_mic.announce = self.mobile_voice.say
         self._phone_busy_checks = []
@@ -169,6 +171,7 @@ class AppBackend(QObject):
     mobileMic = Property(QObject, _controller("mobilemic"), constant=True)
     screenShare = Property(QObject, _controller("screenshare"), constant=True)
     shortcuts = Property(QObject, _controller("shortcuts"), constant=True)
+    systemTts = Property(QObject, _controller("systemtts"), constant=True)
     reminders = Property(QObject, _controller("reminders"), constant=True)
     assistant = Property(QObject, _controller("assistant"), constant=True)
     settings = Property(QObject, _controller("settings"), constant=True)
@@ -504,29 +507,12 @@ class SettingsController(StateObject):
         self.app.app_settings[key] = as_bool(value)
         if key == "ui_animations":
             self.app.animationsChanged.emit()
-        elif key == "system_tts_to_mic":
-            self._save_system_tts()
         self._publish()
-
-    @Slot()
-    def toggleSystemTts(self):
-        """Dashboard button, shortcut and tray menu: the page may be hidden, so say the result."""
-        self.set("system_tts_to_mic", not self.app.app_settings["system_tts_to_mic"])
-        on = self.app.app_settings["system_tts_to_mic"]
-        self.app.notify_windows("System TTS", self.app.tr(
-            "System TTS now goes into the microphone" if on else "System TTS now plays on the speakers only"))
 
     @Slot()
     def toggleSidebar(self):
         self.set("sidebar_collapsed", not self.app.app_settings["sidebar_collapsed"])
         self.app.save_app_setting("sidebar_collapsed")
-
-    def _save_system_tts(self):
-        app = self.app
-        app.save_app_setting("system_tts_to_mic")
-        if app.app_settings["system_tts_to_mic"] and cable_output.find_cable() is None:
-            app.inform("System TTS", app.tr(
-                "VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Mobile Microphone page."))
 
     @Slot(str, "QVariant")
     def setAndSave(self, key, value):

@@ -7,7 +7,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
-from core import shortcuts
+from core import hotkeys, shortcuts
 
 
 class CleanTest(unittest.TestCase):
@@ -32,6 +32,20 @@ class CleanTest(unittest.TestCase):
         self.assertEqual((url["args"], url["workdir"]), ("", ""))
         cmd = shortcuts.clean({"kind": "command", "name": "c", "target": "dir", "show_window": False})
         self.assertFalse(cmd["show_window"])
+
+
+class HotkeyTextTest(unittest.TestCase):
+    def test_tidy(self):
+        for text, wanted in (("shift+CTRL+f5", "Ctrl+Shift+F5"), ("F13", "F13"), ("ctrl+;", "Ctrl+;"), ("", ""), (None, ""),
+                             ("Ctrl", ""), ("Ctrl+", ""), ("A+B", ""), ("Ctrl+Nope", "")):
+            self.assertEqual(hotkeys.tidy(text), wanted, text)
+        self.assertEqual(hotkeys.codes("Ctrl+Alt+1"), (3, 0x31))
+        self.assertEqual(len(hotkeys.NAMES), len(hotkeys.KEYS))
+        self.assertEqual([hotkeys.problem(key) for key in ("F13", "Ctrl+Alt+C", "Alt+Num1")], ["", "", ""])
+        self.assertTrue(all(hotkeys.problem(key) for key in ("A", "Shift+A", "Space", "Alt+F4", "Num1")))
+
+    def test_broken_keys_do_not_lose_the_shortcut(self):
+        self.assertEqual(shortcuts.clean({"kind": "url", "name": "a", "target": "b.com", "hotkey": "???"})["hotkey"], "")
 
 
 class ActionTest(unittest.TestCase):
@@ -205,11 +219,24 @@ class ControllerTest(unittest.TestCase):
             def ask(self, title, text, on_yes):
                 on_yes()
 
+            def notify_windows(self, *_args):
+                pass
+
         self.path = os.path.join(tempfile.mkdtemp(), "shortcuts.json")
         self.ran = []
         self.informed = []
         self.app = FakeApp()
-        self.ctl = ShortcutsController(self.app, path=self.path, runner=self.ran.append)
+        self.registered = []
+
+        class FakeListener:
+            refuse = set()
+
+            def set(self, wanted):
+                test.registered.append(sorted(wanted.values()))
+                return {name for name, keys in wanted.items() if keys in self.refuse}
+
+        self.listener = FakeListener()
+        self.ctl = ShortcutsController(self.app, path=self.path, runner=self.ran.append, listener=self.listener)
 
     def test_add_edit_move_remove(self):
         self.assertEqual(self.ctl.save({"kind": "url", "name": "A", "target": "a.com"}), "")
@@ -241,25 +268,56 @@ class ControllerTest(unittest.TestCase):
                 calls.append("stop")
 
         self.app.mobile_mic = FakeMic()
-        class FakeSettings:
-            def toggleSystemTts(self):
-                calls.append("tts")
+        class FakeTts:
+            def toggle(self, system, to_mic=False):
+                calls.append((system, to_mic))
 
-        class FakePhone:
-            def toggleVoiceAlerts(self):
-                calls.append("mute")
-
-        self.app.controllers = {"settings": FakeSettings(), "mobilemic": FakePhone()}
+        self.app.controllers = {"systemtts": FakeTts()}
         ctl = shortcuts_controller(self.app, self.path)
         self.assertEqual([a["key"] for a in ctl.get("actions")], list(shortcuts.ACTIONS))
+        self.assertLessEqual(set(shortcuts.ACTIONS) - {"chat_toggle", "optimizer_toggle"}, set(ctl._actions()))
         self.assertEqual(ctl.save({"kind": "action", "name": "Mic", "target": "mic_wifi"}), "")
         ctl.run(ctl.get("items")[0]["id"])
         ctl.runAction("mic_usb")
         ctl.runAction("mic_stop")
         ctl.runAction("system_tts_toggle")
         ctl.runAction("system_tts_mute")
+        ctl.runAction("system_tts_share")
+        ctl.runAction("system_tts_camera_mic")
         ctl.runAction("chat_toggle")  # no dashboard: ignored
-        self.assertEqual(calls, ["wifi", "usb", "stop", "tts", "mute"])
+        self.assertEqual(calls, ["wifi", "usb", "stop", ("", True), ("", False), ("share", False), ("camera", True)])
+
+    def test_keyboard_keys(self):
+        save = lambda name, keys, **more: self.ctl.save({"kind": "url", "name": name, "target": "a.com", "hotkey": keys, **more})
+        self.assertEqual(save("A", "alt + ctrl+1"), "")
+        self.assertEqual(shortcuts.load(self.path)[0]["hotkey"], "Ctrl+Alt+1")
+        self.assertIn("A", save("B", "Ctrl+Alt+1"))
+        self.assertIn("Every program", save("B", "Ctrl+C"))
+        first = self.ctl.get("items")[0]["id"]
+        self.assertEqual(save("A", "Ctrl+Alt+1", id=first), "", "its own keys are no clash")
+        self.assertEqual(self.registered, [["Ctrl+Alt+1"]], "registered once")
+        self.ctl.run_by_key(first)
+        self.assertEqual(len(self.ran), 1)
+        self.ctl.setCapturing(True)
+        self.ctl.run_by_key(first)
+        self.assertEqual((len(self.ran), self.registered[-1]), (1, []))
+        self.listener.refuse = {"Ctrl+Alt+1"}
+        self.ctl.setCapturing(False)
+        self.assertTrue(self.ctl.get("items")[0]["hotkey_refused"])
+        self.ctl.remove(first)
+        self.assertEqual(self.registered[-1], [])
+
+    def test_reading_pressed_keys(self):
+        ctrl, alt, shift = 0x04000000, 0x08000000, 0x02000000
+        read = lambda *args: tuple(self.ctl.readKeys(*args)[key] for key in ("hotkey", "error"))
+        self.assertEqual(read(0x01000021, ctrl, 0x1D), ("", ""), "only Ctrl is down yet")
+        self.assertIn("alone", read(ord("A"), shift, 0)[1])
+        self.assertEqual(read(ord("K"), ctrl | alt, 0), ("Ctrl+Alt+K", ""))
+        if os.name == "nt":
+            self.assertEqual(read(0x0E1F, ctrl | alt, 0x1E)[0], "Ctrl+Alt+A", "a Thai letter: the key counts")
+            self.assertEqual(read(0, ctrl, 0x47)[0], "Ctrl+Num7")
+            self.assertEqual(read(0, ctrl, 0x147)[0], "Ctrl+Home")
+            self.assertEqual(read(0, 0, 0x3F)[0], "F5")
 
     def test_invalid_returns_error(self):
         self.assertEqual(self.ctl.save({"kind": "url", "name": "", "target": "a"}), "Name is required")

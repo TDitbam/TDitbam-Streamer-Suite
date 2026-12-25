@@ -302,17 +302,19 @@ Item {
                                         enabled: !!page.s.mic_active || !!page.s.mic_busy
                                         onClicked: page.sc.runAction("mic_stop")
                                     }
-                                    AppButton {
-                                        implicitHeight: 36
-                                        kind: Backend.mobileMic.state.voice_alerts ? "success" : "neutral"
-                                        label: Backend.mobileMic.state.voice_alerts ? "System TTS: On" : "System TTS: Off"
-                                        onClicked: page.sc.runAction("system_tts_mute")
-                                    }
-                                    AppButton {
-                                        implicitHeight: 36
-                                        kind: Backend.settings.state.system_tts_to_mic ? "success" : "neutral"
-                                        label: Backend.settings.state.system_tts_to_mic ? "System TTS to Mic: On" : "System TTS to Mic: Off"
-                                        onClicked: page.sc.runAction("system_tts_toggle")
+                                    Rectangle { width: 1; height: 36; color: Theme.border }
+                                    // Spoken alerts, one button for each system.
+                                    Repeater {
+                                        model: Backend.systemTts.systems
+                                        delegate: AppButton {
+                                            required property var modelData
+                                            readonly property bool on: !!Backend.systemTts.state[modelData.key]
+                                            implicitHeight: 36
+                                            translate: false
+                                            kind: on ? "success" : "neutral"
+                                            label: "TTS " + Ui.tr(modelData.title) + Ui.tr(on ? ": on" : ": off")
+                                            onClicked: Backend.systemTts.setOn(modelData.key, !on)
+                                        }
                                     }
                                     Rectangle { width: 1; height: 36; color: Theme.border; visible: page.shortcutItems.length > 0 }
                                     Repeater {

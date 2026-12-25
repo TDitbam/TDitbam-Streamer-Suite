@@ -1,4 +1,5 @@
 import os
+import configparser
 import unittest
 from datetime import datetime
 from types import SimpleNamespace
@@ -11,6 +12,7 @@ try:
 except ImportError:
     ai_tools = None
 
+from core.system_tts import Switches
 from core import reminders, shutdown_schedule as sched
 
 NOW = datetime(2026, 12, 25, 14, 20, 30)
@@ -51,12 +53,12 @@ class AppToolsTests(unittest.TestCase):
         self.shortcuts.get.return_value = [{"id": "a1", "name": "OBS"}]
         self.pages = {"dashboard": dashboard, "mobilemic": mock.Mock(camera_active=False), "settings": mock.Mock(),
                       "screenshare": mock.Mock(screen_active=False, sound_active=False), "chat": mock.Mock(),
-                      "reminders": self.reminders, "shutdowntimer": self.shutdown, "ramcleanup": mock.Mock(),
+                      "reminders": self.reminders, "shutdowntimer": self.shutdown, "ramcleanup": mock.Mock(), "systemtts": mock.Mock(),
                       "shortcuts": self.shortcuts, "optimizer": mock.Mock()}
-        self.app = mock.Mock(controllers=self.pages, app_settings={"system_tts_to_mic": False, "ram_cleanup": False})
+        self.app = mock.Mock(controllers=self.pages, app_settings={"ram_cleanup": False})
         self.app.tr = lambda text: text
         self.app.mobile_mic.is_mic_active.return_value = False
-        self.app.mobile_mic.settings = SimpleNamespace(voice_alerts=True)
+        self.app.system_tts = Switches(configparser.ConfigParser())
         self.tools = AppTools(self.app)
 
     def test_every_tool_is_implemented_and_everything_but_the_status_asks(self):
@@ -65,7 +67,8 @@ class AppToolsTests(unittest.TestCase):
         self.reminders.get = lambda key, default=None: "a" if key == "ringing" else None
         arguments = {"set_feature": {"feature": "bot_live_chat", "on": True}, "start_phone_microphone": {"connection": "usb"},
                      "open_page": {"page": "chat"}, "add_reminder": {"text": "x", "time": "10:00"}, "remove_reminder": {"number": 1},
-                     "add_shutdown_time": {"time": "10:00"}, "run_shortcut": {"name": "obs"}, "say_into_microphone": {"text": "hi"}}
+                     "add_shutdown_time": {"time": "10:00"}, "run_shortcut": {"name": "obs"}, "say_into_microphone": {"text": "hi"},
+                     "set_system_tts": {"system": "all", "on": False}}
         for tool in TOOLS:
             name = tool["function"]["name"]
             result = self.tools.run(name, arguments.get(name, {}))
@@ -91,6 +94,21 @@ class AppToolsTests(unittest.TestCase):
         for wrong in ({}, {"feature": "x", "on": True}, {"feature": "optimizer"}, {"feature": "optimizer", "on": "maybe"}):
             with self.assertRaises(ToolError):
                 self.tools.run("set_feature", wrong)
+
+    def test_system_tts_of_one_system(self):
+        page = self.pages["systemtts"]
+        question = self.tools.run("set_system_tts", {"system": "share", "on": "false"})
+        self.assertEqual(question.action, "Turn System TTS alerts off: Screen Share")
+        question.run()
+        page.setOn.assert_called_once_with("share", False)
+        self.tools.run("set_system_tts", {"system": "mic", "on": True, "where": "microphone"}).run()
+        page.setMic.assert_called_once_with("mic", True)
+        self.tools.run("set_system_tts", {"system": "all", "on": False}).run()
+        page.setAll.assert_called_once_with(False)
+        self.assertIsNone(self.tools.run("set_system_tts", {"system": "all", "on": True})[0], "all are on already")
+        for wrong in ({}, {"system": "x", "on": True}, {"system": "mic"}, {"system": "mic", "on": True, "where": "x"}):
+            with self.assertRaises(ToolError):
+                self.tools.run("set_system_tts", wrong)
 
     def test_times(self):
         when = lambda **arguments: AppTools._when(arguments, NOW)

@@ -1,4 +1,6 @@
 import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
 import StreamerSuite
 
 Item {
@@ -38,13 +40,30 @@ Item {
         y: 18
         spacing: 8
         layoutDirection: Qt.RightToLeft
-        // On every page: spoken alerts of the phone features (not reminders).
+        // On every page: the spoken alerts, with switches for each system (not reminders).
         AppButton {
-            readonly property bool on: !!Backend.mobileMic.state.voice_alerts
+            id: ttsButton
+            readonly property int on: Backend.systemTts.state.on_count || 0
+            objectName: "systemTtsButton"
             implicitHeight: 32
-            kind: on ? "success" : "neutral"
-            label: on ? "System TTS: On" : "System TTS: Off"
-            onClicked: Backend.mobileMic.setToggle("voice_alerts", !on)
+            translate: false
+            kind: on > 0 ? "success" : "neutral"
+            label: "System TTS: " + (on > 0 ? on + "/" + Backend.systemTts.systems.length : Ui.tr("Off")) + " \u25be"
+            // A press outside closes the panel first; that same click must not open it again.
+            property bool wasOpen: false
+            onPressed: wasOpen = ttsPanel.visible
+            onClicked: wasOpen ? ttsPanel.close() : ttsPanel.open()
+            Popup {
+                id: ttsPanel
+                objectName: "systemTtsPanel"
+                x: ttsButton.width - width
+                y: ttsButton.height + 6
+                width: 400
+                padding: 16
+                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+                background: Rectangle { color: Theme.surface; border.color: Theme.border; radius: 10 }
+                contentItem: SystemTtsSwitches {}
+            }
         }
         // Also on every page while a reminder keeps repeating.
         AppButton {

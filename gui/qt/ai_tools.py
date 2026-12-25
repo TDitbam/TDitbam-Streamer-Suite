@@ -13,6 +13,7 @@ from typing import Callable
 import psutil
 
 from core import reminders, shutdown_schedule as sched
+from core.system_tts import SYSTEMS
 from core.thai_time import find_times
 
 from .tray_menu import PAGE_TITLES
@@ -31,14 +32,17 @@ FEATURES = {
                     ("Stop Phone Sound", "Phone sound no longer plays on this PC.")),
     "phone_webcam": (("Start Phone Webcam", "The phone camera opens: your stream may show it."),
                      ("Stop Phone Webcam", "The phone camera closes.")),
-    "system_tts_alerts": (("Turn System TTS alerts on", "You hear when the phone microphone or Screen Share starts, stops or drops."),
-                          ("Turn System TTS alerts off", "You no longer hear when the phone microphone or Screen Share drops.")),
-    "system_tts_into_microphone": (("Send System TTS into the microphone", "Other people in your call or stream hear the alerts too."),
-                                   ("Keep System TTS out of the microphone", "Only you hear the alerts.")),
     "speak_reminders": (("Speak reminders", "Reminders are said out loud."),
                         ("Stop speaking reminders", "Reminders only show a silent notification.")),
     "hourly_ram_cleanup": (("Turn hourly RAM cleanup on", "A game may stutter for a moment each time. Windows may ask for administrator rights."),
                            ("Turn hourly RAM cleanup off", "Windows may ask for administrator rights.")),
+}
+# where: ((on, warning), (off, warning)); the system's name is put behind it
+SYSTEM_TTS = {
+    "alerts": (("Turn System TTS alerts on", "You hear when it starts, stops or has a problem."),
+               ("Turn System TTS alerts off", "You no longer hear when it stops or has a problem.")),
+    "microphone": (("Send System TTS into the microphone", "Other people in your call or stream hear the alerts too."),
+                   ("Keep System TTS out of the microphone", "Only you hear the alerts.")),
 }
 REPEATS = {"once": sched.ONCE, "daily": sched.DAILY, "weekly": sched.WEEKLY}
 
@@ -90,6 +94,9 @@ _WHEN = {
 TOOLS = [
     _tool("get_status", "What is on or running, reminders with their numbers, shutdown times, shortcuts, CPU and RAM use."),
     _tool("set_feature", "Turn one feature on or off, for example start or stop Screen Share.", ("feature", "on"), feature=_choice(FEATURES), on={"type": "boolean"}),
+    _tool("set_system_tts", "Spoken alerts (System TTS) of one system, or of all. It does not start or stop the system itself.",
+          ("system", "on"), system=_choice(("all", *SYSTEMS)), on={"type": "boolean"},
+          where=_choice(SYSTEM_TTS, "alerts: speak them or not (default). microphone: also send them into the microphone or not")),
     _tool("start_phone_microphone", "Connect the phone over USB or Wi-Fi and start its microphone.", ("connection",),
           connection=_choice(("usb", "wifi"))),
     _tool("open_page", "Show a page of the program.", ("page",), page=_choice(page for page, _title in PAGE_TITLES)),
@@ -151,9 +158,6 @@ class AppTools:
             "screen_share": (share.screen_active, lambda on: share.start() if on else share.stop()),
             "phone_sound": (share.sound_active, lambda on: share.startSound() if on else share.stopSound()),
             "phone_webcam": (mic.camera_active, lambda on: mic.startCamera() if on else mic.stopCamera()),
-            "system_tts_alerts": (phone.settings.voice_alerts, lambda on: mic.setToggle("voice_alerts", on)),
-            "system_tts_into_microphone": (settings["system_tts_to_mic"],
-                                           lambda on: self._page("settings").set("system_tts_to_mic", on)),
             "speak_reminders": (self._page("reminders").get("speak"), lambda on: self._page("reminders").setVoice("speak", on)),
             "hourly_ram_cleanup": (settings["ram_cleanup"], lambda on: self._page("ramcleanup").setEnabled(on)),
         }
@@ -164,9 +168,10 @@ class AppTools:
                 for number, row in enumerate(page.get("items") or (), 1)]
 
     def _get_status(self, _arguments):
-        memory = psutil.virtual_memory()
+        memory, tts = psutil.virtual_memory(), self.app.system_tts
         return None, {
             "features": {name: "on" if on else "off" for name, (on, _turn) in self._switches().items()},
+            "system_tts": {key: ("on, also into the microphone" if tts.to_mic(key) else "on") if tts.on(key) else "off" for key in SYSTEMS},
             "reminders": self._rows(self._page("reminders")),
             "reminding_now": self._page("reminders").get("ringing") or "",
             "shutdown_times": self._rows(self._page("shutdowntimer")),
@@ -176,14 +181,42 @@ class AppTools:
         }
 
     # ---------------------------------------------------------- features
-    def _set_feature(self, arguments):
-        feature, on = arguments.get("feature"), arguments.get("on")
-        if feature not in FEATURES:
-            raise ToolError("feature must be one of: " + ", ".join(FEATURES))
+    @staticmethod
+    def _on_or_off(on):
         if isinstance(on, str):
             on = {"true": True, "on": True, "false": False, "off": False}.get(on.strip().lower())
         if not isinstance(on, bool):
             raise ToolError("on must be true or false")
+        return on
+
+    def _set_system_tts(self, arguments):
+        system, where, on = arguments.get("system"), arguments.get("where") or "alerts", self._on_or_off(arguments.get("on"))
+        if system != "all" and system not in SYSTEMS:
+            raise ToolError("system must be one of: all, " + ", ".join(SYSTEMS))
+        if where not in SYSTEM_TTS:
+            raise ToolError("where must be one of: " + ", ".join(SYSTEM_TTS))
+        tts, to_mic = self.app.system_tts, where == "microphone"
+        state = f"System TTS {where} of {system}: {'on' if on else 'off'}"
+        if all((tts.to_mic if to_mic else tts.on)(key) == on for key in (SYSTEMS if system == "all" else (system,))):
+            return None, f"{state} already; nothing changed."
+        action, warning = SYSTEM_TTS[where][0 if on else 1]
+        action = f"{self.app.tr(action)}: {self.app.tr(SYSTEMS.get(system, 'All systems'))}"
+
+        def run():
+            page = self._page("systemtts")
+            if system == "all":
+                (page.setAllMic if to_mic else page.setAll)(on)
+            else:
+                (page.setMic if to_mic else page.setOn)(system, on)
+            return action, f"{state}."
+
+        return Confirm(action, warning, run)
+
+    def _set_feature(self, arguments):
+        feature, on = arguments.get("feature"), arguments.get("on")
+        if feature not in FEATURES:
+            raise ToolError("feature must be one of: " + ", ".join(FEATURES))
+        on = self._on_or_off(on)
         is_on, turn = self._switches()[feature]
         if bool(is_on) == on:
             return None, f"{feature} was already {'on' if on else 'off'}; nothing changed."

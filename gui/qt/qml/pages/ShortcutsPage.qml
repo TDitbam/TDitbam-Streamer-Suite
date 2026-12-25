@@ -38,7 +38,7 @@ Item {
             // ------------------------------------------------ the buttons
             Card {
                 width: parent.width
-                SectionHeading { title: "My Shortcuts"; subtitle: "Click a shortcut to run it." }
+                SectionHeading { title: "My Shortcuts"; subtitle: "Click a shortcut or press its keyboard keys to run it." }
                 Note {
                     visible: page.items.length === 0
                     text: Ui.tr("No shortcuts yet. Add one below.")
@@ -76,7 +76,11 @@ Item {
                                     spacing: 6
                                     Text { text: page.kindLabel(modelData.kind); color: page.kindColor(modelData.kind); font.pixelSize: Theme.smallSize; font.bold: true }
                                     Text { Layout.fillWidth: true; text: modelData.kind === "action" ? form.actionLabel(modelData.target) : modelData.target; color: Theme.muted; font.pixelSize: Theme.smallSize; elide: Text.ElideMiddle }
+                                    Text { visible: !!modelData.hotkey; text: "⌨ " + modelData.hotkey; font.pixelSize: Theme.smallSize; font.bold: true
+                                           color: modelData.hotkey_refused ? Theme.danger : Theme.text }
                                 }
+                                Note { Layout.fillWidth: true; visible: !!modelData.hotkey_refused; style: "danger"
+                                       text: Ui.tr("Another program uses these keys. Choose others with Edit.") }
                                 RowLayout {
                                     Layout.fillWidth: true
                                     spacing: 4

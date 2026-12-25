@@ -283,7 +283,6 @@ Item {
                         Bold { label: "USB first, Wi-Fi backup" }
                         AppCheckBox { label: "Wi-Fi backup when USB is unplugged"; checked: !!page.s.wifi_failover
                                       onToggled: page.mm.setFailover(checked) }
-                        Toggle { key: "voice_alerts"; label: "Voice alerts (gTTS)" }
                         Note { text: Ui.tr("USB is always used first. With Wi-Fi backup on, the phone stays reachable over Wi-Fi "
                                            + "(ADB TCP/IP is turned on over USB before the microphone or Screen Share starts): when the cable is pulled the "
                                            + "microphone, Screen Share and Phone Webcam move to Wi-Fi at once, and back to USB when it "

@@ -11,6 +11,8 @@ import time
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QMenu
 
+from core.system_tts import SYSTEMS
+
 # Same order and titles as the sidebar (Main.qml).
 PAGE_TITLES = (
     ("dashboard", "Dashboard"), ("chat", "Bot Live Chat"), ("optimizer", "Optimizer"),
@@ -65,10 +67,8 @@ class TrayMenu(QObject):
         self._toggle(lambda: mic.camera_active, lambda: mic.stopCamera() if mic.camera_active else mic.startCamera(),
                      "Start Phone Webcam", "Stop Phone Webcam")
         self.menu.addSeparator()
-        self._alerts = self._add(self.menu, "System TTS alerts", mic.toggleVoiceAlerts)
-        self._alerts.setCheckable(True)
-        self._system_tts = self._add(self.menu, "Send System TTS into the microphone", pages["settings"].toggleSystemTts)
-        self._system_tts.setCheckable(True)
+        self._alerts = self._system_tts_menu("System TTS alerts", False)
+        self._alerts_to_mic = self._system_tts_menu("Send System TTS into the microphone", True)
         # Always there and greyed out: entries must not come and go.
         self._reminder = self._add(self.menu, "Got it, stop reminding", pages["reminders"].acknowledge)
         self._shortcuts = self._submenu("Shortcuts")
@@ -101,6 +101,14 @@ class TrayMenu(QObject):
         menu = self.menu.addMenu("")
         self._texts.append((menu.menuAction(), text))
         return menu
+
+    def _system_tts_menu(self, title, to_mic):
+        """Submenu with a check mark for each system."""
+        menu, tts, entries = self._submenu(title), self.backend.controllers["systemtts"], {}
+        for key, system in SYSTEMS.items():
+            entries[key] = self._add(menu, system, lambda key=key: tts.toggle(key, to_mic))
+            entries[key].setCheckable(True)
+        return entries
 
     def _toggle(self, is_on, run, start, stop):
         action = self.menu.addAction("")
@@ -139,8 +147,9 @@ class TrayMenu(QObject):
         for action, is_on, start, stop in self._toggles:
             action.setText(label(stop if is_on() else start))
         self._reminder.setEnabled(bool(backend.controllers["reminders"].get("ringing")))
-        self._alerts.setChecked(bool(backend.mobile_mic.settings.voice_alerts))
-        self._system_tts.setChecked(bool(backend.app_settings["system_tts_to_mic"]))
+        for key in SYSTEMS:
+            self._alerts[key].setChecked(backend.system_tts.on(key))
+            self._alerts_to_mic[key].setChecked(backend.system_tts.to_mic(key))
 
         timer = backend.controllers["shutdowntimer"]
         timer.refresh()

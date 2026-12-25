@@ -5,11 +5,12 @@ import os
 import subprocess
 import sys
 
-from PySide6.QtCore import Slot
+from PySide6.QtCore import Qt, Slot
 from PySide6.QtGui import QGuiApplication
 
-from core import shortcuts
+from core import hotkeys, shortcuts
 from core.app_logger import get_logger
+from core.system_tts import SYSTEMS
 
 from ..base import StateObject, plain
 
@@ -21,8 +22,10 @@ ACTION_LABELS = {
     "mic_stop": "Phone Mic: stop",
     "chat_toggle": "Start / stop Bot Live Chat",
     "optimizer_toggle": "Start / stop Optimizer",
-    "system_tts_toggle": "Turn System TTS into the microphone on / off",
-    "system_tts_mute": "Turn System TTS alerts on / off",
+    "system_tts_toggle": "All System TTS into the microphone on / off",
+    "system_tts_mute": "All System TTS alerts on / off",
+    **{"system_tts_" + key: f"System TTS alerts on / off: {title}" for key, title in SYSTEMS.items()},
+    **{f"system_tts_{key}_mic": f"System TTS into the microphone on / off: {title}" for key, title in SYSTEMS.items()},
 }
 
 
@@ -36,13 +39,16 @@ def cli_prefix():
 
 
 class ShortcutsController(StateObject):
-    def __init__(self, app, path=None, runner=shortcuts.run):
+    def __init__(self, app, path=None, runner=shortcuts.run, listener=None):
         super().__init__(app)
         self.app = app
         self.logger = get_logger("Shortcuts")
         self._path = path
         self._runner = runner
         self._items = shortcuts.load(path)
+        self._listener = listener or hotkeys.HotkeyListener(
+            lambda shortcut_id: app.call_in_ui(lambda: self.run_by_key(shortcut_id)))
+        self._keys, self._refused, self._capturing = {}, set(), False
         self.update_state(kinds=list(shortcuts.KINDS), picked_path="", picked_folder="")
         self._publish()
         self.apply_language()
@@ -63,12 +69,13 @@ class ShortcutsController(StateObject):
         if dashboard is not None:
             actions["chat_toggle"] = dashboard.toggleTts
             actions["optimizer_toggle"] = dashboard.toggleOptimizer
-        settings = self.app.controllers.get("settings")
-        if settings is not None:
-            actions["system_tts_toggle"] = settings.toggleSystemTts
-        phone = self.app.controllers.get("mobilemic")
-        if phone is not None:
-            actions["system_tts_mute"] = phone.toggleVoiceAlerts
+        tts = self.app.controllers.get("systemtts")
+        if tts is not None:
+            actions["system_tts_toggle"] = lambda: tts.toggle("", True)
+            actions["system_tts_mute"] = lambda: tts.toggle("")
+            for key in SYSTEMS:
+                actions["system_tts_" + key] = lambda key=key: tts.toggle(key)
+                actions[f"system_tts_{key}_mic"] = lambda key=key: tts.toggle(key, True)
         return actions
 
     @Slot(str)
@@ -83,8 +90,49 @@ class ShortcutsController(StateObject):
     def _command(self, entry):
         return subprocess.list2cmdline(cli_prefix() + ["--shortcut", entry["name"]])
 
+    # ------------------------------------------------------------ keyboard
+    def _register_keys(self):
+        wanted = {} if self._capturing else {entry["id"]: entry["hotkey"] for entry in self._items if entry["hotkey"]}
+        if wanted == self._keys:
+            return
+        self._keys, refused = wanted, self._listener.set(wanted)
+        if self._capturing:
+            return  # keep showing what was refused before
+        for entry in self._items:
+            if entry["id"] in refused - self._refused:
+                self.logger.warning(f"{entry['hotkey']} is used by another program: {entry['name']}")
+        self._refused = refused
+
+    @Slot(bool)
+    def setCapturing(self, on):
+        """The form reads keys: release ours, so that they can be pressed there."""
+        self._capturing = on
+        self._publish()
+
+    @Slot(int, int, int, result="QVariantMap")
+    def readKeys(self, key, modifiers, scan_code):
+        """The pressed combination; both texts are empty while only Ctrl, Alt... is down."""
+        name = hotkeys.key_name(scan_code) if scan_code else chr(key) if 0x30 <= key <= 0x5A else ""
+        if not name:
+            waiting = key in (Qt.Key_Control, Qt.Key_Alt, Qt.Key_AltGr, Qt.Key_Shift, Qt.Key_Meta)
+            return {"hotkey": "", "error": "" if waiting else self.app.tr("This key cannot be used.")}
+        held = [text for text, flag in (("Ctrl", Qt.ControlModifier), ("Alt", Qt.AltModifier), ("Shift", Qt.ShiftModifier),
+                                        ("Win", Qt.MetaModifier)) if modifiers & flag.value]
+        hotkey = hotkeys.tidy("+".join([*held, name]))
+        error = hotkeys.problem(hotkey)
+        return {"hotkey": "" if error else hotkey, "error": self.app.tr(error)}
+
+    def run_by_key(self, shortcut_id):
+        if not self._capturing:
+            self.run(shortcut_id)
+
+    def shutdown(self):
+        self._listener.stop()
+
     def _publish(self):
-        items = [dict(entry, command=self._command(entry)) for entry in self._items]
+        self._register_keys()
+        items = [dict(entry, command=self._command(entry), hotkey_refused=entry["id"] in self._refused)
+                 for entry in self._items]
         self.update_state(items=items, count=len(items),
                           list_command=subprocess.list2cmdline(cli_prefix() + ["--list-shortcuts"]))
 
@@ -114,6 +162,13 @@ class ShortcutsController(StateObject):
         clash = shortcuts.find(self._items, entry["name"])
         if clash is not None and clash["id"] != data.get("id"):
             return self.app.tr("A shortcut with this name already exists")
+        if entry["hotkey"]:
+            error = hotkeys.problem(entry["hotkey"])
+            if error:
+                return self.app.tr(error)
+            for other in self._items:
+                if other["hotkey"] == entry["hotkey"] and other["id"] != data.get("id"):
+                    return f"{self.app.tr('Another shortcut already has these keys:')} {other['name']}"
         index = self._index(data.get("id") or "")
         if index >= 0:
             self._items[index] = entry
@@ -168,6 +223,7 @@ class ShortcutsController(StateObject):
         def failed(error):
             self.logger.error(f"Shortcut failed: {error}")
             self.app.inform("Shortcuts", str(error), kind="error")
+            self.app.notify_windows("Shortcuts", f"{entry['name']}: {error}")  # the window may be hidden
 
         self.logger.info(f"Running shortcut: {entry['name']}")
         if entry["kind"] == "action":

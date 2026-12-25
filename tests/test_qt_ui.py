@@ -511,39 +511,55 @@ class WindowsScriptTests(unittest.TestCase):
 
 @unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
 class SystemTtsSettingTests(unittest.TestCase):
-    def test_switch_is_saved_at_once_without_other_pending_switches(self):
+    def test_each_system_has_its_own_switches(self):
         import configparser
-        from gui.qt import backend
+        from core.system_tts import SYSTEMS, Switches
+        from gui.qt.controllers import system_tts
 
         qt_app()
         app = mock.Mock()
         app.tr = lambda text: text
         app.config = configparser.ConfigParser()
-        app.app_settings = dict(backend.APP_SETTING_DEFAULTS)
+        app.system_tts = Switches(app.config)
 
         class Host(QObject):
             def __getattr__(self, name):
                 return getattr(app, name)
 
-        app.save_app_setting = lambda key: backend.AppBackend.save_app_setting(app, key)
         host = Host()
-        page = backend.SettingsController(host)
-        self.assertFalse(app.app_settings["system_tts_to_mic"], "off unless chosen")
-        page.set("start_minimized", True)
-        with mock.patch.object(backend.cable_output, "find_cable", return_value=1):
-            page.set("system_tts_to_mic", True)
-        self.assertEqual(dict(app.config["settings"]), {"system_tts_to_mic": "True"})
+        page = system_tts.SystemTtsController(host)
+        self.assertEqual([page.get(key) for key in SYSTEMS], [True] * 5)
+        page.setOn("share", False)
+        self.assertEqual([key for key in SYSTEMS if not page.get(key)], ["share"], "only this one")
+        self.assertEqual(page.get("on_count"), 4)
         app.write_config.assert_called_once()
-        app.inform.assert_not_called()
-        with mock.patch.object(backend.cable_output, "find_cable", return_value=None):
-            page.set("system_tts_to_mic", False)
-            app.inform.assert_not_called()
-            page.set("system_tts_to_mic", True)
-        app.inform.assert_called_once()
-        page.toggleSystemTts()
-        self.assertEqual(dict(app.config["settings"]), {"system_tts_to_mic": "False"})
-        self.assertFalse(page.get("system_tts_to_mic"))
-        app.notify_windows.assert_called_once_with("System TTS", "System TTS now plays on the speakers only")
+        with mock.patch.object(system_tts.cable_output, "find_cable", return_value=None):
+            page.setMic("mic", True)
+            app.inform.assert_called_once()
+            page.setMic("mic", False)
+            app.inform.assert_called_once()
+        with mock.patch.object(system_tts.cable_output, "find_cable", return_value=1):
+            page.setMic("camera", True)
+        self.assertEqual([key for key in SYSTEMS if page.get(key + "_mic")], ["camera"])
+        again = Switches(app.config, alerts=False, to_mic=True)  # the old switches no longer count
+        self.assertEqual((again.on("mic"), again.on("share"), again.to_mic("mic"), again.to_mic("camera")), (True, False, False, True))
+        page.toggle("share")
+        app.notify_windows.assert_called_with("System TTS", "Screen Share: System TTS is on")
+        page.toggle("")
+        self.assertEqual(page.get("on_count"), 0)
+        page.toggle("")
+        self.assertEqual(page.get("on_count"), 5)
+
+    def test_old_shared_switches_are_the_start(self):
+        import configparser
+        from core.mobile_mic.voice_alerts import PHRASES
+        from core.system_tts import SYSTEMS, Switches, system_of
+
+        old = Switches(configparser.ConfigParser(), alerts=False, to_mic=True)
+        self.assertEqual({(old.on(key), old.to_mic(key)) for key in SYSTEMS}, {(False, True)})
+        self.assertEqual({system_of(phrase) for phrase in PHRASES}, set(SYSTEMS))
+        self.assertEqual([system_of(p) for p in ("usb_lost_wifi", "phone_lost", "mic_error", "share_started")],
+                         ["connection", "connection", "mic", "share"])
 
     def test_folded_menu_is_remembered(self):
         import configparser
@@ -563,22 +579,6 @@ class SystemTtsSettingTests(unittest.TestCase):
         folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "gui", "qt", "qml", "images", "nav")
         for name in (*PAGES, "donate", "fold", "unfold"):
             self.assertTrue(os.path.isfile(os.path.join(folder, name + ".png")), name)
-
-    def test_alerts_toggle_saves_the_shared_setting(self):
-        from core.mobile_mic.settings import DEFAULTS
-        from gui.qt.controllers.mobile_mic import MobileMicPageController
-
-        page = mock.Mock()
-        page.app.tr = lambda text: text
-        page.controller.settings = DEFAULTS
-        page.setToggle = lambda key, value: MobileMicPageController.setToggle(page, key, value)
-        page._commit = lambda settings: setattr(page.controller, "settings", settings)
-        MobileMicPageController.toggleVoiceAlerts(page)
-        self.assertFalse(page.controller.settings.voice_alerts)
-        page.update_state.assert_called_once_with({"voice_alerts": False})
-        page.app.notify_windows.assert_called_once_with("System TTS", "System TTS is off")
-        MobileMicPageController.toggleVoiceAlerts(page)
-        self.assertTrue(page.controller.settings.voice_alerts)
 
 
 if __name__ == "__main__":

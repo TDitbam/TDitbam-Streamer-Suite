@@ -1,3 +1,4 @@
+import configparser
 import os
 import re
 import unittest
@@ -11,6 +12,7 @@ try:
 except ImportError:
     raise unittest.SkipTest("PySide6 is not installed")
 
+from core.system_tts import SYSTEMS, Switches
 from gui.qt.backend import PAGES, translate
 from gui.qt.tray_menu import PAGE_TITLES, TrayMenu
 
@@ -25,10 +27,10 @@ class FakeBackend(QObject):
         super().__init__()
         self.language = "en"
         self.ui_active = False
-        self.app_settings = {"system_tts_to_mic": False}
+        self.app_settings = {}
+        self.system_tts = Switches(configparser.ConfigParser())
         self.mobile_mic = mock.Mock()
         self.mobile_mic.is_mic_active.return_value = False
-        self.mobile_mic.settings.voice_alerts = True
         self.showPage, self.requestExit = mock.Mock(), mock.Mock()
         share = mock.Mock(screen_active=False, sound_active=False)
         self.items = [{"id": "a1", "name": "Tom & Co"}]
@@ -40,6 +42,7 @@ class FakeBackend(QObject):
             "dashboard": mock.Mock(chat=SimpleNamespace(running=False), optimizer=SimpleNamespace(running=True)),
             "mobilemic": mock.Mock(camera_active=False), "screenshare": share, "shortcuts": shortcuts,
             "reminders": mock.Mock(**{"get.return_value": ""}), "shutdowntimer": timer, "settings": mock.Mock(),
+            "systemtts": mock.Mock(),
         }
 
     def tr(self, text):
@@ -79,12 +82,17 @@ class TrayMenuTests(unittest.TestCase):
         self.restore.assert_not_called()
 
     def test_system_tts_alerts_on_off(self):
-        self.assertTrue(self.tray._alerts.isChecked())
-        self.click("System TTS alerts")
-        self.backend.controllers["mobilemic"].toggleVoiceAlerts.assert_called_once()
-        self.backend.mobile_mic.settings.voice_alerts = False
+        checked = lambda entries: [key for key, action in entries.items() if action.isChecked()]
+        self.assertEqual((checked(self.tray._alerts), checked(self.tray._alerts_to_mic)), (list(SYSTEMS), []))
+        self.tray._alerts["share"].trigger()
+        self.tray._alerts_to_mic["mic"].trigger()
+        self.assertEqual(self.backend.controllers["systemtts"].toggle.call_args_list,
+                         [mock.call("share", False), mock.call("mic", True)])
+        self.backend.system_tts.set(False, ["share"])
+        self.backend.system_tts.set(True, ["mic"], to_mic=True)
         self.tray.refresh()
-        self.assertFalse(self.tray._alerts.isChecked())
+        self.assertEqual((checked(self.tray._alerts), checked(self.tray._alerts_to_mic)),
+                         ([key for key in SYSTEMS if key != "share"], ["mic"]))
 
     def test_reminder_can_be_stopped_while_it_repeats(self):
         reminders = self.backend.controllers["reminders"]

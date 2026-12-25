@@ -1,7 +1,7 @@
 """Reminders page: up to 20 texts, spoken by System TTS at their time.
 
-Their voice has its own switches, so turning System TTS off (page header,
-Dashboard, shortcut, tray) never silences a reminder.
+Their voice has its own switches, so the System TTS switches of the
+other systems (page header, Dashboard, shortcut, tray) never silences a reminder.
 """
 
 import os
@@ -35,8 +35,8 @@ class RemindersController(TimeListController):
         super().__init__(app)
         self.update_state(ringing="")
         self.voice = voice or VoiceAlerts(
-            os.path.join(get_app_dir(), "voice_alerts"), enabled=lambda: self._book.speak,
-            log=lambda level, message: getattr(self.logger, level)(message), to_mic=lambda: self._book.to_mic)
+            os.path.join(get_app_dir(), "voice_alerts"), enabled=lambda _text: self._book.speak,
+            log=lambda level, message: getattr(self.logger, level)(message), to_mic=lambda _text: self._book.to_mic)
         self._clock = reminders.ReminderClock()
         self._ringing = []
         self._timer = QTimer(self)

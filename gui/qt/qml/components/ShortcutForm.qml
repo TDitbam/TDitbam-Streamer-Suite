@@ -40,6 +40,8 @@ Column {
         argsField.text = ""
         folderField.text = ""
         showWindow.checked = true
+        hotkeyField.hotkey = ""
+        hotkeyField.error = ""
         form.sc.clearPicked()
     }
     function edit(entry) {
@@ -56,6 +58,8 @@ Column {
         argsField.text = entry.args || ""
         folderField.text = entry.workdir || ""
         showWindow.checked = entry.show_window !== false
+        hotkeyField.hotkey = entry.hotkey || ""
+        hotkeyField.error = ""
     }
     function submit() {
         var name = nameField.text
@@ -64,7 +68,8 @@ Column {
         var error = form.sc.save({
             id: editId, kind: kind, name: name,
             target: kind === "action" ? action : targetField.text,
-            args: argsField.text, workdir: folderField.text, show_window: showWindow.checked
+            args: argsField.text, workdir: folderField.text, show_window: showWindow.checked,
+            hotkey: hotkeyField.hotkey
         })
         if (error) {
             formError = error
@@ -167,6 +172,9 @@ Column {
             AppButton { kind: "neutral"; label: "Browse..."; onClicked: form.sc.browseFolder() }
         }
 
+        Text { text: Ui.tr("Keyboard keys:"); color: Theme.muted; font.pixelSize: Theme.smallSize }
+        HotkeyField { id: hotkeyField; Layout.fillWidth: true; sc: form.sc }
+
         Item { visible: form.kind === "command"; width: 1; height: 1 }
         AppCheckBox {
             id: showWindow
@@ -175,6 +183,9 @@ Column {
             label: "Show the command window (keeps it open to read the result)"
         }
     }
+    Note { visible: hotkeyField.error !== ""; style: "danger"; text: hotkeyField.error }
+    Note { visible: hotkeyField.hotkey !== "" || hotkeyField.capturing
+           text: Ui.tr("The keys work in every program and game while Streamer Suite is open, also in the tray. Other programs no longer get this combination.") }
     Note { visible: form.kind === "action"; text: Ui.tr("Actions run inside the Streamer Suite window (not from cmd).") }
     Note { visible: form.formError !== ""; style: "danger"; text: form.formError }
     RowLayout {

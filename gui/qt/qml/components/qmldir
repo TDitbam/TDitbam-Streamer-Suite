@@ -11,6 +11,7 @@ AppComboBox 1.0 AppComboBox.qml
 AppSlider 1.0 AppSlider.qml
 AppTabBar 1.0 AppTabBar.qml
 Badge 1.0 Badge.qml
+HotkeyField 1.0 HotkeyField.qml
 InfoGrid 1.0 InfoGrid.qml
 LogView 1.0 LogView.qml
 Note 1.0 Note.qml
@@ -19,4 +20,5 @@ LineGraph 1.0 LineGraph.qml
 NavButton 1.0 NavButton.qml
 ScrollPage 1.0 ScrollPage.qml
 ShortcutForm 1.0 ShortcutForm.qml
+SystemTtsSwitches 1.0 SystemTtsSwitches.qml
 TimeList 1.0 TimeList.qml

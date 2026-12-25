@@ -1107,3 +1107,39 @@ THAI.update({
     'Send reminders into the microphone': 'ให้เตือนความจำเข้าไมค์',
     'Reminders work while Streamer Suite is open, also in the tray. A Windows notification appears too, unless Windows Notifications is off in App Settings.': 'เตือนความจำทำงานขณะเปิด Streamer Suite ไว้ รวมถึงตอนย่ออยู่ข้างนาฬิกา และมีข้อความแจ้งเตือนของ Windows ด้วย ยกเว้นปิดไว้ในตั้งค่าแอป',
 })
+
+# 3.12.9: System TTS switches of each system
+THAI.update({
+    'Phone connection': 'การเชื่อมต่อมือถือ',
+    'Phone Sound': 'เสียงมือถือ',
+    'All systems': 'ทุกระบบ',
+    ': on': ': เปิด',
+    ': off': ': ปิด',
+    'Alert voice': 'เสียงแจ้งเตือน',
+    'Into the mic': 'เข้าไมค์',
+    'Turn all alerts on': 'เปิดเสียงทั้งหมด',
+    'Turn all alerts off': 'ปิดเสียงทั้งหมด',
+    'All System TTS alerts on / off': 'เปิด/ปิดเสียงแจ้งเตือน System TTS ทุกระบบ',
+    'All System TTS into the microphone on / off': 'เปิด/ปิดให้ System TTS ทุกระบบเข้าไมค์',
+    'You hear when it starts, stops or has a problem.': 'จะมีเสียงบอกเมื่อเริ่ม หยุด หรือมีปัญหา',
+    'You no longer hear when it stops or has a problem.': 'จะไม่มีเสียงบอกเมื่อหยุดหรือมีปัญหา',
+    'Each system has its own switches, saved at once. Alert voice: spoken on the speakers. Into the mic: also spoken into CABLE Input, so apps that use CABLE Output as the microphone hear it. Needs VB-CABLE. Bot Live Chat and Reminders have switches of their own.': 'แต่ละระบบมีสวิตช์ของตัวเองและบันทึกทันที เสียงแจ้งเตือน: พูดออกลำโพง เข้าไมค์: พูดเข้า CABLE Input ด้วย โปรแกรมที่ใช้ CABLE Output เป็นไมค์จะได้ยิน ต้องมี VB-CABLE ส่วนบอทอ่านแชทและเตือนความจำมีสวิตช์ของตัวเอง',
+})
+for _title in ('Phone connection', 'Mobile Microphone', 'Screen Share', 'Phone Sound', 'Phone Webcam'):
+    THAI[f'System TTS alerts on / off: {_title}'] = f'เปิด/ปิดเสียงแจ้งเตือน System TTS: {THAI[_title]}'
+    THAI[f'System TTS into the microphone on / off: {_title}'] = f'เปิด/ปิดให้ System TTS เข้าไมค์: {THAI[_title]}'
+
+# 3.12.9: keyboard keys of shortcuts
+THAI.update({
+    'Keyboard keys:': 'คีย์ลัดบนคีย์บอร์ด:',
+    'Optional: click here, then press the keys': 'ไม่บังคับ: คลิกตรงนี้แล้วกดคีย์ที่ต้องการ',
+    'Press the keys now, for example Ctrl+Alt+1 (Esc: cancel)': 'กดคีย์ได้เลย เช่น Ctrl+Alt+1 (Esc: ยกเลิก)',
+    'Remove key': 'เอาคีย์ออก',
+    'This key cannot be used.': 'ใช้ปุ่มนี้ไม่ได้',
+    'Add Ctrl, Alt or Win: this key alone is needed for typing. F1-F24 also work alone.': 'ต้องกดร่วมกับ Ctrl, Alt หรือ Win เพราะปุ่มนี้ใช้พิมพ์ ส่วน F1-F24 กดเดี่ยวๆ ได้',
+    'Every program uses this key combination. Choose another one.': 'ทุกโปรแกรมใช้คีย์ชุดนี้อยู่ กรุณาเลือกคีย์อื่น',
+    'Another shortcut already has these keys:': 'มีทางลัดอื่นใช้คีย์นี้แล้ว:',
+    'Another program uses these keys. Choose others with Edit.': 'โปรแกรมอื่นใช้คีย์นี้อยู่ กดแก้ไขเพื่อเลือกคีย์อื่น',
+    'Click a shortcut or press its keyboard keys to run it.': 'คลิกทางลัดหรือกดคีย์ลัดบนคีย์บอร์ดเพื่อเรียกใช้',
+    'The keys work in every program and game while Streamer Suite is open, also in the tray. Other programs no longer get this combination.': 'กดได้จากทุกโปรแกรมและเกมขณะเปิด Streamer Suite ไว้ รวมถึงตอนย่ออยู่ข้างนาฬิกา โปรแกรมอื่นจะไม่ได้รับคีย์ชุดนี้',
+})

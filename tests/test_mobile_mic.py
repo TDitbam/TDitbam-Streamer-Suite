@@ -1708,7 +1708,7 @@ class VoiceAlertTests(unittest.TestCase):
             with open(path, "wb") as handle:
                 handle.write(b"mp3")
 
-        alerts = voice_alerts.VoiceAlerts(self.dir, enabled=lambda: enabled, language=lambda: language,
+        alerts = voice_alerts.VoiceAlerts(self.dir, enabled=lambda _key: enabled, language=lambda: language,
                                           synth=synth, play=lambda path, _stop: self.played.append(path),
                                           clock=lambda: self.now[0])
         return alerts
@@ -1737,7 +1737,7 @@ class VoiceAlertTests(unittest.TestCase):
     def test_turned_off_while_waiting(self):
         alerts = self.make()
         on = [True]
-        alerts._enabled = lambda: on[0]
+        alerts._enabled = lambda _key: on[0]
         alerts._ensure_thread = lambda: None
         self.assertTrue(alerts.say("mic_started"))
         on[0] = False
@@ -1765,7 +1765,7 @@ class VoiceAlertTests(unittest.TestCase):
             def close(self):
                 closed.append(True)
 
-        alerts._to_mic = lambda: on[0]
+        alerts._to_mic = lambda _key: on[0]
         alerts._play_to_mic = lambda path: sent.append(path) or Clip()
         alerts.speak_now("mic_started")
         self.assertEqual((len(sent), len(self.played)), (0, 1), "off: speakers only")
@@ -1778,7 +1778,7 @@ class VoiceAlertTests(unittest.TestCase):
         alerts = self.make()
         logs = []
         alerts._log = lambda level, message: logs.append(level)
-        alerts._to_mic = lambda: True
+        alerts._to_mic = lambda _key: True
         alerts._play_to_mic = mock.Mock(side_effect=RuntimeError("VB-CABLE is not installed"))
         alerts.speak_now("sound_started")
         self.assertEqual((len(self.played), logs), (1, ["warning"]))
