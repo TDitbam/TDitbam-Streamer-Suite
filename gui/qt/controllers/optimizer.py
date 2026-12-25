@@ -7,7 +7,7 @@ import psutil
 from PySide6.QtCore import QObject, Property, QTimer, Slot
 
 from core.app_logger import get_logger
-from optimizer.optimizer_core.cleaner import clean_junk
+from optimizer.optimizer_core.cleanup_run import run_cleanup
 from optimizer.optimizer_core.config_loader import (
     AFFINITY_CHOICES,
     game_affinity_mode,
@@ -41,8 +41,6 @@ class OptimizerController(StateObject):
         self.values = {
             "exclude_core_0": settings.getboolean("exclude_core_0", fallback=True),
             "disable_smt": settings.getboolean("disable_smt", fallback=False),
-            "auto_cleanup": settings.getboolean("auto_cleanup", fallback=False),
-            "cleanup_interval": settings.get("cleanup_interval", "1440"),
         }
         self._running_names = []
         self._process_query = ""
@@ -122,12 +120,11 @@ class OptimizerController(StateObject):
 
     @Slot()
     def save(self):
-        """Same as AppLogic.save_opt_settings (automatic shutdown: shutdown_timer.py)."""
+        """Same as AppLogic.save_opt_settings (automatic shutdown and cleanup have
+        their own controllers)."""
         values = {
             "exclude_core_0": str(self.values["exclude_core_0"]).lower(),
             "disable_smt": str(self.values["disable_smt"]).lower(),
-            "auto_cleanup": str(self.values["auto_cleanup"]).lower(),
-            "cleanup_interval": str(self.values["cleanup_interval"]),
         }
         self.app.opt_config = update_opt_config(lambda latest: latest["Settings"].update(values))
         self.dashboard.update_topology()
@@ -305,11 +302,10 @@ class OptimizerController(StateObject):
             self.values.update(
                 exclude_core_0=settings.getboolean("exclude_core_0", fallback=True),
                 disable_smt=settings.getboolean("disable_smt", fallback=False),
-                auto_cleanup=settings.getboolean("auto_cleanup", fallback=False),
-                cleanup_interval=settings.get("cleanup_interval", "1440"),
             )
-            # Resetting Auto Shutdown also removes a task from the old profile.
+            # This also removes the Windows tasks of the old profile.
             self.app.controllers["shutdowntimer"].config_reset()
+            self.app.controllers["cleanup"].config_reset()
             self.dashboard.update_topology()
             self._publish()
             self.refresh_lists()
@@ -362,13 +358,14 @@ class OptimizerController(StateObject):
             self.cleanup_log.append_lines([self.app.tr("Skipping C:\\Windows\\Temp (needs administrator rights)")])
 
         def work():
-            return clean_junk(log_fn, cancel_event=self.app.shutdown_event, include_system=include_system)
+            return run_cleanup(log_fn, cancel_event=self.app.shutdown_event, include_system=include_system)
 
         def done(result):
             self._cleanup_running = False
             self.update_state(cleanup_running=False)
             if self.app.shutdown_event.is_set():
                 return
+            self.app.controllers["cleanup"].refresh()  # the graphics cache week may start now
             files, bytes_saved = result
             mb = bytes_saved / (1024 * 1024)
             self.cleanup_log.append_lines(["--- Cleanup Finished ---", f"Files deleted: {files}",

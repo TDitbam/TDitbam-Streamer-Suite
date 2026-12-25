@@ -9,11 +9,15 @@ These alerts are the "System TTS" of the App Settings page. They play
 on the speakers; ``to_mic`` also sends them into CABLE Input (VB-CABLE), so
 programs that use CABLE Output as their microphone hear them. ``enabled``
 (the ``voice_alerts`` setting) turns all of them off.
+
+Reminders use a second ``VoiceAlerts`` with switches of their own and speak free
+text (``say_text``).
 """
 
 import hashlib
 import os
 import queue
+import re
 import threading
 import time
 
@@ -41,6 +45,7 @@ PHRASES = {
     "camera_stopped": ("Phone camera stopped", "หยุดกล้องมือถือแล้ว"),
     "camera_error": ("Phone camera error", "กล้องมือถือมีปัญหา"),
 }
+TEXT_CLIP = "reminder"  # file name of free-text clips
 REPEAT_GAP_S = 4.0  # the same alert is not repeated within this time
 
 
@@ -88,6 +93,7 @@ class VoiceAlerts:
         self._queue = queue.Queue()
         self._stop = threading.Event()
         self._last = {}
+        self._synth_lock = threading.Lock()
         self._thread = None
         self.spoken = []  # keys actually played (for tests and diagnostics)
 
@@ -104,7 +110,15 @@ class VoiceAlerts:
             return False
         self._last[key] = now
         self._ensure_thread()
-        self._queue.put(key)
+        self._queue.put((key, False))
+        return True
+
+    def say_text(self, text, force=False):
+        """Queue free text; ``force`` speaks it even while switched off (a test)."""
+        if not text or not (force or self._enabled()):
+            return False
+        self._ensure_thread()
+        self._queue.put((text, force))
         return True
 
     def _ensure_thread(self):
@@ -113,19 +127,37 @@ class VoiceAlerts:
             self._thread.start()
 
     def _path_for(self, key):
-        language = "th" if self._language() == "th" else "en"
-        text = self.text_for(key)
+        if key in PHRASES:
+            name, text, language = key, self.text_for(key), "th" if self._language() == "th" else "en"
+        else:  # free text: the voice follows the letters, not the app language
+            name, text, language = TEXT_CLIP, key, "th" if re.search("[\u0e00-\u0e7f]", key) else "en"
         digest = hashlib.sha1(f"{language}|{text}".encode("utf-8")).hexdigest()[:16]
-        return os.path.join(self.cache_dir, f"{key}-{language}-{digest}.mp3"), text, language
+        return os.path.join(self.cache_dir, f"{name}-{language}-{digest}.mp3"), text, language
+
+    def prepare(self, key):
+        """Generate the clip unless it is cached, so it also plays offline. Returns its path."""
+        path, text, language = self._path_for(key)
+        with self._synth_lock:
+            if not os.path.isfile(path):
+                os.makedirs(self.cache_dir, exist_ok=True)
+                partial = path + ".part"
+                self._synth(text, language, partial)
+                os.replace(partial, path)
+        return path
+
+    def forget_texts(self, keep):
+        """Remove the clips of texts that are no longer in ``keep``."""
+        wanted = {os.path.basename(self._path_for(text)[0]) for text in keep}
+        for name in os.listdir(self.cache_dir) if os.path.isdir(self.cache_dir) else ():
+            if name.startswith(TEXT_CLIP + "-") and name not in wanted:
+                try:
+                    os.remove(os.path.join(self.cache_dir, name))
+                except OSError:
+                    pass  # playing right now
 
     def speak_now(self, key):
         """Generate (if needed) and play one alert on the calling thread."""
-        path, text, language = self._path_for(key)
-        if not os.path.isfile(path):
-            os.makedirs(self.cache_dir, exist_ok=True)
-            partial = path + ".part"
-            self._synth(text, language, partial)
-            os.replace(partial, path)
+        path = self.prepare(key)
         clip = self._start_mic_clip(path) if self._to_mic() else None
         try:
             self._play(path, self._stop)
@@ -147,10 +179,10 @@ class VoiceAlerts:
     def _run(self):
         while not self._stop.is_set():
             try:
-                key = self._queue.get(timeout=0.5)
+                key, forced = self._queue.get(timeout=0.5)
             except queue.Empty:
                 continue
-            if not self._enabled():  # turned off while it waited
+            if not (forced or self._enabled()):  # turned off while it waited
                 continue
             try:
                 self.speak_now(key)

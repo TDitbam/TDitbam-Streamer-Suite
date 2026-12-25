@@ -32,6 +32,7 @@
 - **CPU Stability Engine** ตั้งเพดานความถี่ CPU ผ่าน Windows Power Plan ดูรายละเอียดที่ [docs/cpu-stability.md](./docs/cpu-stability.md)
 - Dashboard แสดง CPU, RAM, GPU และโปรแกรมที่ใช้ทรัพยากรสูงสุด
 - ล้างไฟล์ขยะ, WinGet Manager และตั้งเวลาปิดเครื่อง
+- เตือนความจำด้วยเสียง ตั้งได้สูงสุด 20 อัน
 
 ### 🖥️ หน้าตาโปรแกรม
 - UI แบบ Windows 11 Dark ด้วย **Qt Quick (QML) + PySide6** วาดผ่าน Direct3D 11 ถ้าการ์ดจอใช้ไม่ได้จะเปลี่ยนไปใช้ WARP หรือ Software renderer เอง

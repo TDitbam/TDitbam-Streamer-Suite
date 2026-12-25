@@ -1,8 +1,7 @@
 import time
 import psutil
-from .config_loader import game_affinity_mode, load_config, get_targets, get_paths, update_config
+from .config_loader import game_affinity_mode, load_config, get_targets, get_paths
 from .cpu_topology import split_p_e_cores, calculate_affinity_mask
-from .cleaner import clean_junk
 from ..engine.cache import ProcessStateCache
 from ..engine.enforcer import Enforcer
 from ..engine.registry import ProcessRegistry
@@ -34,14 +33,12 @@ def optimize_processes(stop_event, default_interval, log_callback=None,
         try:
             exclude_core_0 = config["Settings"].getboolean("exclude_core_0", fallback=True)
             disable_smt = config["Settings"].getboolean("disable_smt", fallback=False)
-            auto_cleanup = config["Settings"].getboolean("auto_cleanup", fallback=False)
-            last_cleanup = float(config["Settings"].get("last_cleanup", 0))
             interval = min(
                 300.0,
                 max(1.0, float(config["Settings"].get("interval", default_interval))),
             )
         except (ValueError, TypeError, KeyError):
-            exclude_core_0, disable_smt, auto_cleanup, last_cleanup = True, False, False, 0
+            exclude_core_0, disable_smt = True, False
             interval = default_interval
 
         # Update Topology if settings changed
@@ -56,28 +53,6 @@ def optimize_processes(stop_event, default_interval, log_callback=None,
 
         # Policy Brain
         policy_engine = PolicyEngine(dict(get_targets(config)), list(get_paths(config)))
-
-        # Auto Cleanup
-        current_time = time.time()
-        try:
-            cleanup_interval_min = min(
-                525600.0,
-                max(1.0, float(config["Settings"].get("cleanup_interval", 1440))),
-            )
-        except (ValueError, TypeError, KeyError):
-            cleanup_interval_min = 1440.0
-        cleanup_interval_sec = cleanup_interval_min * 60
-
-        if auto_cleanup and (current_time - last_cleanup > cleanup_interval_sec):
-            _log("[*] Running Scheduled Auto-Cleanup...")
-            clean_junk(log_callback, cancel_event=stop_event)
-            if stop_event and stop_event.is_set():
-                break
-            config = update_config(
-                lambda latest: latest["Settings"].__setitem__(
-                    "last_cleanup", str(current_time)
-                )
-            )
 
         affinity = affinity_provider() if affinity_provider else None
 

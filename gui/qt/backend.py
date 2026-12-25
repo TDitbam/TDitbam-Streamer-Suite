@@ -45,7 +45,7 @@ CREATE_NO_WINDOW = 0x08000000
 
 PAGES = (
     "dashboard", "chat", "optimizer", "windowstools",
-    "mobilemic", "screenshare", "voicemic", "assistant", "shortcuts", "settings",
+    "mobilemic", "screenshare", "voicemic", "assistant", "reminders", "shortcuts", "settings",
 )
 
 # [settings] keys owned by App Settings, with their defaults.
@@ -61,6 +61,10 @@ APP_SETTING_DEFAULTS = {
     "ui_animations": True,
     # Mobile alerts ("System TTS") also go into CABLE Input.
     "system_tts_to_mic": False,
+    # The menu on the left shows icons only.
+    "sidebar_collapsed": False,
+    # Empty the standby memory every hour (a Windows task).
+    "ram_cleanup": False,
 }
 
 
@@ -159,10 +163,13 @@ class AppBackend(QObject):
     optimizer = Property(QObject, _controller("optimizer"), constant=True)
     cpuStability = Property(QObject, _controller("cpustability"), constant=True)
     shutdownTimer = Property(QObject, _controller("shutdowntimer"), constant=True)
+    cleanupSchedule = Property(QObject, _controller("cleanup"), constant=True)
+    ramCleanup = Property(QObject, _controller("ramcleanup"), constant=True)
     windowsTools = Property(QObject, _controller("windowstools"), constant=True)
     mobileMic = Property(QObject, _controller("mobilemic"), constant=True)
     screenShare = Property(QObject, _controller("screenshare"), constant=True)
     shortcuts = Property(QObject, _controller("shortcuts"), constant=True)
+    reminders = Property(QObject, _controller("reminders"), constant=True)
     assistant = Property(QObject, _controller("assistant"), constant=True)
     settings = Property(QObject, _controller("settings"), constant=True)
     del _controller
@@ -294,6 +301,13 @@ class AppBackend(QObject):
     # ---------------------------------------------------- admin on demand
     def is_admin(self):
         return elevation.is_admin()
+
+    def save_app_setting(self, key):
+        """Save one App Settings value without the page's other unsaved switches."""
+        if not self.config.has_section("settings"):
+            self.config.add_section("settings")
+        self.config.set("settings", key, str(self.app_settings[key]))
+        self.write_config()
 
     def ensure_admin(self, feature):
         """Return True when admin rights are available for ``feature``.
@@ -502,15 +516,15 @@ class SettingsController(StateObject):
         self.app.notify_windows("System TTS", self.app.tr(
             "System TTS now goes into the microphone" if on else "System TTS now plays on the speakers only"))
 
+    @Slot()
+    def toggleSidebar(self):
+        self.set("sidebar_collapsed", not self.app.app_settings["sidebar_collapsed"])
+        self.app.save_app_setting("sidebar_collapsed")
+
     def _save_system_tts(self):
-        """Saved at once, without the page's other unsaved switches."""
         app = self.app
-        enabled = app.app_settings["system_tts_to_mic"]
-        if not app.config.has_section("settings"):
-            app.config.add_section("settings")
-        app.config.set("settings", "system_tts_to_mic", str(enabled))
-        app.write_config()
-        if enabled and cable_output.find_cable() is None:
+        app.save_app_setting("system_tts_to_mic")
+        if app.app_settings["system_tts_to_mic"] and cable_output.find_cable() is None:
             app.inform("System TTS", app.tr(
                 "VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Mobile Microphone page."))
 

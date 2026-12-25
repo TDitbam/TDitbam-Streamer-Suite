@@ -1,7 +1,7 @@
 import os
 import platform
 
-def get_junk_paths(include_system=True):
+def get_junk_paths(include_system=True, include_graphics=True):
     paths = []
     if platform.system() == "Windows":
         # System & User Temp
@@ -18,20 +18,20 @@ def get_junk_paths(include_system=True):
             "%LocalAppData%\\AMD\\DXCache",
             "%LocalAppData%\\Intel\\ShaderCache"
         ]
-        for p in gpu_paths:
+        for p in gpu_paths if include_graphics else ():
             expanded = os.path.expandvars(p)
             if os.path.exists(expanded):
                 paths.append(expanded)
     return paths
 
-def clean_junk(progress_callback=None, cancel_event=None, include_system=True):
+def clean_junk(progress_callback=None, cancel_event=None, include_system=True, include_graphics=True):
     def _log(msg):
         if progress_callback: progress_callback(msg)
 
     files_deleted = 0
     bytes_saved = 0
     whitelist = ["steam", "epic", "unity", "unreal", "riot games", "localbackups", "discord", "spotify", "roblox", "minecraft", "hoyoverse"]
-    paths = get_junk_paths(include_system)
+    paths = get_junk_paths(include_system, include_graphics)
     
     for path in paths:
         if cancel_event and cancel_event.is_set():

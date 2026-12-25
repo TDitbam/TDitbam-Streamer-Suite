@@ -15,7 +15,8 @@ from PySide6.QtWidgets import QMenu
 PAGE_TITLES = (
     ("dashboard", "Dashboard"), ("chat", "Bot Live Chat"), ("optimizer", "Optimizer"),
     ("windowstools", "Windows Tools"), ("mobilemic", "Mobile Microphone"), ("screenshare", "Screen Share"),
-    ("voicemic", "Voice to Mic"), ("assistant", "AI Assistant"), ("shortcuts", "Shortcuts"),
+    ("voicemic", "Voice to Mic"), ("assistant", "AI Assistant"), ("reminders", "Reminders"),
+    ("shortcuts", "Shortcuts"),
     ("settings", "App Settings"),
 )
 DIALOG_WINDOW_S = 10.0
@@ -68,6 +69,8 @@ class TrayMenu(QObject):
         self._alerts.setCheckable(True)
         self._system_tts = self._add(self.menu, "Send System TTS into the microphone", pages["settings"].toggleSystemTts)
         self._system_tts.setCheckable(True)
+        # Always there and greyed out: entries must not come and go.
+        self._reminder = self._add(self.menu, "Got it, stop reminding", pages["reminders"].acknowledge)
         self._shortcuts = self._submenu("Shortcuts")
         self._shown_shortcuts = self._shortcut_entries()
         for key, name in self._shown_shortcuts:
@@ -135,6 +138,7 @@ class TrayMenu(QObject):
             action.setText(label(text))
         for action, is_on, start, stop in self._toggles:
             action.setText(label(stop if is_on() else start))
+        self._reminder.setEnabled(bool(backend.controllers["reminders"].get("ringing")))
         self._alerts.setChecked(bool(backend.mobile_mic.settings.voice_alerts))
         self._system_tts.setChecked(bool(backend.app_settings["system_tts_to_mic"]))
 

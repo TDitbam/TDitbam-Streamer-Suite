@@ -39,7 +39,7 @@ class FakeBackend(QObject):
         self.controllers = {
             "dashboard": mock.Mock(chat=SimpleNamespace(running=False), optimizer=SimpleNamespace(running=True)),
             "mobilemic": mock.Mock(camera_active=False), "screenshare": share, "shortcuts": shortcuts,
-            "shutdowntimer": timer, "settings": mock.Mock(),
+            "reminders": mock.Mock(**{"get.return_value": ""}), "shutdowntimer": timer, "settings": mock.Mock(),
         }
 
     def tr(self, text):
@@ -85,6 +85,14 @@ class TrayMenuTests(unittest.TestCase):
         self.backend.mobile_mic.settings.voice_alerts = False
         self.tray.refresh()
         self.assertFalse(self.tray._alerts.isChecked())
+
+    def test_reminder_can_be_stopped_while_it_repeats(self):
+        reminders = self.backend.controllers["reminders"]
+        self.assertFalse(self.tray._reminder.isEnabled())
+        reminders.get.return_value = "drink water"
+        self.tray.refresh()
+        self.click("Got it, stop reminding")
+        reminders.acknowledge.assert_called_once()
 
     def test_shortcuts_and_pages(self):
         self.click("Tom && Co", self.tray._shortcuts)

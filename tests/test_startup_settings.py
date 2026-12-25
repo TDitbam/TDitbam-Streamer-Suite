@@ -98,8 +98,6 @@ class StartupSettingsTests(unittest.TestCase):
         app.tr = lambda text: text
         app.opt_exclude_c0 = BoolValue(False)
         app.opt_disable_smt = BoolValue(True)
-        app.opt_auto_clean = BoolValue(True)
-        app.opt_clean_interval = BoolValue("30")
         app.opt_auto_shutdown = BoolValue(True)
         app.opt_shutdown_time = BoolValue("20:00")
         optimizer_frame = SimpleNamespace(
@@ -112,8 +110,6 @@ class StartupSettingsTests(unittest.TestCase):
         defaults["Settings"] = {
             "exclude_core_0": "true",
             "disable_smt": "false",
-            "auto_cleanup": "false",
-            "cleanup_interval": "1440",
             "auto_shutdown": "false",
             "shutdown_time": "23:59",
         }
@@ -138,8 +134,6 @@ class StartupSettingsTests(unittest.TestCase):
         self.assertIs(defaults, app.opt_config)
         self.assertTrue(app.opt_exclude_c0.get())
         self.assertFalse(app.opt_disable_smt.get())
-        self.assertFalse(app.opt_auto_clean.get())
-        self.assertEqual("1440", app.opt_clean_interval.get())
         self.assertFalse(app.opt_auto_shutdown.get())
         self.assertEqual("23:59", app.opt_shutdown_time.get())
         logic.sync_shutdown_task.assert_called_once_with()

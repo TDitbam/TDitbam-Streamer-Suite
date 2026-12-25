@@ -190,12 +190,6 @@ class App(ctk.CTk):
         self.opt_disable_smt = ctk.BooleanVar(
             value=self.opt_config["Settings"].getboolean("disable_smt", fallback=False)
         )
-        self.opt_auto_clean = ctk.BooleanVar(
-            value=self.opt_config["Settings"].getboolean("auto_cleanup", fallback=False)
-        )
-        self.opt_clean_interval = ctk.StringVar(
-            value=self.opt_config["Settings"].get("cleanup_interval", "1440")
-        )
         
         # Mobile Microphone runs independently of its page so Auto Connect /
         # Auto Start work even when the page has never been opened.

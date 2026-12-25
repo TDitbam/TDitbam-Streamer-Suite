@@ -28,50 +28,8 @@ class CleanupFrame(ctk.CTkFrame):
             controls_text,
             self.app,
             "Cleanup Schedule",
-            "Automatic cleanup uses the interval below while Optimizer is running.",
+            "Set automatic cleanup in the main window (Optimizer > Cleanup).",
         )
-
-        if not hasattr(self.app, "opt_auto_clean"):
-            self.app.opt_auto_clean = ctk.BooleanVar(
-                value=self.app.opt_config["Settings"].getboolean(
-                    "auto_cleanup", fallback=False
-                )
-            )
-        if not hasattr(self.app, "opt_clean_interval"):
-            self.app.opt_clean_interval = ctk.StringVar(
-                value=self.app.opt_config["Settings"].get("cleanup_interval", "1440")
-            )
-        settings = ctk.CTkFrame(controls, fg_color="transparent")
-        settings.pack(fill="x", pady=(12, 0))
-        ctk.CTkSwitch(
-            settings,
-            text="Auto Junk Cleanup",
-            variable=self.app.opt_auto_clean,
-            command=self.app.save_opt_settings,
-            font=self.app.default_font,
-        ).pack(side="left")
-        ctk.CTkLabel(
-            settings,
-            text="Interval (min):",
-            font=self.app.small_font,
-            text_color=COLORS["muted"],
-        ).pack(side="left", padx=(18, 0))
-        self.app.entry_clean_int = ctk.CTkEntry(
-            settings,
-            textvariable=self.app.opt_clean_interval,
-            width=78,
-            height=36,
-            font=self.app.default_font,
-        )
-        self.app.entry_clean_int.pack(side="left", padx=6)
-        ctk.CTkButton(
-            settings,
-            text="Apply",
-            width=74,
-            height=36,
-            command=self.app.save_opt_settings,
-            font=self.app.bold_font,
-        ).pack(side="left")
 
         action_row = ctk.CTkFrame(self, fg_color="transparent")
         action_row.pack(fill="x", padx=PAGE_PAD, pady=(0, 10))
@@ -124,7 +82,6 @@ class CleanupFrame(ctk.CTkFrame):
         self.app.clean_log.pack(fill="both", expand=True, padx=10, pady=(0, 10))
         self.app.clean_log.configure(state="disabled")
 
-        ContextMenu.add_context_menu(self.app.entry_clean_int)
         ContextMenu.add_context_menu(self.app.clean_log)
 
     def clear_output(self):

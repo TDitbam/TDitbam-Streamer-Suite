@@ -130,17 +130,14 @@ class OptimizerRuntimeTests(unittest.TestCase):
         set_game_affinity(config, "mygame.exe", True)
         self.assertEqual(set(), disabled_game_affinities(config))
 
-    def test_pre_stopped_optimizer_does_no_config_or_cleanup_work(self):
+    def test_pre_stopped_optimizer_does_no_config_work(self):
         stop_event = Event()
         stop_event.set()
 
-        with patch.object(optimizer_engine, "load_config") as load_config, patch.object(
-            optimizer_engine, "clean_junk"
-        ) as clean_junk:
+        with patch.object(optimizer_engine, "load_config") as load_config:
             optimizer_engine.optimize_processes(stop_event, 5.0)
 
         load_config.assert_not_called()
-        clean_junk.assert_not_called()
 
     @patch.object(psutil, "HIGH_PRIORITY_CLASS", 128, create=True)
     def test_per_game_rule_wins_over_all_core_profile_and_log_shows_applied_mask(self):

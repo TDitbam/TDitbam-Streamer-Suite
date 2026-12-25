@@ -1,4 +1,5 @@
 import QtQuick
+import StreamerSuite
 
 Item {
     id: header
@@ -36,5 +37,22 @@ Item {
         anchors.rightMargin: Theme.pagePad
         y: 18
         spacing: 8
+        layoutDirection: Qt.RightToLeft
+        // On every page: spoken alerts of the phone features (not reminders).
+        AppButton {
+            readonly property bool on: !!Backend.mobileMic.state.voice_alerts
+            implicitHeight: 32
+            kind: on ? "success" : "neutral"
+            label: on ? "System TTS: On" : "System TTS: Off"
+            onClicked: Backend.mobileMic.setToggle("voice_alerts", !on)
+        }
+        // Also on every page while a reminder keeps repeating.
+        AppButton {
+            visible: !!Backend.reminders.state.ringing
+            implicitHeight: 32
+            kind: "danger"
+            label: "Got it, stop reminding"
+            onClicked: Backend.reminders.acknowledge()
+        }
     }
 }

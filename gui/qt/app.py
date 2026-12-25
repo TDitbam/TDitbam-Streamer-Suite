@@ -40,6 +40,9 @@ from .controllers.optimizer import OptimizerController
 from .controllers.screen_share import ScreenShareController
 from .controllers.shortcuts import ShortcutsController
 from .controllers.assistant import AssistantController
+from .controllers.cleanup_schedule import CleanupScheduleController
+from .controllers.ram_cleanup import RamCleanupController
+from .controllers.reminders import RemindersController
 from .controllers.shutdown_timer import ShutdownTimerController
 from .controllers.windows_tools import WindowsToolsController
 from .backend import SettingsController
@@ -335,8 +338,11 @@ def build_controllers(backend):
         "cpustability": CpuStabilityController(backend, optimizer_service, optimizer),
         "windowstools": WindowsToolsController(backend),
         "shutdowntimer": ShutdownTimerController(backend),
+        "cleanup": CleanupScheduleController(backend),
+        "ramcleanup": RamCleanupController(backend),
         "mobilemic": MobileMicPageController(backend),
         "screenshare": ScreenShareController(backend),
+        "reminders": RemindersController(backend),
         "shortcuts": ShortcutsController(backend),
         "assistant": AssistantController(backend, chat_service),
         "settings": SettingsController(backend),
@@ -347,7 +353,7 @@ def build_controllers(backend):
 
     # Shutdown hooks run in reverse order: pages first, then services.
     backend.add_shutdown_hook(optimizer_service.shutdown)
-    for name in ("dashboard", "cpustability", "windowstools", "mobilemic", "screenshare"):
+    for name in ("dashboard", "cpustability", "windowstools", "mobilemic", "screenshare", "reminders"):
         backend.add_shutdown_hook(controllers[name].shutdown)
     return controllers
 
@@ -451,6 +457,7 @@ def run(engine, instance_guard=None, argv=None):
 
     # Finish a Windows startup change saved before restarting elevated.
     QTimer.singleShot(600, backend.controllers["settings"].finish_pending_startup_task)
+    QTimer.singleShot(700, backend.controllers["cleanup"].migrate)
     if backend.app_settings.get("auto_start_optimizer"):
         QTimer.singleShot(800, backend.optimizer_service.start_automatically)
     if instance_guard is not None:

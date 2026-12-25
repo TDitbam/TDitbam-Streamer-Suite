@@ -172,7 +172,8 @@ ASSISTANT_PROMPT = (
     "Mobile Microphone, Screen Share and Phone Webcam use an Android phone over USB or Wi-Fi with "
     "scrcpy, and VB-CABLE carries the phone mic to other apps. Voice to Mic speaks typed text into "
     "VB-CABLE so Discord or games hear it. Shortcuts are buttons that open websites, programs or "
-    "commands, also from cmd with StreamerSuite.exe --shortcut NAME. AI Assistant is this page. "
+    "commands, also from cmd with StreamerSuite.exe --shortcut NAME. Reminders speaks up to 20 "
+    "texts at chosen times and can repeat them until acknowledged. AI Assistant is this page. "
     "The app does not record, stream or analyse viewers; OBS or similar software does the streaming."
 )
 ASSISTANT_HISTORY = 12      # earlier messages sent back to the model for context
@@ -184,10 +185,15 @@ class Cancelled(Exception):
 
 
 def stream_chat(messages, model=DEFAULT_MODEL, url=DEFAULT_URL, on_text=None, should_stop=None,
-                timeout=120.0):
-    """Ask Ollama and return the whole answer; ``on_text(piece)`` gets it as it arrives."""
+                timeout=120.0, tools=None, calls=None):
+    """Ask Ollama and return the whole answer; ``on_text(piece)`` gets it as it arrives.
+
+    With ``tools`` the model may ask for some of them: they are added to the list ``calls``."""
     body = {"model": model or DEFAULT_MODEL, "stream": True, "think": False, "keep_alive": "30m",
             "options": {"num_predict": ASSISTANT_MAX_TOKENS}, "messages": list(messages)}
+    if tools:
+        body["tools"] = tools
+        body["options"]["temperature"] = 0.1  # orders: the same words should do the same
 
     def open_stream(payload):
         request = urllib.request.Request(normalize_url(url) + "/api/chat",
@@ -225,7 +231,10 @@ def stream_chat(messages, model=DEFAULT_MODEL, url=DEFAULT_URL, on_text=None, sh
                 continue
             if chunk.get("error"):
                 raise LocalAIError(chunk["error"])
-            piece = (chunk.get("message") or {}).get("content", "")
+            message = chunk.get("message") or {}
+            if calls is not None:
+                calls.extend(message.get("tool_calls") or ())
+            piece = message.get("content", "")
             if piece:
                 parts.append(piece)
                 if on_text is not None:
@@ -235,10 +244,11 @@ def stream_chat(messages, model=DEFAULT_MODEL, url=DEFAULT_URL, on_text=None, sh
     return "".join(parts).strip()
 
 
-def assistant_messages(history, question):
-    """System prompt + the last few turns + the new question."""
-    messages = [{"role": "system", "content": ASSISTANT_PROMPT}]
+def assistant_messages(history, question, extra_prompt=""):
+    """System prompt + the last few turns (with the tools used in them) + the new question."""
+    messages = [{"role": "system", "content": ASSISTANT_PROMPT + extra_prompt}]
     for item in list(history)[-ASSISTANT_HISTORY:]:
+        messages.extend(item.get("trace") or ())
         if item.get("role") in ("user", "assistant") and item.get("text"):
             messages.append({"role": item["role"], "content": item["text"]})
     messages.append({"role": "user", "content": question})

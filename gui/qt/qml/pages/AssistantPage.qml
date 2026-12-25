@@ -64,6 +64,17 @@ Item {
                                 enabled: (page.s.messages || []).length > 0 || !!page.s.busy
                                 onClicked: page.ai.clear() }
                 }
+                RowLayout {
+                    width: parent.width
+                    spacing: 18
+                    AppSwitch { label: "Let the AI control the program"; checked: !!page.s.control
+                                onToggled: page.ai.setControl(checked) }
+                    AppSwitch { label: "Skip permission questions"; checked: !!page.s.skip_permission; enabled: !!page.s.control
+                                onToggled: page.ai.setSkipPermission(checked) }
+                    Item { Layout.fillWidth: true }
+                }
+                Note { visible: !!page.s.control && !!page.s.skip_permission; style: "warning"
+                       text: "⚠ " + Ui.tr("Permission questions are off: the AI does what it understood at once.") }
                 Note {
                     text: Ui.tr("Voice:") + " " + page.voiceName() + "  " + Ui.tr("(change it on the Bot Live Chat page)")
                           + (page.s.status ? "   •   " + page.s.status : "")
@@ -86,6 +97,7 @@ Item {
                     color: Theme.muted
                     font.pixelSize: Theme.bodySize
                     text: Ui.tr("Ask a question below. Everything stays on this PC; only the voice provider you chose (for example Edge-TTS or gTTS) needs the internet.")
+                          + (page.s.control ? "\n\n" + Ui.tr("You can also give orders, for example: Remind me to drink water at 3 pm. Turn on the phone microphone over Wi-Fi. What is running now?") : "")
                 }
 
                 ListView {
@@ -100,6 +112,7 @@ Item {
                     delegate: Item {
                         required property var modelData
                         readonly property bool mine: modelData.role === "user"
+                        readonly property bool action: modelData.role === "action"  // what the program did
                         width: ListView.view.width
                         height: bubble.height
                         Rectangle {
@@ -109,7 +122,9 @@ Item {
                             width: Math.min(body.implicitWidth + 24, parent.width * 0.82)
                             height: body.implicitHeight + 18
                             radius: Theme.radiusSmall
-                            color: parent.mine ? Theme.accent : Theme.surfaceAlt
+                            color: parent.mine ? Theme.accent : parent.action ? "transparent" : Theme.surfaceAlt
+                            border.width: parent.action ? 1 : 0
+                            border.color: modelData.ok ? Theme.success : Theme.danger
                             TextEdit {
                                 id: body
                                 x: 12; y: 9
@@ -122,7 +137,7 @@ Item {
                                 selectionColor: Theme.accentHover
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.bodySize
-                                text: modelData.text || (page.s.busy ? "…" : "")
+                                text: (action ? (modelData.ok ? "✓ " : "✕ ") : "") + modelData.text || (page.s.busy ? "…" : "")
                             }
                         }
                     }
@@ -130,6 +145,35 @@ Item {
                 Connections {
                     target: page.ai
                     function onStateChanged() { Qt.callLater(list.positionViewAtEnd) }
+                }
+            }
+
+            // Every action of the AI waits here for the user.
+            Rectangle {
+                visible: !!page.s.permission
+                Layout.fillWidth: true
+                implicitHeight: permission.implicitHeight + 24
+                color: Theme.surface
+                radius: Theme.radius
+                border.width: 2
+                border.color: Theme.warning
+                ColumnLayout {
+                    id: permission
+                    x: 14; y: 12
+                    width: parent.width - 28
+                    spacing: 6
+                    Text { text: Ui.tr("The AI wants to:"); color: Theme.muted; font.pixelSize: Theme.smallSize }
+                    Text { Layout.fillWidth: true; text: page.s.permission ? page.s.permission.action : ""; textFormat: Text.PlainText
+                           color: Theme.text; font.bold: true; font.pixelSize: Theme.sectionSize; wrapMode: Text.Wrap }
+                    Text { Layout.fillWidth: true; text: "⚠ " + (page.s.permission ? page.s.permission.warning : ""); textFormat: Text.PlainText
+                           color: Theme.warning; font.pixelSize: Theme.bodySize; wrapMode: Text.Wrap }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Item { Layout.fillWidth: true }
+                        AppButton { implicitWidth: 130; kind: "neutral"; label: "Don't allow"; onClicked: page.ai.answerPermission(false) }
+                        AppButton { implicitWidth: 130; kind: "success"; label: "Allow"; onClicked: page.ai.answerPermission(true) }
+                    }
                 }
             }
 

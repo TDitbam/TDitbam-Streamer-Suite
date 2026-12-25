@@ -1,5 +1,5 @@
 #define MyAppName "TDitbam Streamer Suite"
-#define MyAppVersion "3.12.6"
+#define MyAppVersion "3.12.8"
 #define MyAppPublisher "Tditbam"
 #define MyAppURL "https://github.com/TDitbam/TDitbam-Streamer-Suite"
 #define MyAppExeName "StreamerSuite.exe"
@@ -79,6 +79,11 @@ Filename: "{app}\third_party\vbcable\VBCABLE_Setup_x64.exe"; Parameters: "-i -h"
 ; StreamerSuite.exe starts as a normal user and asks for admin rights only when
 ; a feature needs them, so launch it as the original (non-elevated) user.
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+
+[UninstallRun]
+; These tasks start StreamerSuite.exe, so they go away with it.
+Filename: "{sys}\schtasks.exe"; Parameters: "/delete /tn TDitbam_FreeRam /f"; Flags: runhidden; RunOnceId: "FreeRamTask"
+Filename: "{sys}\schtasks.exe"; Parameters: "/delete /tn TDitbam_AutoCleanup /f"; Flags: runhidden; RunOnceId: "AutoCleanupTask"
 
 [Dirs]
 Name: "{app}\logs"

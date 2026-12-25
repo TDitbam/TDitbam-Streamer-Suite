@@ -120,8 +120,8 @@ class PopularGamePresetTests(unittest.TestCase):
             )
             self.assertEqual("5", config["Settings"]["interval"])
             self.assertFalse(config["Settings"].getboolean("exclude_core_0"))
-            self.assertTrue(config["Settings"].getboolean("auto_cleanup"))
-            self.assertEqual("60", config["Settings"]["cleanup_interval"])
+            self.assertEqual("", config["Settings"]["cleanup_schedule"])
+            self.assertNotIn("auto_cleanup", config["Settings"])
             self.assertEqual(0, len(config["Targets"]))
             self.assertEqual(0, len(config["Paths"]))
             self.assertEqual(
@@ -360,13 +360,13 @@ class PopularGamePresetTests(unittest.TestCase):
                 )
                 updated = config_loader.update_config(
                     lambda config: config["Settings"].__setitem__(
-                        "last_cleanup",
+                        "interval",
                         "12345",
                     )
                 )
 
             self.assertEqual("P-CORE", updated["Targets"]["stream-game.exe"])
-            self.assertEqual("12345", updated["Settings"]["last_cleanup"])
+            self.assertEqual("12345", updated["Settings"]["interval"])
 
 
 if __name__ == "__main__":

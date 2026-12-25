@@ -80,6 +80,38 @@ def relaunch_as_admin(argv=None):
     return int(result) > 32
 
 
+class _ShellExecuteInfo(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", ctypes.c_ulong), ("fMask", ctypes.c_ulong), ("hwnd", ctypes.c_void_p),
+        ("lpVerb", ctypes.c_wchar_p), ("lpFile", ctypes.c_wchar_p), ("lpParameters", ctypes.c_wchar_p),
+        ("lpDirectory", ctypes.c_wchar_p), ("nShow", ctypes.c_int), ("hInstApp", ctypes.c_void_p),
+        ("lpIDList", ctypes.c_void_p), ("lpClass", ctypes.c_wchar_p), ("hkeyClass", ctypes.c_void_p),
+        ("dwHotKey", ctypes.c_ulong), ("hIcon", ctypes.c_void_p), ("hProcess", ctypes.c_void_p),
+    ]
+
+
+def run_elevated(program, arguments, timeout_s=60):
+    """Run one hidden command through the UAC prompt and wait for it (worker thread).
+
+    Returns its exit code, or None when the user declined or it did not end."""
+    if not is_windows():
+        return None
+    info = _ShellExecuteInfo(
+        cbSize=ctypes.sizeof(_ShellExecuteInfo), fMask=0x40 | 0x100,  # keep the process handle, no async
+        lpVerb="runas", lpFile=program, lpParameters=" ".join(_quote(arg) for arg in arguments), nShow=0)
+    kernel32 = ctypes.windll.kernel32
+    if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(info)) or not info.hProcess:
+        return None
+    process = ctypes.c_void_p(info.hProcess)
+    try:
+        if kernel32.WaitForSingleObject(process, int(timeout_s * 1000)) != 0:
+            return None
+        code = ctypes.c_ulong()
+        return code.value if kernel32.GetExitCodeProcess(process, ctypes.byref(code)) else None
+    finally:
+        kernel32.CloseHandle(process)
+
+
 def is_elevated_relaunch(argv=None):
     return ELEVATED_RELAUNCH_FLAG in (sys.argv if argv is None else argv)
 

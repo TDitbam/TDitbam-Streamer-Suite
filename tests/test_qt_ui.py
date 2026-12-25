@@ -525,6 +525,7 @@ class SystemTtsSettingTests(unittest.TestCase):
             def __getattr__(self, name):
                 return getattr(app, name)
 
+        app.save_app_setting = lambda key: backend.AppBackend.save_app_setting(app, key)
         host = Host()
         page = backend.SettingsController(host)
         self.assertFalse(app.app_settings["system_tts_to_mic"], "off unless chosen")
@@ -543,6 +544,25 @@ class SystemTtsSettingTests(unittest.TestCase):
         self.assertEqual(dict(app.config["settings"]), {"system_tts_to_mic": "False"})
         self.assertFalse(page.get("system_tts_to_mic"))
         app.notify_windows.assert_called_once_with("System TTS", "System TTS now plays on the speakers only")
+
+    def test_folded_menu_is_remembered(self):
+        import configparser
+        from gui.qt import backend
+
+        page = mock.Mock()
+        page.app.app_settings = dict(backend.APP_SETTING_DEFAULTS, start_minimized=True)
+        page.app.config = configparser.ConfigParser()
+        page.set = lambda key, value: page.app.app_settings.__setitem__(key, value)
+        page.app.save_app_setting = lambda key: backend.AppBackend.save_app_setting(page.app, key)
+        backend.SettingsController.toggleSidebar(page)
+        self.assertEqual(dict(page.app.config["settings"]), {"sidebar_collapsed": "True"}, "nothing else is saved")
+
+    def test_every_menu_entry_has_an_icon(self):
+        from gui.qt.backend import PAGES
+
+        folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "gui", "qt", "qml", "images", "nav")
+        for name in (*PAGES, "donate", "fold", "unfold"):
+            self.assertTrue(os.path.isfile(os.path.join(folder, name + ".png")), name)
 
     def test_alerts_toggle_saves_the_shared_setting(self):
         from core.mobile_mic.settings import DEFAULTS

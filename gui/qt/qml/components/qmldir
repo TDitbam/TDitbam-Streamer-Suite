@@ -19,3 +19,4 @@ LineGraph 1.0 LineGraph.qml
 NavButton 1.0 NavButton.qml
 ScrollPage 1.0 ScrollPage.qml
 ShortcutForm 1.0 ShortcutForm.qml
+TimeList 1.0 TimeList.qml

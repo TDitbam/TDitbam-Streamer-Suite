@@ -28,6 +28,7 @@ ApplicationWindow {
         { page: "screenshare", title: "Screen Share", source: "pages/ScreenSharePage.qml" },
         { page: "voicemic", title: "Voice to Mic", source: "pages/VoiceMicPage.qml" },
         { page: "assistant", title: "AI Assistant", source: "pages/AssistantPage.qml" },
+        { page: "reminders", title: "Reminders", source: "pages/RemindersPage.qml" },
         { page: "shortcuts", title: "Shortcuts", source: "pages/ShortcutsPage.qml" },
         { page: "settings", title: "App Settings", source: "pages/SettingsPage.qml" }
     ]
@@ -49,13 +50,15 @@ ApplicationWindow {
         // ------------------------------------------------------- sidebar
         Rectangle {
             Layout.fillHeight: true
-            Layout.preferredWidth: 218
+            id: sidebar
+            readonly property bool compact: !!Backend.settings.state.sidebar_collapsed
+            Layout.preferredWidth: compact ? 66 : 218
             color: Theme.sidebar
             Column {
                 id: brand
-                x: 16; y: 22
-                width: parent.width - 32
-                spacing: 24
+                x: 12; y: 22
+                width: parent.width - 24
+                spacing: 14
                 Row {
                     spacing: 10
                     // Application icon (same artwork as icon.ico).
@@ -70,11 +73,40 @@ ApplicationWindow {
                     }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
+                        visible: !sidebar.compact
                         Text { text: "STREAMER SUITE"; color: Theme.text; font.bold: true; font.pixelSize: Theme.boldSize }
                         Text { text: "VERSION " + Backend.version; color: Theme.muted; font.pixelSize: Theme.smallSize }
                     }
                 }
-                Text { x: 4; text: Ui.tr("WORKSPACE"); color: Theme.muted; font.bold: true; font.pixelSize: 11 }
+                Item {
+                    width: parent.width
+                    height: 32
+                    Text { x: 4; anchors.verticalCenter: parent.verticalCenter; visible: !sidebar.compact
+                           text: Ui.tr("WORKSPACE"); color: Theme.muted; font.bold: true; font.pixelSize: 11 }
+                    Rectangle {
+                        id: foldButton
+                        objectName: "foldSidebar"
+                        width: 42; height: 32
+                        radius: 8
+                        anchors.right: parent.right
+                        color: foldMouse.containsMouse ? Theme.surfaceHover : "transparent"
+                        Image {
+                            anchors.centerIn: parent
+                            width: 20; height: 20
+                            source: sidebar.compact ? "images/nav/unfold.png" : "images/nav/fold.png"
+                            sourceSize.width: 96; sourceSize.height: 96
+                            mipmap: true
+                            opacity: foldMouse.containsMouse ? 1 : 0.7
+                        }
+                        MouseArea { id: foldMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: Backend.settings.toggleSidebar() }
+                        ToolTip.visible: foldMouse.containsMouse
+                        ToolTip.delay: 300
+                        ToolTip.text: Ui.tr(sidebar.compact ? "Expand the menu" : "Fold the menu")
+                        Accessible.role: Accessible.Button
+                        Accessible.name: ToolTip.text
+                    }
+                }
             }
             Column {
                 anchors.top: brand.bottom
@@ -89,6 +121,7 @@ ApplicationWindow {
                         width: parent.width
                         page: modelData.page
                         title: modelData.title
+                        compact: sidebar.compact
                         active: Backend.currentPage === modelData.page
                         onActivated: function(name) { Backend.showPage(name) }
                     }
@@ -105,8 +138,19 @@ ApplicationWindow {
                     height: 38
                     kind: "ghost"
                     label: "Donate EasyDonate"
-                    contentItem: Text { text: parent.text; color: "#F0A45D"; font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.bodySize; verticalAlignment: Text.AlignVCenter; leftPadding: 4 }
+                    contentItem: Item {
+                        Image { anchors.verticalCenter: parent.verticalCenter; width: 20; height: 20
+                                x: sidebar.compact ? (parent.width - width) / 2 : 0
+                                source: "images/nav/donate.png"; sourceSize.width: 96; sourceSize.height: 96; mipmap: true }
+                        Text { x: 30; width: parent.width - 30; height: parent.height; visible: !sidebar.compact
+                               text: Ui.tr("Donate EasyDonate"); color: "#F0A45D"; font.family: Theme.fontFamily
+                               font.pixelSize: Theme.bodySize; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                    }
+                    leftPadding: sidebar.compact ? 0 : 12
+                    rightPadding: leftPadding
+                    ToolTip.visible: sidebar.compact && hovered
+                    ToolTip.delay: 300
+                    ToolTip.text: Ui.tr("Donate EasyDonate")
                     background: Rectangle { radius: 8; color: parent.hovered ? "#35261E" : "transparent"
                                             border.width: 1; border.color: "#8A4B20" }
                     onClicked: Backend.openUrl("https://easydonate.app/tditbam")
@@ -115,6 +159,7 @@ ApplicationWindow {
                     width: parent.width
                     page: "settings"
                     title: "App Settings"
+                    compact: sidebar.compact
                     active: Backend.currentPage === "settings"
                     onActivated: function(name) { Backend.showPage(name) }
                 }

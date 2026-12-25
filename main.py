@@ -73,6 +73,20 @@ def main():
         sys.exit(shortcut_exit)
 
     from core import elevation
+
+    # Automatic junk cleanup, started by Windows Task Scheduler
+    # (core/cleanup_schedule.py): no window, also beside a running copy.
+    if "--cleanup" in sys.argv[1:]:
+        from optimizer.optimizer_core import cleanup_run
+
+        sys.exit(cleanup_run.main("--skip-game" in sys.argv[1:], elevation.is_admin()))
+
+    # Hourly RAM cleanup, also from Task Scheduler.
+    if "--free-ram" in sys.argv[1:]:
+        from optimizer.optimizer_core import ram_cleanup
+
+        sys.exit(ram_cleanup.main())
+
     from core.single_instance import SingleInstance
 
     # Acquire the process lock before importing GUI/TTS modules. This prevents

@@ -13,7 +13,7 @@ from optimizer.optimizer_core.config_loader import (
 )
 from optimizer.engine.registry import ProcessRegistry
 from optimizer.optimizer_core.optimizer_engine import optimize_processes
-from optimizer.optimizer_core.cleaner import clean_junk
+from optimizer.optimizer_core.cleanup_run import run_cleanup
 
 
 class AppLogic(OptimizerTargetsMixin, MonitorsMixin, AppSettingsMixin):
@@ -364,8 +364,6 @@ class AppLogic(OptimizerTargetsMixin, MonitorsMixin, AppSettingsMixin):
         values = {
             "exclude_core_0": str(self.app.opt_exclude_c0.get()).lower(),
             "disable_smt": str(self.app.opt_disable_smt.get()).lower(),
-            "auto_cleanup": str(self.app.opt_auto_clean.get()).lower(),
-            "cleanup_interval": str(self.app.opt_clean_interval.get()),
             "auto_shutdown": str(self.app.opt_auto_shutdown.get()).lower(),
             "shutdown_time": str(self.app.opt_shutdown_time.get()),
         }
@@ -402,12 +400,6 @@ class AppLogic(OptimizerTargetsMixin, MonitorsMixin, AppSettingsMixin):
             )
             self.app.opt_disable_smt.set(
                 settings.getboolean("disable_smt", fallback=False)
-            )
-            self.app.opt_auto_clean.set(
-                settings.getboolean("auto_cleanup", fallback=False)
-            )
-            self.app.opt_clean_interval.set(
-                settings.get("cleanup_interval", "1440")
             )
             self.app.opt_auto_shutdown.set(
                 settings.getboolean("auto_shutdown", fallback=False)
@@ -511,7 +503,7 @@ class AppLogic(OptimizerTargetsMixin, MonitorsMixin, AppSettingsMixin):
             include_system = self._app_is_admin()
             if not include_system:
                 log_fn(self.app.tr("Skipping C:\\Windows\\Temp (needs administrator rights)"))
-            files, bytes_saved = clean_junk(
+            files, bytes_saved = run_cleanup(
                 log_fn, cancel_event=self.app.shutdown_event, include_system=include_system
             )
             if self.app.shutdown_event.is_set():
