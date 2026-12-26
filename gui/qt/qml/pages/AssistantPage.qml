@@ -24,7 +24,10 @@ Item {
     }
 
     Component.onCompleted: page.ai.refreshModels()
-    onVisibleChanged: if (visible) { page.ai.refreshModels(); question.forceActiveFocus() }
+    onVisibleChanged: if (visible) { page.ai.refreshModels(); if (tabs.currentIndex === 0) question.forceActiveFocus() }
+    // A permission question is on the chat tab: show it.
+    readonly property bool asking: !!s.permission
+    onAskingChanged: if (asking) tabs.currentIndex = 0
 
     ColumnLayout {
         anchors.fill: parent
@@ -35,7 +38,20 @@ Item {
             subtitle: "Ask anything. The AI runs on this PC with Ollama and answers out loud."
         }
 
+        AppTabBar { id: tabs; objectName: "assistantTabs"; Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 10
+                    tabs: ["Chat with AI", "Text to Voice"] }
+
+        VoiceMakerTab {
+            visible: tabs.currentIndex === 1
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.leftMargin: Theme.pagePad
+            Layout.rightMargin: Theme.pagePad
+            Layout.bottomMargin: Theme.pagePad
+        }
+
         ColumnLayout {
+            visible: tabs.currentIndex === 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.leftMargin: Theme.pagePad

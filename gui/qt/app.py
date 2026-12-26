@@ -44,6 +44,7 @@ from .controllers.cleanup_schedule import CleanupScheduleController
 from .controllers.ram_cleanup import RamCleanupController
 from .controllers.reminders import RemindersController
 from .controllers.system_tts import SystemTtsController
+from .controllers.voice_maker import VoiceMakerController
 from .controllers.shutdown_timer import ShutdownTimerController
 from .controllers.windows_tools import WindowsToolsController
 from .backend import SettingsController
@@ -347,6 +348,7 @@ def build_controllers(backend):
         "reminders": RemindersController(backend),
         "shortcuts": ShortcutsController(backend),
         "assistant": AssistantController(backend, chat_service),
+        "voicemaker": VoiceMakerController(backend),
         "settings": SettingsController(backend),
     }
     backend.controllers.update(controllers)
@@ -355,7 +357,7 @@ def build_controllers(backend):
 
     # Shutdown hooks run in reverse order: pages first, then services.
     backend.add_shutdown_hook(optimizer_service.shutdown)
-    for name in ("dashboard", "cpustability", "windowstools", "mobilemic", "screenshare", "reminders", "shortcuts"):
+    for name in ("dashboard", "cpustability", "windowstools", "mobilemic", "screenshare", "reminders", "shortcuts", "voicemaker"):
         backend.add_shutdown_hook(controllers[name].shutdown)
     return controllers
 

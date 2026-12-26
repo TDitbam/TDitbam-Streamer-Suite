@@ -224,6 +224,9 @@ ApplicationWindow {
                 fileDialog.requestId = id
                 fileDialog.title = title
                 fileDialog.nameFilters = filters.length ? filters : ["All files (*)"]
+                var save = mode.indexOf("save:") === 0
+                fileDialog.fileMode = save ? FileDialog.SaveFile : FileDialog.OpenFile
+                if (save) fileDialog.selectedFile = fileDialog.currentFolder + "/" + encodeURIComponent(mode.slice(5))
                 fileDialog.open()
             }
         }

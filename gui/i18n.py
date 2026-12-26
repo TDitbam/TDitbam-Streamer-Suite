@@ -1143,3 +1143,30 @@ THAI.update({
     'Click a shortcut or press its keyboard keys to run it.': 'คลิกทางลัดหรือกดคีย์ลัดบนคีย์บอร์ดเพื่อเรียกใช้',
     'The keys work in every program and game while Streamer Suite is open, also in the tray. Other programs no longer get this combination.': 'กดได้จากทุกโปรแกรมและเกมขณะเปิด Streamer Suite ไว้ รวมถึงตอนย่ออยู่ข้างนาฬิกา โปรแกรมอื่นจะไม่ได้รับคีย์ชุดนี้',
 })
+
+# 3.12.11: Text to Voice tab of the AI Assistant page
+THAI.update({
+    'Chat with AI': 'คุยกับ AI',
+    'Text to Voice': 'พิมพ์ข้อความเป็นเสียง',
+    'Type a text and make it a voice clip. Clips are kept as MP3 files, so playing them again needs no internet.': 'พิมพ์ข้อความแล้วเจนเป็นเสียง เก็บไว้เป็นไฟล์ MP3 เล่นซ้ำได้โดยไม่ต้องใช้อินเทอร์เน็ต',
+    'Type the text to speak here': 'พิมพ์ข้อความที่ต้องการให้พูดตรงนี้',
+    'Speaking speed:': 'ความเร็วการพูด:',
+    'Make voice': 'เจนเสียง',
+    'Making...': 'กำลังเจน...',
+    'Making the voice...': 'กำลังเจนเสียง...',
+    'The voice is ready and kept below.': 'เจนเสียงเสร็จแล้ว เก็บไว้ในรายการด้านล่าง',
+    'The voice could not be made. Check the internet or choose another voice.': 'เจนเสียงไม่ได้ ตรวจอินเทอร์เน็ตหรือเลือกเสียงอื่น',
+    'Also play into the microphone (VB-CABLE)': 'เล่นเข้าไมค์ด้วย (VB-CABLE)',
+    'Voice clips': 'เสียงที่เจนไว้',
+    'Open clip folder': 'เปิดโฟลเดอร์เสียง',
+    'No voice clips yet.': 'ยังไม่มีเสียงที่เจนไว้',
+    'Play clip': 'เล่น',
+    'Save as...': 'บันทึกเป็น...',
+    'Save voice clip': 'บันทึกไฟล์เสียง',
+    'Saved:': 'บันทึกแล้ว:',
+    'The file could not be saved:': 'บันทึกไฟล์ไม่ได้:',
+    'The clip could not be played:': 'เล่นเสียงไม่ได้:',
+    'The clip could not be deleted:': 'ลบเสียงไม่ได้:',
+    'Delete voice clip': 'ลบเสียง',
+    'Delete this voice clip? The file cannot be recovered.': 'ลบเสียงนี้ไหม ไฟล์ที่ลบแล้วกู้คืนไม่ได้',
+})

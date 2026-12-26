@@ -174,6 +174,7 @@ class AppBackend(QObject):
     systemTts = Property(QObject, _controller("systemtts"), constant=True)
     reminders = Property(QObject, _controller("reminders"), constant=True)
     assistant = Property(QObject, _controller("assistant"), constant=True)
+    voiceMaker = Property(QObject, _controller("voicemaker"), constant=True)
     settings = Property(QObject, _controller("settings"), constant=True)
     del _controller
 
@@ -360,6 +361,7 @@ class AppBackend(QObject):
                 self.logger.exception("Dialog action failed")
 
     def pick_file(self, title, filters, on_chosen, mode="open"):
+        """``mode``: "open", "folder" or "save:<suggested file name>"."""
         dialog_id = next(self._dialog_ids)
         self._file_callbacks[dialog_id] = on_chosen
         self.fileDialogRequested.emit(dialog_id, mode, self.tr(title), list(filters))
