@@ -23,6 +23,8 @@ from .collectors.tiktok_chat import tiktok_collector
 
 logger = get_logger("Engine")
 
+EDGE_PAUSE_S = 300.0  # gTTS is used this long after an Edge voice stopped answering
+
 class ChatTTSEngine:
     def __init__(self):
         self.is_running = False
@@ -54,6 +56,7 @@ class ChatTTSEngine:
         # websocket connection pending indefinitely. Keep a failed message
         # from blocking the generator worker forever.
         self.edge_tts_timeout = 4.0
+        self._edge_paused = {}  # voice -> time of the next try
         self.delay_per_char = 0.01
         self.max_delay = 0.5
         self.speaker_change_delay = 0.25
@@ -250,7 +253,8 @@ class ChatTTSEngine:
 
     async def _save_edge_tts(self, text: str, path: str):
         """Save Edge speech, limiting the time spent on a stalled request."""
-        communicate = edge_tts.Communicate(text, self.voice)
+        # _generate_audio retries itself; edge-tts's own retries would only delay the gTTS fallback.
+        communicate = edge_tts.Communicate(text, self.voice, max_retries=0)
         await asyncio.wait_for(communicate.save(path), timeout=self.edge_tts_timeout)
 
     @staticmethod
@@ -258,9 +262,23 @@ class ChatTTSEngine:
         """Return whether Edge rejected the request instead of having a transient error."""
         return getattr(error, "status", None) in (401, 403)
 
+    @staticmethod
+    def _is_edge_outage(error: Exception) -> bool:
+        """The service does not answer; a text without anything to speak is no outage."""
+        return isinstance(error, (asyncio.TimeoutError, edge_tts.exceptions.ConnectionClosedBeforeAudio))
+
     async def _generate_audio(self, text: str, path: str):
-        """Generate audio using the selected provider with bounded retries."""
-        max_retries = 2
+        """Generate audio using the selected provider with bounded retries.
+
+        An Edge voice that is down is left alone for EDGE_PAUSE_S: waiting for
+        it at every message would make the chat reader fall behind.
+        """
+        voice = self.voice
+        next_try = self._edge_paused.get(voice) if self.voice_provider == "edge" else None
+        if next_try is not None and time.monotonic() < next_try:
+            await asyncio.to_thread(self._save_gtts, text, path)
+            return
+        max_retries = 2 if next_try is None else 1  # one try shows whether it is back
         retry_delay = 1.0
         
         for attempt in range(max_retries):
@@ -273,6 +291,8 @@ class ChatTTSEngine:
                     await asyncio.to_thread(self._save_gtts, text, path)
                 else:
                     await self._save_edge_tts(text, path)
+                    if self._edge_paused.pop(voice, None) is not None:
+                        logger.info(f"Edge voice {voice} works again.")
                 return # Success
             except Exception as e:
                 logger.warning(f"{self.voice_provider} TTS attempt {attempt + 1} failed: {e}")
@@ -284,6 +304,9 @@ class ChatTTSEngine:
                     if self.voice_provider == "gtts":
                         raise
                     logger.warning(f"All {self.voice_provider} attempts failed, using gTTS fallback.")
+                    if next_try is not None or self._is_edge_outage(e):
+                        self._edge_paused[voice] = time.monotonic() + EDGE_PAUSE_S
+                        logger.warning(f"Edge voice {voice} does not answer; gTTS is used for {EDGE_PAUSE_S / 60:.0f} minutes.")
                     try:
                         await asyncio.to_thread(self._save_gtts, text, path)
                     except Exception as ge:
