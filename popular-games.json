@@ -688,20 +688,19 @@
       ],
       "policy": "P-CORE"
     },
-    {
+   {
       "display_name": "VALORANT",
       "executables": [
         "VALORANT.exe"
       ],
       "policy": "P-CORE"
-      },
-      {
+    },
+    {
       "display_name": "StreamerSuite",
       "executables": [
         "StreamerSuite.exe"
       ],
       "policy": "E-CORE"
-    },
     }
   ]
 }
