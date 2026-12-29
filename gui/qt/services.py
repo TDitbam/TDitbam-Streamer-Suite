@@ -44,6 +44,9 @@ CHAT_DEFAULTS = {
     "ollama_model": OLLAMA_MODEL,
     "ollama_url": OLLAMA_URL,
 }
+# Last Start/Stop the user pressed. Closing the app does not change it, so a bot
+# that was on starts again with the app.
+CHAT_RESUME_KEY = "bot_live_chat_on"
 # Keys pushed to a running engine by apply_realtime_config.
 REALTIME_KEYS = (
     "voice", "voice_provider", "gtts_language", "delay_per_char", "max_delay", "speaker_change_delay", "auto_translate",
@@ -161,6 +164,21 @@ class ChatService:
         )
         return conf
 
+    def _remember(self, on):
+        config = self.app.config
+        if not config.has_section("settings"):
+            config.add_section("settings")
+        if config.get("settings", CHAT_RESUME_KEY, fallback="") != str(on):
+            config.set("settings", CHAT_RESUME_KEY, str(on))
+            self.app.write_config()
+
+    def start_automatically(self):
+        """App launch: start again when the user left Bot Live Chat on."""
+        if self.running or self.app.config.get("settings", CHAT_RESUME_KEY, fallback="False") != "True":
+            return
+        self.logger.info("Bot Live Chat was on last time; starting it again...")
+        self.toggle()
+
     def toggle(self, on_cleared_log=None):
         if self.busy:
             return
@@ -172,6 +190,7 @@ class ChatService:
             if on_cleared_log:
                 on_cleared_log()
             conf = self._start_config()
+        self._remember(starting)
         self.busy = True
         self._on_change()
 

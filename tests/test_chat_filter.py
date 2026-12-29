@@ -1,5 +1,6 @@
 import configparser
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -65,3 +66,65 @@ class ChatFilterTests(unittest.TestCase):
         svc.toggle()
         self.assertFalse(svc.running)
         self.assertEqual(path.read_bytes(), b"\xff")
+
+
+class ResumeOnLaunchTests(unittest.TestCase):
+    """Bot Live Chat starts with the app only when the user left it on."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / "config.ini"
+        mock = patch("core.chat_filter.get_app_dir", return_value=temp.name)
+        mock.start()
+        self.addCleanup(mock.stop)
+
+    def launch(self):
+        """A fresh app start that reads the saved config.ini."""
+        config = configparser.ConfigParser()
+        config.read(self.path, encoding="utf-8")
+        engine = Mock(is_running=False)
+        engine.start.side_effect = lambda conf: setattr(engine, "is_running", True)
+        engine.stop.side_effect = lambda: setattr(engine, "is_running", False)
+        idle = threading.Event()
+
+        def write_config():
+            with open(self.path, "w", encoding="utf-8") as file:
+                config.write(file)
+
+        app = Mock(config=config, engine=engine, write_config=write_config, call_in_ui=lambda callback: callback())
+        svc = ChatService(app, lambda: idle.set() if not svc.busy else idle.clear())
+        svc.start_automatically()
+        return svc, idle
+
+    def press(self, svc, idle):
+        svc.toggle()
+        self.assertTrue(idle.wait(3))
+
+    def test_off_on_the_first_launch(self):
+        svc, _idle = self.launch()
+        svc.engine.start.assert_not_called()
+
+    def test_left_on_starts_again_after_the_app_closes(self):
+        self.press(*self.launch())
+        for _ in range(2):  # and again on every later launch
+            svc, idle = self.launch()
+            self.assertTrue(idle.wait(3))
+            svc.engine.start.assert_called_once()
+            svc.engine.stop()  # what closing the app does
+
+    def test_stopped_stays_off(self):
+        svc, idle = self.launch()
+        self.press(svc, idle)
+        self.press(svc, idle)
+        self.assertFalse(svc.running)
+        svc, _idle = self.launch()
+        svc.engine.start.assert_not_called()
+
+    def test_saving_settings_keeps_the_choice(self):
+        svc, idle = self.launch()
+        self.press(svc, idle)
+        self.assertTrue(svc.save())
+        svc, idle = self.launch()
+        self.assertTrue(idle.wait(3))
+        svc.engine.start.assert_called_once()

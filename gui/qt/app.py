@@ -464,6 +464,7 @@ def run(engine, instance_guard=None, argv=None):
     QTimer.singleShot(700, backend.controllers["cleanup"].migrate)
     if backend.app_settings.get("auto_start_optimizer"):
         QTimer.singleShot(800, backend.optimizer_service.start_automatically)
+    QTimer.singleShot(1000, backend.chat_service.start_automatically)
     if instance_guard is not None:
         activation_timer = QTimer(backend)
 
