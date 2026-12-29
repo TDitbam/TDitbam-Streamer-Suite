@@ -1155,6 +1155,83 @@ class ReconnectLimitTests(ControllerTestBase):
         self.assertEqual(snap["error_reason"], ctl.RECONNECT_LIMIT)
         self.assertIsNone(self.c._reconnect_at)
 
+    def tick(self, times=1, seconds=60):
+        for _ in range(times):
+            self.clock.now += seconds
+            self.c._tick()
+
+    def give_up(self, **settings):
+        """App start without a phone: Wi-Fi refuses until the limit."""
+        values = dict(connection_mode="auto", auto_start=True, reconnect_max_attempts=2, last_usb_serial="USB123",
+                      last_serialno="SERIALNO1", last_device_serial="192.168.1.39:5555",
+                      last_device_ip="192.168.1.39", last_connection_port="5555", last_connection="usb_tcpip")
+        values.update(settings)
+        self.make(FakePhone(usb=False), **values)
+        self.run_cmd("auto_connect")
+        self.tick(5)
+        self.assertEqual(self.c.snapshot()["error_reason"], ctl.RECONNECT_LIMIT)
+
+    def test_plugging_in_usb_after_the_limit_connects_and_starts(self):
+        self.give_up()
+        self.assertLessEqual(self.c._idle_timeout(), ctl.USB_WATCH_S)
+        self.phone.usb_attached = True
+        self.tick(seconds=ctl.USB_WATCH_S)
+        self.assertEqual(self.c.snapshot()["device"]["serial"], "USB123")
+        self.assertEqual(len(self.processes), 1)
+
+    def test_allowing_usb_debugging_after_the_limit_connects(self):
+        self.give_up()
+        self.phone.authorized = False
+        self.phone.usb_attached = True
+        self.tick(seconds=ctl.USB_WATCH_S)
+        self.assertEqual(self.processes, [])
+        self.phone.authorized = True
+        self.tick(seconds=ctl.USB_WATCH_S)
+        self.assertEqual(len(self.processes), 1)
+
+    def test_usb_after_the_limit_respects_stop_and_disconnect(self):
+        self.give_up()
+        self.run_cmd("stop_mic")
+        self.phone.usb_attached = True
+        self.tick(seconds=ctl.USB_WATCH_S)
+        self.assertEqual(self.c.snapshot()["state"], ctl.USB_CONNECTED)
+        self.assertEqual(self.processes, [], "the user stopped the microphone")
+
+        self.give_up()
+        self.run_cmd("disconnect")
+        self.phone.usb_attached = True
+        self.tick(3)
+        self.assertEqual(self.c.snapshot()["state"], ctl.DISCONNECTED)
+
+    def test_usb_watch_is_off_in_wireless_only_modes(self):
+        self.give_up(connection_mode="manual", last_connection="manual")
+        self.assertEqual(self.c._idle_timeout(), 30.0)
+        self.phone.usb_attached = True
+        self.tick(3)
+        self.assertEqual(self.processes, [])
+
+    def test_plugging_in_usb_does_not_wait_for_the_next_attempt(self):
+        self.make(FakePhone(usb=False), connection_mode="auto", auto_start=True, last_usb_serial="USB123",
+                  last_serialno="SERIALNO1")
+        self.run_cmd("auto_connect")
+        self.tick(6)
+        self.assertGreater(self.c._reconnect_at - self.clock.now, 20)
+        self.phone.usb_attached = True
+        self.tick(seconds=ctl.USB_WATCH_S)
+        self.assertEqual(len(self.processes), 1)
+
+    def test_failing_audio_on_a_plugged_in_phone_still_hits_the_limit(self):
+        self.make(reconnect_max_attempts=2, wifi_failover=False)
+        self.run_cmd("start_mic")
+        for _ in range(3):
+            self.processes[-1].crash(1)
+            self.drain_exit()
+            self.tick()
+        self.assertEqual(self.c.snapshot()["error_reason"], ctl.RECONNECT_LIMIT)
+        count = len(self.processes)
+        self.tick(5)
+        self.assertEqual(len(self.processes), count, "no endless restarts")
+
 
 CAMERA_LIST = """[server] INFO: List of cameras:
     --camera-id=0    (back, 4096x3072, fps={10, 15, 20, 24, 30}, zoom-range=[1, 10])

@@ -35,7 +35,7 @@ from .states import (  # noqa: F401  (re-exported for the GUI and tests)
     AUTH_REQUIRED, IP_NOT_FOUND, TCPIP_FAILED, MULTIPLE_DEVICES, DEVICE_MISMATCH, ADB_UNAVAILABLE,
     CANCELLED, RECONNECT_LIMIT, USB_TO_WIFI_STEPS, STREAMING_GRACE_S, FAILOVER_POLL_S,
     STANDBY_RETRY_S, TCPIP_SETTLE_S, QUICK_CONNECT_S, DEVICE_POLL_STREAMING_S, DEVICE_POLL_IDLE_S,
-    METRICS_POLL_S, WATCHDOG_MISSES, BACKOFF_STEPS, AUTH_WAIT_S, LOG_LIMIT, backoff_delay,
+    USB_WATCH_S, METRICS_POLL_S, WATCHDOG_MISSES, BACKOFF_STEPS, AUTH_WAIT_S, LOG_LIMIT, backoff_delay,
     OperationFailed,
 )
 
@@ -84,6 +84,11 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
         self._want_stream = False
         self._reconnect_at = None
         self._reconnect_attempt = 0
+        # After the reconnect limit: "connect" or "stream" = what to resume
+        # when the USB cable is plugged in; "" = nothing to resume.
+        self._resume_on_usb = ""
+        self._usb_seen = frozenset()  # ready USB serials at the last look
+        self._next_usb_watch = 0.0
         self._next_device_poll = 0.0
         self._next_metrics = 0.0
         self._next_failover = 0.0
@@ -327,6 +332,7 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
     def _cancel_reconnect(self, stop_stream=False):
         with self._lock:
             self._reconnect_at = None
+            self._resume_on_usb = ""
             self._want_connected = False
             if stop_stream:
                 self._want_stream = False
@@ -365,6 +371,8 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
                 deadlines.append(max(self._next_failover, self._failover_grace_until))
             if self._reconnect_at is not None:
                 deadlines.append(min(self._reconnect_at, now + 1.0))  # 1 s countdown updates
+            elif self._usb_watch_active():
+                deadlines.append(self._next_usb_watch)
         if not deadlines:
             return 30.0
         return max(0.05, min(30.0, min(deadlines) - now))
@@ -389,6 +397,10 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
 
     def _tick(self):
         now = self._clock()
+        if now >= self._next_usb_watch and self._usb_watch_active():
+            self._next_usb_watch = now + USB_WATCH_S
+            self._usb_watch()
+            now = self._clock()
         if self._failover_active() and now >= self._next_failover and now >= self._failover_grace_until \
                 and self._state["device"].get("serial") and self._reconnect_at is None:
             self._next_failover = now + FAILOVER_POLL_S

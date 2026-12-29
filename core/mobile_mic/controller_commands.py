@@ -400,6 +400,7 @@ class ConnectionCommandsMixin:
             self._set(output_route="Not set (use the Volume Mixer)")
 
     def _cmd_disconnect(self):
+        self._resume_on_usb = ""
         self._kill_process()
         serial = self._state["device"].get("serial", "")
         if serial and is_wireless_serial(serial) and self.adb is not None and split_address(serial)[0]:
@@ -457,6 +458,8 @@ class ConnectionCommandsMixin:
         stopped = self._kill_process()
         self._want_stream = False
         self._reconnect_at = None
+        if self._resume_on_usb:
+            self._resume_on_usb = "connect"  # plugging in USB may connect, but not start audio
         self._set(state=self._resting_state(), message="Microphone stopped" if stopped else "", busy=False,
                   streaming_since=None, next_retry_in=None, operation=None)
         if stopped:

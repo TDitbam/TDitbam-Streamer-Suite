@@ -7,11 +7,11 @@ import os
 import subprocess
 import threading
 from dataclasses import replace
-from .adb import is_wireless_serial
+from .adb import AdbError, is_wireless_serial
 from .process_utils import CREATE_NO_WINDOW
 from .scrcpy import build_command, display_command, hint_for_line
 from .states import (
-    DISCONNECTED, WAITING_AUTH, STARTING, RECONNECTING, USB_SETUP_REQUIRED, ERROR,
+    USB_FIRST_MODES, DISCONNECTED, WAITING_AUTH, STARTING, RECONNECTING, USB_SETUP_REQUIRED, ERROR,
     RECONNECT_LIMIT, DEVICE_POLL_STREAMING_S, WATCHDOG_MISSES, backoff_delay, OperationFailed,
 )
 
@@ -76,12 +76,19 @@ class StreamProcessMixin:
         if self._cancel.is_set() or self._shutdown.is_set():
             return
         self._reconnect_attempt += 1
+        self._resume_on_usb = ""
+        # Only a cable plugged in from now on counts: a phone that stays on USB
+        # while scrcpy keeps failing must still run into the limit.
+        self._usb_seen = frozenset(row["serial"] for row in self._state["devices"]
+                                   if row["connection"] == "usb" and row["state"] == "device")
         limit = self._settings.reconnect_max_attempts
         if limit and self._reconnect_attempt > limit:
             self._reconnect_at = None
+            self._resume_on_usb = "stream" if self._want_stream else "connect"
             self._want_stream = False
             self._want_connected = False
-            self._fail(RECONNECT_LIMIT, f"{reason}. Gave up after {limit} attempts; press Reconnect or Start "
+            plug = "plug in the USB cable, or " if self._usb_watch_active() else ""
+            self._fail(RECONNECT_LIMIT, f"{reason}. Gave up after {limit} attempts; {plug}press Reconnect or Start "
                                         "Microphone to try again.")
             return
         delay = backoff_delay(self._reconnect_attempt)
@@ -93,6 +100,34 @@ class StreamProcessMixin:
         self._set(state=self._state["state"] if keep else RECONNECTING,
                   message=self._state["message"] if keep else reason,
                   busy=False, operation=None, next_retry_in=delay)
+
+    def _usb_watch_active(self):
+        """Waiting for a cable: between reconnect attempts or after giving up."""
+        settings = self.settings
+        return self.adb is not None and settings.auto_reconnect and settings.connection_mode in USB_FIRST_MODES \
+            and (self._reconnect_at is not None or bool(self._resume_on_usb))
+
+    def _usb_watch(self):
+        """Reconnect at once when the phone is plugged in, instead of waiting
+        for the next attempt (up to 30 s) or never after the limit."""
+        if self._cancel.is_set():
+            return
+        try:
+            usb_ready = [d for d in self.adb.devices() if d.connection == "usb" and d.ready]
+        except AdbError:
+            return
+        seen, self._usb_seen = self._usb_seen, frozenset(d.serial for d in usb_ready)
+        hit = self._usb_candidate(usb_ready)
+        if hit is None or hit.serial in seen:
+            return
+        self._log("info", f"USB cable plugged in ({hit.serial}): connecting")
+        if self._resume_on_usb:
+            self._want_connected = True
+            self._want_stream = self._resume_on_usb == "stream"
+            self._resume_on_usb = ""
+        self._reconnect_at = None
+        self._reconnect_attempt = 0
+        self._attempt_reconnect()
 
     def _attempt_reconnect(self):
         if self._cancel.is_set() or not (self._want_stream or self._want_connected):
