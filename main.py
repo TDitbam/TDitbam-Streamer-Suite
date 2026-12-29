@@ -73,6 +73,10 @@ def main():
         sys.exit(shortcut_exit)
 
     from core import elevation
+    from core.own_cores import limit_own_cores
+
+    # Before any thread starts; also for the scheduled cleanups below.
+    own_cores = limit_own_cores()
 
     # Automatic junk cleanup, started by Windows Task Scheduler
     # (core/cleanup_schedule.py): no window, also beside a running copy.
@@ -125,8 +129,11 @@ def main():
             return
 
     try:
+        from core.app_logger import get_logger
         from core.tts_engine import ChatTTSEngine
 
+        if own_cores:
+            get_logger("App").info(f"Streamer Suite runs on the {own_cores}")
         engine = ChatTTSEngine()
         run_ui(engine, instance)
     except Exception as e:

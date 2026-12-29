@@ -85,7 +85,9 @@ def running_game():
         catalog = load_catalog_cache(get_popular_games_cache_path())
     except (GameCatalogError, OSError):
         catalog = embedded_catalog()
-    games = {name.casefold() for name in flatten_catalog(catalog)}
+    # Catalogs saved in December 2026 list this app, which is what runs the
+    # cleanup: counting it as a game would skip every cleanup.
+    games = {name.casefold() for name in flatten_catalog(catalog)} - {"streamersuite.exe"}
     for process in psutil.process_iter(["name"]):
         name = process.info.get("name") or ""
         if name.casefold() in games:

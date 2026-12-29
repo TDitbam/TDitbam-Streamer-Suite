@@ -136,6 +136,15 @@ class CleanupRunTests(unittest.TestCase):
             file.write("[1")
         self.assertIsNone(cleanup_run.next_graphics_cleanup(NOW))
 
+    def test_this_app_is_not_a_game(self):
+        import psutil
+
+        processes = [SimpleNamespace(info={"name": "StreamerSuite.exe"})]
+        with mock.patch.object(cleanup_run, "load_catalog_cache", return_value={}), \
+                mock.patch.object(cleanup_run, "flatten_catalog", return_value={"StreamerSuite.exe": "E-CORE"}), \
+                mock.patch.object(psutil, "process_iter", return_value=processes):
+            self.assertEqual(cleanup_run.running_game(), "")
+
     def test_running_game(self):
         import psutil
 
