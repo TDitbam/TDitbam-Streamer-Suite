@@ -53,6 +53,7 @@ USB_RETURN_S = 15.0  # longest wait for USB after "adb tcpip" before audio start
 QUICK_CONNECT_S = 3
 DEVICE_POLL_STREAMING_S = 5.0
 DEVICE_POLL_IDLE_S = 10.0
+USB_WATCH_S = 3.0  # look for a newly plugged cable between retries and after giving up
 METRICS_POLL_S = 2.0
 WATCHDOG_MISSES = 2
 BACKOFF_STEPS = (1, 2, 5, 10, 20, 30)

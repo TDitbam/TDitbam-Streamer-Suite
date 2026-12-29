@@ -40,10 +40,7 @@ class FailoverMixin:
         if usb_first:
             usb = [d for d in devices if d.connection == "usb"]
             usb_ready = [d for d in usb if d.ready]
-            hit = self._usb_for_remembered_phone(usb_ready)
-            known_phone = mode == "usb_tcpip" and (settings.last_usb_serial or settings.last_serialno)
-            if hit is None and len(usb_ready) == 1 and not known_phone:
-                hit = usb_ready[0]  # in USB to Wi-Fi mode only the remembered phone may take over
+            hit = self._usb_candidate(usb_ready)
             if hit is not None:
                 if mode == "usb_tcpip":
                     self._log("info", "USB cable found: using USB ADB first (Wi-Fi TCP/IP stays as the fallback)")
@@ -111,6 +108,16 @@ class FailoverMixin:
                       message="Plug in USB and press USB to Wi-Fi (Automatic) to turn TCP/IP on again.")
             self._log("warning", "TCP/IP port refused: USB setup required")
         return False
+
+    def _usb_candidate(self, usb_ready):
+        """The USB phone a reconnect may use: the remembered one, or the only
+        one plugged in."""
+        settings = self.settings
+        hit = self._usb_for_remembered_phone(usb_ready)
+        known_phone = settings.connection_mode == "usb_tcpip" and (settings.last_usb_serial or settings.last_serialno)
+        if hit is None and len(usb_ready) == 1 and not known_phone:
+            hit = usb_ready[0]  # in USB to Wi-Fi mode only the remembered phone may take over
+        return hit
 
     def _usb_for_remembered_phone(self, usb_ready):
         """The ready USB transport of the phone this app used before, if any.
