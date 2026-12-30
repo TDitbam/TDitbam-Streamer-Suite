@@ -138,7 +138,7 @@ class PopularGamePresetTests(unittest.TestCase):
                 any(name.endswith(".tmp") for name in os.listdir(directory))
             )
 
-    def test_repository_catalog_is_valid_and_contains_current_99_entries(self):
+    def test_repository_catalog_is_valid_and_contains_current_100_entries(self):
         catalog_path = Path(__file__).resolve().parents[1] / "popular-games.json"
         with catalog_path.open("r", encoding="utf-8") as catalog_file:
             catalog = game_catalog.validate_catalog(json.load(catalog_file))
@@ -147,10 +147,24 @@ class PopularGamePresetTests(unittest.TestCase):
             executable.casefold(): policy
             for executable, policy in game_catalog.flatten_catalog(catalog).items()
         }
-        self.assertEqual(99, len(targets))
+        self.assertEqual(100, len(targets))
         self.assertEqual("P-CORE", targets["javaw.exe"])
         self.assertEqual("P-CORE", targets["valorant.exe"])
         self.assertEqual("P-CORE", targets["wuthering waves.exe"])
+        self.assertEqual("P-CORE", targets["client-win64-shipping.exe"])
+
+    def test_published_ini_shows_wuthering_waves_by_name(self):
+        ini_path = Path(__file__).resolve().parents[1] / "optimizer-config.ini"
+        catalog = game_catalog._catalog_from_ini(ini_path.read_bytes())
+
+        self.assertEqual(
+            "P-CORE",
+            game_catalog.flatten_catalog(catalog)["client-win64-shipping.exe"],
+        )
+        self.assertEqual(
+            "Wuthering Waves",
+            game_catalog.catalog_display_names(catalog)["client-win64-shipping.exe"],
+        )
 
     def test_catalog_validation_rejects_duplicate_executables(self):
         with self.assertRaisesRegex(

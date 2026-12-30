@@ -8,7 +8,11 @@ import time
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
 
-from .game_presets import POPULAR_GAME_PRESETS, POPULAR_GAME_PRESET_VERSION
+from .game_presets import (
+    GAME_DISPLAY_NAMES,
+    POPULAR_GAME_PRESETS,
+    POPULAR_GAME_PRESET_VERSION,
+)
 
 
 POPULAR_GAMES_URL = (
@@ -30,6 +34,9 @@ def _utc_now():
 
 
 def _fallback_display_name(executable):
+    known_name = GAME_DISPLAY_NAMES.get(executable.casefold())
+    if known_name:
+        return known_name
     name = executable[:-4] if executable.casefold().endswith(".exe") else executable
     return name.replace("_", " ").strip()
 

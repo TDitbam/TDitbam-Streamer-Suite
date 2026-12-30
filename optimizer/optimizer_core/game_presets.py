@@ -49,6 +49,7 @@ POPULAR_GAME_PRESETS = {
     "YuanShen.exe": "P-CORE",
     "StarRail.exe": "P-CORE",
     "ZenlessZoneZero.exe": "P-CORE",
+    "Client-Win64-Shipping.exe": "P-CORE",  # Wuthering Waves (the game itself)
     "Wuthering Waves.exe": "P-CORE",
     "NarakaBladepoint.exe": "P-CORE",
     "Warframe.x64.exe": "P-CORE",
@@ -116,4 +117,10 @@ POPULAR_GAME_PRESETS = {
     "ForzaHorizon5.exe": "P-CORE",
     "StreetFighter6.exe": "P-CORE",
     "TEKKEN 8.exe": "P-CORE",
+}
+
+# Shown instead of the file name when that does not say which game it is.
+# Keys are lower case.
+GAME_DISPLAY_NAMES = {
+    "client-win64-shipping.exe": "Wuthering Waves",
 }
