@@ -1170,3 +1170,16 @@ THAI.update({
     'Delete voice clip': 'ลบเสียง',
     'Delete this voice clip? The file cannot be recovered.': 'ลบเสียงนี้ไหม ไฟล์ที่ลบแล้วกู้คืนไม่ได้',
 })
+
+# 3.13.0: Bot Live Chat asks before reading
+THAI.update({
+    'Ask Before Reading': 'ขออนุญาตก่อนอ่าน',
+    'A sound tells you that someone wrote. The message is read when you press the key.': 'มีเสียงเตือนเมื่อมีคนแชทมา แล้วรอให้กดปุ่มก่อนจึงอ่านข้อความ',
+    'Wait for my key before each message': 'รอให้ฉันกดปุ่มก่อนอ่านทุกข้อความ',
+    'Key to read the next message:': 'ปุ่มอ่านข้อความถัดไป:',
+    'Read next message': 'อ่านข้อความถัดไป',
+    'Another program or shortcut uses this key. Choose another one.': 'โปรแกรมหรือทางลัดอื่นใช้ปุ่มนี้อยู่ กรุณาเลือกปุ่มอื่น',
+    'Messages waiting:': 'ข้อความที่รออ่าน:',
+    'The key works in every program and game while the bot runs; other programs do not get it then. One press reads one message. The sound plays on the speakers only, not in the microphone.': 'กดได้จากทุกโปรแกรมและเกมขณะบอททำงาน ช่วงนั้นโปรแกรมอื่นจะไม่ได้รับปุ่มนี้ กดหนึ่งครั้งอ่านหนึ่งข้อความ เสียงเตือนออกลำโพงอย่างเดียว ไม่เข้าไมค์',
+    'Bot Live Chat: read the next message': 'บอทอ่านแชท: อ่านข้อความถัดไป',
+})

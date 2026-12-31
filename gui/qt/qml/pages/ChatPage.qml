@@ -124,6 +124,48 @@ Item {
 
             Card {
                 width: parent.width
+                SectionHeading { title: "Ask Before Reading"; subtitle: "A sound tells you that someone wrote. The message is read when you press the key." }
+                AppCheckBox { label: "Wait for my key before each message"; checked: page.s.ask_before_reading === "True"
+                              onToggled: page.chat.set("ask_before_reading", checked) }
+                ColumnLayout {
+                    width: parent.width
+                    visible: page.s.ask_before_reading === "True"
+                    spacing: 6
+                    Text { text: Ui.tr("Key to read the next message:"); color: Theme.muted; font.pixelSize: Theme.smallSize }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        HotkeyField {
+                            id: nextKey
+                            Layout.fillWidth: true
+                            readonly property string saved: page.s.next_key || ""
+                            hotkey: saved
+                            onHotkeyChanged: {
+                                if (hotkey === saved)
+                                    return
+                                var problem = page.chat.setNextKey(hotkey)
+                                if (problem) {
+                                    hotkey = saved
+                                    error = problem
+                                }
+                            }
+                        }
+                        AppButton { implicitWidth: 170; label: "Read next message"
+                                    enabled: page.s.waiting > 0; onClicked: page.chat.playNext() }
+                    }
+                    Note { Layout.fillWidth: true; visible: nextKey.error !== ""; style: "danger"; text: nextKey.error }
+                    Note { Layout.fillWidth: true; style: "danger"
+                           visible: (Backend.shortcuts.state.refused_actions || []).indexOf("chat_next") >= 0
+                           text: Ui.tr("Another program or shortcut uses this key. Choose another one.") }
+                    Note { Layout.fillWidth: true; visible: !!page.dash.tts_running
+                           text: Ui.tr("Messages waiting:") + " " + (page.s.waiting || 0) }
+                    Note { Layout.fillWidth: true
+                           text: Ui.tr("The key works in every program and game while the bot runs; other programs do not get it then. One press reads one message. The sound plays on the speakers only, not in the microphone.") }
+                }
+            }
+
+            Card {
+                width: parent.width
                 SectionHeading { title: "Speech Behavior"; subtitle: "Control translation, filtering, and speaking delay." }
                 Row {
                     spacing: 18

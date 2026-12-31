@@ -327,6 +327,9 @@ def build_controllers(backend):
         dashboard = holder.get("dashboard")
         if dashboard is not None:
             dashboard.refresh_services()
+        chat = holder.get("chat")
+        if chat is not None:
+            chat.sync_asking()
 
     chat_service = ChatService(backend, services_changed)
     optimizer_service = OptimizerService(backend, services_changed)
@@ -352,6 +355,8 @@ def build_controllers(backend):
         "settings": SettingsController(backend),
     }
     backend.controllers.update(controllers)
+    holder["chat"] = controllers["chat"]
+    controllers["chat"].sync_asking()
     backend.optimizer_service = optimizer_service
     backend.chat_service = chat_service
 

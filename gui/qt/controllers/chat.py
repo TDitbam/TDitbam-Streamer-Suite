@@ -4,7 +4,7 @@ from PySide6.QtCore import QTimer, Slot
 
 import time
 
-from core import cable_output, local_ai
+from core import cable_output, hotkeys, local_ai
 from core.app_logger import get_logger
 
 from ..base import StateObject, as_bool, plain
@@ -14,11 +14,12 @@ from ..services import CHAT_DEFAULTS, REALTIME_KEYS
 LIVE_KEYS = {
     "auto_translate", "profanity_enabled", "voice", "voice_provider", "gtts_language",
     "tts_to_mic", "tts_mic_monitor", "translate_provider", "ollama_model", "ollama_url",
+    "ask_before_reading",
 }
-# Voice to Mic page switches: saved as soon as they change.
-INSTANT_KEYS = {"tts_to_mic", "tts_mic_monitor"}
+# Voice to Mic page switches and "ask before reading": saved as soon as they change.
+INSTANT_KEYS = {"tts_to_mic", "tts_mic_monitor", "ask_before_reading"}
 BOOL_KEYS = {"yt_enabled", "tw_enabled", "tk_enabled", "auto_translate", "profanity_enabled",
-             "tts_to_mic", "tts_mic_monitor"}
+             "tts_to_mic", "tts_mic_monitor", "ask_before_reading"}
 
 CHOICES = {
     "providers": ["edge", "gtts"],
@@ -36,6 +37,10 @@ class ChatController(StateObject):
         self._mic_timer = QTimer(self)
         self._mic_timer.setInterval(250)
         self._mic_timer.timeout.connect(self._poll_mic)
+        self._ask_timer = QTimer(self)
+        self._ask_timer.setInterval(500)
+        self._ask_timer.timeout.connect(self._poll_waiting)
+        self.update_state(waiting=0)
         self._publish()
         self.refreshCable()
         if self.service.values.get("translate_provider") == "ollama":
@@ -49,6 +54,44 @@ class ChatController(StateObject):
             {"key": "ollama", "label": self.app.tr("Ollama (offline, on this PC)")},
         ])
         self.update_state(values)
+
+    # ----- ask before reading -----
+
+    def sync_asking(self):
+        """Take the key from other programs only while there is something to allow."""
+        asking = self.service.values["ask_before_reading"] == "True"
+        active = asking and self.service.running
+        keys = self.app.controllers.get("shortcuts")
+        if keys is not None:
+            keys.set_app_key("chat_next", self.service.values["next_key"] if asking else "", active)
+        if active:
+            self._ask_timer.start()
+        else:
+            self._ask_timer.stop()
+        self._poll_waiting()
+
+    def _poll_waiting(self):
+        self.update_state(waiting=self.service.engine.waiting_count() if self._ask_timer.isActive() else 0)
+
+    @Slot()
+    def playNext(self):
+        """The key, the button and the shortcut action: read the next waiting message."""
+        self.service.engine.approve_next()
+        self._poll_waiting()
+
+    @Slot(str, result=str)
+    def setNextKey(self, hotkey):
+        """Save the key ("" removes it). Returns "" or an error to show."""
+        hotkey = hotkeys.tidy(hotkey)
+        keys = self.app.controllers.get("shortcuts")
+        error = keys.key_error(hotkey) if keys is not None and hotkey else ""
+        if error:
+            return error
+        self.service.values["next_key"] = hotkey
+        self._publish()
+        self.service.save_keys(["next_key"])
+        self.sync_asking()
+        return ""
 
     # ----- voice into the microphone (VB-CABLE) -----
 
@@ -159,6 +202,8 @@ class ChatController(StateObject):
             self.service.save_keys([key])
         if key in LIVE_KEYS:
             self.service.apply_realtime_config()
+        if key == "ask_before_reading":
+            self.sync_asking()
 
     @Slot()
     def applyDelays(self):

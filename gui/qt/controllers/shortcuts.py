@@ -21,12 +21,15 @@ ACTION_LABELS = {
     "mic_wifi": "Phone Mic: connect Wi-Fi and start",
     "mic_stop": "Phone Mic: stop",
     "chat_toggle": "Start / stop Bot Live Chat",
+    "chat_next": "Bot Live Chat: read the next message",
     "optimizer_toggle": "Start / stop Optimizer",
     "system_tts_toggle": "All System TTS into the microphone on / off",
     "system_tts_mute": "All System TTS alerts on / off",
     **{"system_tts_" + key: f"System TTS alerts on / off: {title}" for key, title in SYSTEMS.items()},
     **{f"system_tts_{key}_mic": f"System TTS into the microphone on / off: {title}" for key, title in SYSTEMS.items()},
 }
+
+APP_KEY = "action:"  # listener names of keys that belong to other pages
 
 
 def cli_prefix():
@@ -49,6 +52,7 @@ class ShortcutsController(StateObject):
         self._listener = listener or hotkeys.HotkeyListener(
             lambda shortcut_id: app.call_in_ui(lambda: self.run_by_key(shortcut_id)))
         self._keys, self._refused, self._capturing = {}, set(), False
+        self._app_keys = {}  # action -> (keys, registered now); set on other pages
         self.update_state(kinds=list(shortcuts.KINDS), picked_path="", picked_folder="")
         self._publish()
         self.apply_language()
@@ -69,6 +73,9 @@ class ShortcutsController(StateObject):
         if dashboard is not None:
             actions["chat_toggle"] = dashboard.toggleTts
             actions["optimizer_toggle"] = dashboard.toggleOptimizer
+        chat = self.app.controllers.get("chat")
+        if chat is not None:
+            actions["chat_next"] = chat.playNext
         tts = self.app.controllers.get("systemtts")
         if tts is not None:
             actions["system_tts_toggle"] = lambda: tts.toggle("", True)
@@ -93,6 +100,8 @@ class ShortcutsController(StateObject):
     # ------------------------------------------------------------ keyboard
     def _register_keys(self):
         wanted = {} if self._capturing else {entry["id"]: entry["hotkey"] for entry in self._items if entry["hotkey"]}
+        if not self._capturing:
+            wanted.update({APP_KEY + action: keys for action, (keys, active) in self._app_keys.items() if active})
         if wanted == self._keys:
             return
         self._keys, refused = wanted, self._listener.set(wanted)
@@ -101,7 +110,28 @@ class ShortcutsController(StateObject):
         for entry in self._items:
             if entry["id"] in refused - self._refused:
                 self.logger.warning(f"{entry['hotkey']} is used by another program: {entry['name']}")
+        for action, (keys, _active) in self._app_keys.items():
+            if APP_KEY + action in refused - self._refused:
+                self.logger.warning(f"{keys} is used by another program or shortcut: {ACTION_LABELS[action]}")
         self._refused = refused
+
+    def set_app_key(self, action, keys, active):
+        """A key chosen on another page. Without ``active`` it is only kept from other shortcuts."""
+        if keys:
+            self._app_keys[action] = (keys, bool(active))
+        else:
+            self._app_keys.pop(action, None)
+        self._publish()
+
+    def key_error(self, keys, shortcut_id=None):
+        """Why ``keys`` cannot be used by a shortcut, or by another page (no id). "" when free."""
+        error = hotkeys.problem(keys)
+        if error:
+            return self.app.tr(error)
+        taken = [entry["name"] for entry in self._items if entry["hotkey"] == keys and entry["id"] != shortcut_id]
+        if shortcut_id is not None:
+            taken += [self.app.tr(ACTION_LABELS[action]) for action, (used, _active) in self._app_keys.items() if used == keys]
+        return f"{self.app.tr('Another shortcut already has these keys:')} {taken[0]}" if taken else ""
 
     @Slot(bool)
     def setCapturing(self, on):
@@ -123,7 +153,11 @@ class ShortcutsController(StateObject):
         return {"hotkey": "" if error else hotkey, "error": self.app.tr(error)}
 
     def run_by_key(self, shortcut_id):
-        if not self._capturing:
+        if self._capturing:
+            return
+        if shortcut_id.startswith(APP_KEY):
+            self.runAction(shortcut_id[len(APP_KEY):])
+        else:
             self.run(shortcut_id)
 
     def shutdown(self):
@@ -134,6 +168,7 @@ class ShortcutsController(StateObject):
         items = [dict(entry, command=self._command(entry), hotkey_refused=entry["id"] in self._refused)
                  for entry in self._items]
         self.update_state(items=items, count=len(items),
+                          refused_actions=[action for action in self._app_keys if APP_KEY + action in self._refused],
                           list_command=subprocess.list2cmdline(cli_prefix() + ["--list-shortcuts"]))
 
     def _store(self):
@@ -163,12 +198,9 @@ class ShortcutsController(StateObject):
         if clash is not None and clash["id"] != data.get("id"):
             return self.app.tr("A shortcut with this name already exists")
         if entry["hotkey"]:
-            error = hotkeys.problem(entry["hotkey"])
+            error = self.key_error(entry["hotkey"], data.get("id") or "")
             if error:
-                return self.app.tr(error)
-            for other in self._items:
-                if other["hotkey"] == entry["hotkey"] and other["id"] != data.get("id"):
-                    return f"{self.app.tr('Another shortcut already has these keys:')} {other['name']}"
+                return error
         index = self._index(data.get("id") or "")
         if index >= 0:
             self._items[index] = entry

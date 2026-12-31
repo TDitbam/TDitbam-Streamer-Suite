@@ -275,7 +275,7 @@ class ControllerTest(unittest.TestCase):
         self.app.controllers = {"systemtts": FakeTts()}
         ctl = shortcuts_controller(self.app, self.path)
         self.assertEqual([a["key"] for a in ctl.get("actions")], list(shortcuts.ACTIONS))
-        self.assertLessEqual(set(shortcuts.ACTIONS) - {"chat_toggle", "optimizer_toggle"}, set(ctl._actions()))
+        self.assertLessEqual(set(shortcuts.ACTIONS) - {"chat_toggle", "chat_next", "optimizer_toggle"}, set(ctl._actions()))
         self.assertEqual(ctl.save({"kind": "action", "name": "Mic", "target": "mic_wifi"}), "")
         ctl.run(ctl.get("items")[0]["id"])
         ctl.runAction("mic_usb")

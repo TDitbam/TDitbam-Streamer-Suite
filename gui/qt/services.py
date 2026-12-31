@@ -12,6 +12,7 @@ import re
 import subprocess
 import threading
 
+from core import hotkeys
 from core.app_logger import get_logger
 from core.chat_filter import profanity_file_path, save_filter
 from core.local_ai import DEFAULT_MODEL as OLLAMA_MODEL, DEFAULT_URL as OLLAMA_URL
@@ -43,6 +44,8 @@ CHAT_DEFAULTS = {
     "translate_provider": "google",
     "ollama_model": OLLAMA_MODEL,
     "ollama_url": OLLAMA_URL,
+    "ask_before_reading": "False",  # ring and wait for next_key instead of reading at once
+    "next_key": "F8",
 }
 # Last Start/Stop the user pressed. Closing the app does not change it, so a bot
 # that was on starts again with the app.
@@ -51,6 +54,7 @@ CHAT_RESUME_KEY = "bot_live_chat_on"
 REALTIME_KEYS = (
     "voice", "voice_provider", "gtts_language", "delay_per_char", "max_delay", "speaker_change_delay", "auto_translate",
     "profanity_enabled", "tts_to_mic", "tts_mic_monitor", "translate_provider", "ollama_model", "ollama_url",
+    "ask_before_reading",
 )
 
 
@@ -79,8 +83,10 @@ def load_chat_values(config):
     values["tk_username"] = value("tk_username", (old, "tk_username"))
     for key in ("delay_per_char", "max_delay", "speaker_change_delay"):
         values[key] = value(key, (old, key))
-    for key in ("tts_to_mic", "tts_mic_monitor", "translate_provider", "ollama_model", "ollama_url"):
+    for key in ("tts_to_mic", "tts_mic_monitor", "translate_provider", "ollama_model", "ollama_url",
+                "ask_before_reading", "next_key"):
         values[key] = value(key)
+    values["next_key"] = hotkeys.tidy(values["next_key"])
     return values
 
 

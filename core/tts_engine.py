@@ -12,7 +12,7 @@ from deep_translator import GoogleTranslator
 from pygame import mixer
 from gtts import gTTS
 
-from . import cable_output, local_ai
+from . import cable_output, chime, local_ai
 from .chat_emoji import strip_emoji
 from .chat_filter import parse_filter, profanity_file_path
 from .app_logger import get_logger, get_app_dir
@@ -24,6 +24,7 @@ from .collectors.tiktok_chat import tiktok_collector
 logger = get_logger("Engine")
 
 EDGE_PAUSE_S = 300.0  # gTTS is used this long after an Edge voice stopped answering
+ASK_AGAIN_S = 30.0  # a new message rings again when the last ring is older than this
 
 class ChatTTSEngine:
     def __init__(self):
@@ -71,6 +72,11 @@ class ChatTTSEngine:
         self.profanity_enabled = False
         self.profanity_list = []
         self._load_profanity_list()
+
+        # Ask first: ring, then keep the message until approve_next().
+        self.ask_before_reading = False
+        self._approved = threading.Event()
+        self._awaiting = False
 
         # TTS into the virtual microphone (VB-CABLE "CABLE Input").
         self.tts_to_mic = False       # chat voice also goes into the microphone
@@ -367,6 +373,48 @@ class ChatTTSEngine:
                 await asyncio.sleep(1)
         logger.info(f"Generator stopped (Session: {session_id})")
 
+    # ----- ask before reading -----
+
+    def approve_next(self) -> bool:
+        """Let the next waiting message be read; False when none waits.
+
+        A press while one is being read already allows the one after it."""
+        if not self.is_running or not self.ask_before_reading or not self.waiting_count():
+            return False
+        self._approved.set()
+        return True
+
+    def waiting_count(self) -> int:
+        """Messages ready to be read, the one that asks included."""
+        return self.audio_queue.qsize() + int(self._awaiting)
+
+    def _wait_for_approval(self, session_id, stop_event, audio_queue):
+        """Ring and wait until the user allows this message, switches asking off or stops."""
+        rang_at, seen = None, 0
+        self._awaiting = True
+        try:
+            while self.ask_before_reading and self._session_is_active(session_id, stop_event):
+                if self._approved.is_set():
+                    return
+                now, behind = time.monotonic(), audio_queue.qsize()
+                if rang_at is None or (behind > seen and now - rang_at >= ASK_AGAIN_S):
+                    if rang_at is None:
+                        logger.info("A chat message is waiting for permission to be read.")
+                    rang_at = now
+                    self._ring()
+                seen = behind
+                self._approved.wait(0.1)
+        finally:
+            self._awaiting = False
+            self._approved.clear()
+
+    @staticmethod
+    def _ring():
+        try:
+            chime.play(mixer)
+        except Exception as error:
+            logger.warning(f"The chat alert sound could not be played: {error}")
+
     def player_loop(self, session_id: int, stop_event, audio_queue):
         """Main player loop: play generated audio files."""
         logger.info(f"Player started (Session: {session_id})")
@@ -381,6 +429,8 @@ class ChatTTSEngine:
 
                 if os.path.exists(path):
                     try:
+                        if self.ask_before_reading:
+                            self._wait_for_approval(session_id, stop_event, audio_queue)
                         # Time spent waiting for the next clip already counts as silence.
                         if previous_finished_at is not None and audio_queue.empty():
                             remaining = self._remaining_playback_delay(
@@ -578,6 +628,7 @@ class ChatTTSEngine:
             stop_event = self._session_stop_event
             self.seen_messages.clear()
             self.last_spoken_author = None
+            self._approved.clear()
             self.is_running = True
             self.current_session_id += 1
             current_sid = self.current_session_id
@@ -601,6 +652,7 @@ class ChatTTSEngine:
             self.profanity_enabled = str(config_dict.get("profanity_enabled")) == "True"
             self.tts_to_mic = str(config_dict.get("tts_to_mic")) == "True"
             self.tts_mic_monitor = str(config_dict.get("tts_mic_monitor", "True")) == "True"
+            self.ask_before_reading = str(config_dict.get("ask_before_reading")) == "True"
 
             logger.info(f"Starting Engine Session {current_sid}...")
             logger.info(f"Config: Voice={self.voice}, AutoTranslate={self.auto_translate}, Profanity={self.profanity_enabled}")
@@ -728,6 +780,8 @@ class ChatTTSEngine:
                 self.tts_to_mic = str(config_dict["tts_to_mic"]) == "True"
             if "tts_mic_monitor" in config_dict:
                 self.tts_mic_monitor = str(config_dict["tts_mic_monitor"]) == "True"
+            if "ask_before_reading" in config_dict:
+                self.ask_before_reading = str(config_dict["ask_before_reading"]) == "True"
             logger.info("Engine configuration updated in real-time.")
         except Exception as e:
             logger.error(f"Failed to update config in real-time: {e}")
