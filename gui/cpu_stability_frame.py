@@ -1,15 +1,14 @@
 """CPU Stability controls inside the Optimizer tab."""
 
 from dataclasses import asdict
-from pathlib import Path
 from time import time
-from tkinter import filedialog
 
 import customtkinter as ctk
 
 from optimizer.optimizer_core.cpu_stability import Profile
 from optimizer.optimizer_core.cpu_power_windows import SETTINGS
-from optimizer.optimizer_core.cpu_stability_telemetry import read_afterburner, class_clock_mhz
+from optimizer.optimizer_core.cpu_stability_telemetry import class_clock_mhz
+from optimizer.optimizer_core.windows_cpu_sensors import SOURCE
 
 from .ui_theme import section_heading
 
@@ -111,39 +110,15 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         self.startup_switch = ctk.CTkSwitch(self, variable=self.startup, command=self._set_startup,
                                             text=tr("Auto Apply on Startup"))
         self.startup_switch.grid(row=14, column=0, columnspan=3, sticky="w", padx=8)
-        saved_path = self.engine.load(self.engine.state_path).get("last_telemetry_path", "")
-        if not saved_path and Path(r"D:\HardwareMonitoring.hml").is_file():
-            saved_path = r"D:\HardwareMonitoring.hml"
-        self.telemetry_path = ctk.StringVar(value=saved_path)
-        self.sensor_file = ctk.StringVar(value=saved_path)
-        ctk.CTkLabel(self, text=tr("MSI Afterburner log (.hml)")).grid(row=16, column=0, sticky="w", padx=8)
-        self.sensor_entry = ctk.CTkEntry(
-            self, textvariable=self.sensor_file,
-            placeholder_text=tr("Select an MSI Afterburner HML log"),
-        )
-        self.sensor_entry.grid(row=16, column=1, sticky="ew", padx=8, pady=4)
-        self.telemetry_browse = ctk.CTkButton(
-            self, text=tr("Browse"), width=90, command=self._browse_telemetry,
-        )
-        self.telemetry_browse.grid(row=16, column=2, sticky="e", padx=8, pady=4)
+        self.live_trim = ctk.BooleanVar(value=self.engine.saved_live_trim(self.engine.load(self.engine.state_path)))
+        ctk.CTkSwitch(self, variable=self.live_trim, text=tr("Live Trim: adjust the cap to the real CPU clock")).grid(
+            row=16, column=0, columnspan=3, sticky="w", padx=8, pady=4)
         self.monitor = ctk.CTkLabel(self, justify="left", anchor="w")
         self.monitor.grid(row=17, column=0, columnspan=3, sticky="ew", padx=8)
         ctk.CTkLabel(self, text=tr("Operation Log")).grid(row=18, column=0, sticky="w", padx=8)
         self.log = ctk.CTkTextbox(self, height=90, state="disabled", wrap="word")
         self.log.grid(row=19, column=0, columnspan=3, sticky="ew", padx=8)
         self._update_form()
-
-    def _browse_telemetry(self):
-        path = filedialog.askopenfilename(
-            title=self.app.tr("Select telemetry log"),
-            filetypes=(
-                ("MSI Afterburner HML", "*.hml"),
-                ("CSV", "*.csv"),
-            ),
-        )
-        if path:
-            self.telemetry_path.set(path)
-            self.sensor_file.set(path)
 
     @staticmethod
     def _number(value):
@@ -191,22 +166,15 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             entry.configure(state="normal" if enabled else "disabled")
         self.affinity.configure(state="normal" if custom else "disabled")
         self.sync_widget.configure(state="normal" if custom and hybrid else "disabled")
-        self.sensor_entry.configure(state="normal")
         self._update_sliders()
 
     def _profile(self):
-        path = self.sensor_file.get().strip() or self.telemetry_path.get().strip()
-        if path and Path(path).suffix.lower() not in (".hml", ".csv"):
-            raise ValueError(self.app.tr("Select an MSI Afterburner HML log"))
         mode = next(key for key in MODES if self.mode.get() == self.app.tr(key))
         if mode != "Custom":
-            # Keep the selected MSI log independent of the frequency mode.
-            # This prevents the field from being silently cleared on restart.
-            path = self.sensor_file.get().strip() or self.telemetry_path.get().strip()
-            return Profile(mode=mode, telemetry_path=path)
+            return Profile(mode=mode, live_trim=self.live_trim.get())
         affinity = next(key for key in AFFINITIES if self.affinity.get() == self.app.tr(key))
         return Profile(mode=mode, affinity=affinity, sync=self.sync.get(),
-                       telemetry_path=self.sensor_file.get().strip() or self.telemetry_path.get().strip(),
+                       live_trim=self.live_trim.get(),
                        **{key: self._number(value) for key, (value, _) in self.inputs.items()})
 
     def _load_profile(self, name):
@@ -216,12 +184,11 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         if not self.hardware or self.hardware.fingerprint != entry["hardware"]:
             self._log("CPU hardware changed. Recalculate and review the profile.")
             return
-        profile = Profile(**entry["profile"])
+        profile = Profile.from_saved(entry["profile"])
         self.mode.set(self.app.tr(profile.mode))
         self.affinity.set(self.app.tr(profile.affinity))
         self.sync.set(profile.sync)
-        self.telemetry_path.set(profile.telemetry_path)
-        self.sensor_file.set(profile.telemetry_path)
+        self.live_trim.set(profile.live_trim)
         values = asdict(profile)
         for key, (variable, _) in self.inputs.items():
             variable.set(str(values[key]))
@@ -390,7 +357,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
     def _lines(self, values):
         return "\n".join(f"{self.app.tr(label)}  {self.app.tr(str(value))}" for label, value in values)
 
-    def _sample(self, previous_plan, sensor_path):
+    def _sample(self, previous_plan):
         engine = self.engine
         hardware = engine.hardware or engine.refresh()
         plan = None
@@ -403,19 +370,19 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
                       for band in hardware.classes if band < len(SETTINGS["frequency"])}
         except (OSError, ValueError):
             limits = {}
-        telemetry, source = read_afterburner(sensor_path, time())
+        telemetry = engine.sensors.sample(time()) or {}
         clocks = (class_clock_mhz(telemetry, hardware, hardware.classes[-1]),
                   class_clock_mhz(telemetry, hardware, hardware.classes[0]) if hardware.hybrid else None)
-        return (hardware, telemetry.get("cpu_usage_percent"), plan, limits, clocks, telemetry, source,
+        return (hardware, telemetry.get("cpu_usage_percent"), plan, limits, clocks, telemetry,
                 engine.load(engine.state_path), engine.load(engine.backup_path))
 
     def _render_sample(self, result):
-        hardware, usage, plan, limits, clocks, telemetry, source, state, backups = result
+        hardware, usage, plan, limits, clocks, telemetry, state, backups = result
         if hardware != self.hardware:
             self._recalculated(hardware)
         if self.samples and plan != self.samples[1]:
             self._log("Active power plan changed")
-        self.samples = (usage, plan, limits, clocks, telemetry, source)
+        self.samples = (usage, plan, limits, clocks, telemetry)
         self._show_monitor()
         profiles = state.get("profiles", {})
         if profiles != self.profile_entries:
@@ -427,25 +394,17 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
                 self.plan_list.set(plans[0])
             self.plan_list.configure(values=plans)
         self.startup.set(bool(state.get("startup")))
-        if not self.telemetry_path.get() and state.get("last_telemetry_path"):
-            self.telemetry_path.set(state["last_telemetry_path"])
-        if not self.sensor_file.get() and state.get("last_telemetry_path"):
-            self.sensor_file.set(state["last_telemetry_path"])
         self.manage_games.set(self._game_management_enabled())
 
     def _show_monitor(self):
         if not self.samples:
             return
-        usage, plan, limits, clocks, telemetry, source = self.samples
-        missing = self.app.tr("Not provided by MSI log" if telemetry else "Waiting for fresh MSI data")
+        usage, plan, limits, clocks, telemetry = self.samples
+        missing = self.app.tr("Not provided by Windows" if telemetry else "Reading CPU data from Windows")
 
         def sensor(key, unit):
             value = telemetry.get(key)
             return f"{value:.1f} {unit}" if value is not None else missing
-
-        def flag(key):
-            value = telemetry.get(key)
-            return missing if value is None else "Yes" if value else "No"
 
         trim = self.engine.trim_snapshot()
         trim_lines = [
@@ -470,17 +429,10 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         self.monitor.configure(text=self._lines(trim_lines + [
             ("CPU Usage", sensor("cpu_usage_percent", "%")),
             ("Live trim status", self.engine.trim_status),
-            ("Sensor source", source),
-            ("P-Core Clock (MSI maximum thread)", self._format_mhz(clocks[0]) if clocks[0] is not None else missing),
-            ("E-Core Clock (MSI maximum thread)", self._format_mhz(clocks[1]) if clocks[1] is not None else missing),
-            ("Effective Clock", sensor("effective_clock_mhz", "MHz")),
-            ("CPU Clock", sensor("cpu_clock_mhz", "MHz")),
-            ("Median FPS", sensor("fps_median", "FPS")),
-            ("P5 FPS", sensor("fps_p5", "FPS")),
-            ("CPU Temperature", sensor("cpu_temperature_c", "°C")),
+            ("Sensor source", SOURCE),
+            ("P-Core Clock (fastest thread)", self._format_mhz(clocks[0]) if clocks[0] is not None else missing),
+            ("E-Core Clock (fastest thread)", self._format_mhz(clocks[1]) if clocks[1] is not None else missing),
             ("CPU Package Power", sensor("cpu_package_power_w", "W")),
-            ("Thermal Throttling", flag("thermal_throttling")),
-            ("Power Limit Throttling", flag("power_limit_throttling")),
             ("Active Power Plan", plan or "N/A"),
             ("Windows AC Settings", "Available" if limits else "Unsupported"),
             ("Current AC Frequency Limit", " | ".join(
@@ -494,8 +446,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             self._finish()
         if self.future is None and self.winfo_ismapped():
             previous_plan = self.samples[1] if self.samples else None
-            sensor_path = self.sensor_file.get().strip() or self.telemetry_path.get().strip()
-            self._submit(lambda: self._sample(previous_plan, sensor_path), self._render_sample, operation=False)
+            self._submit(lambda: self._sample(previous_plan), self._render_sample, operation=False)
         self._timer = self.after(100 if self.future is not None and self.operation else 1500, self._tick)
 
     def apply_language(self):

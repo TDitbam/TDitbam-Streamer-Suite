@@ -12,8 +12,8 @@ from uuid import UUID
 from .cpu_power_windows import KNOWN_SETTINGS, SETTINGS, WindowsPower, detect_cpu
 
 
-from .cpu_stability_telemetry import SAMPLE_MAX_AGE, SENSOR_FLAGS, TrimPolicy, fps_ratio, read_telemetry, read_rtss_fps
-from .cpu_stability_telemetry import class_clock_mhz
+from .cpu_stability_telemetry import SAMPLE_MAX_AGE, SENSOR_FLAGS, TrimPolicy, class_clock_mhz
+from .windows_cpu_sensors import WindowsCpuSensors
 
 
 PLATFORM_MULTIPLIERS = {"Desktop": 95, "Laptop": 90, "Unknown": 90}
@@ -64,11 +64,17 @@ class Profile:
     sync: bool = False
     p_ceiling: int = 0
     e_ceiling: int = 0
-    telemetry_path: str = ""
+    live_trim: bool = False
+
+    @classmethod
+    def from_saved(cls, values):
+        """Until 3.13.0 Live Trim was on when an MSI Afterburner log was chosen."""
+        values = dict(values)
+        had_log = bool(values.pop("telemetry_path", ""))
+        values.setdefault("live_trim", had_log)
+        return cls(**values)
 
     def settings(self, hardware):
-        if self.telemetry_path and not Path(self.telemetry_path).is_absolute():
-            raise ValueError("Enter an absolute telemetry file path")
         if not hardware.classes or not set(hardware.classes) <= {0, 1, 2}:
             raise ValueError("Unsupported")
         maximum = hardware.maxima[-1] if hardware.maxima else self.p_ceiling
@@ -103,13 +109,14 @@ class Profile:
 
 
 class StabilityEngine:
-    def __init__(self, directory, logger, backend=None, detector=detect_cpu):
+    def __init__(self, directory, logger, backend=None, detector=detect_cpu, sensors=None):
         directory = Path(directory)
         self.state_path = directory / "cpu-stability.json"
         self.backup_path = directory / "cpu-stability-backup.json"
         self.logger = logger
         self.backend = backend if backend is not None else WindowsPower()
         self.detector = detector
+        self.sensors = sensors if sensors is not None else WindowsCpuSensors(logger)
         self.lock = RLock()
         self.realtime_path = directory / "live_trim_realtime.json"
         self._last_realtime_write = float("-inf")
@@ -117,7 +124,6 @@ class StabilityEngine:
         self._affinity = None
         self._trim = None
         self._telemetry = None
-        self._collector = None
         self.trim_status = "Live trim is off"
 
     @staticmethod
@@ -146,6 +152,11 @@ class StabilityEngine:
             raise ValueError("CPU hardware changed. Recalculate and review the profile.")
         return hardware
 
+    @staticmethod
+    def saved_live_trim(state):
+        """The last applied Live Trim switch; before 3.14.0 a chosen MSI log meant on."""
+        return bool(state.get("last_live_trim", state.get("last_telemetry_path")))
+
     def save_profile(self, name, profile, expected_hardware=None):
         with self.lock:
             hardware = self._validate_hardware(expected_hardware)
@@ -172,7 +183,7 @@ class StabilityEngine:
         with self.lock:
             entry = self.load(self.state_path).get("startup")
             if entry:
-                return self.apply(Profile(**entry["profile"]), entry["hardware"], entry["plan"])
+                return self.apply(Profile.from_saved(entry["profile"]), entry["hardware"], entry["plan"])
         return None
 
     def _read(self, plan, keys):
@@ -287,7 +298,7 @@ class StabilityEngine:
         with self.lock:
             if self._trim is None:
                 return
-            plan, expected, frequency_keys, path, policies, trim_scope = self._trim
+            plan, expected, frequency_keys, policies, trim_scope = self._trim
             try:
                 if self.backend.active_plan() != plan:
                     self._stop_trim("Live trim stopped: power plan changed")
@@ -300,14 +311,7 @@ class StabilityEngine:
                     return
                 now = time() if now is None else now
                 elapsed = monotonic() if elapsed is None else elapsed
-                if self._collector is None and not path:
-                    self._telemetry = None
-                    self.trim_status = "Live trim paused: PresentMon unavailable"
-                    return
-                if path.lower().endswith((".csv", ".hml")):
-                    sample = read_rtss_fps(path, now)
-                else:
-                    sample = self._collector.sample() if self._collector else read_telemetry(path, now)
+                sample = self.sensors.sample(now)
                 fresh_sample = None
                 if sample and sample["timestamp"] > self._display_policy.started_at and 0 <= now - sample["timestamp"] <= SAMPLE_MAX_AGE:
                     clock = sample.get("cpu_clock_mhz")
@@ -315,8 +319,7 @@ class StabilityEngine:
                         fresh_sample = sample
                 self._telemetry = fresh_sample
                 monitoring = False
-                # Never feed stale HML/JSON data into the policy. It must not
-                # increment Bad/Good windows when the producer stopped.
+                # Never feed stale data into the policy: it must not count windows.
                 keys = frequency_keys
                 values = {}
                 for key, policy in policies.items():
@@ -392,9 +395,6 @@ class StabilityEngine:
 
     def _stop_trim(self, reason="Live trim is off"):
         self._trim = None
-        if self._collector is not None:
-            self._collector.stop()
-            self._collector = None
         self._telemetry = None
         self.trim_status = reason
         self._last_realtime_write = float("-inf")
@@ -418,17 +418,17 @@ class StabilityEngine:
                 original = self._read(plan, values)
             except OSError as error:
                 raise ValueError(f"Unsupported: {error}") from error
-            path = profile.telemetry_path if profile.mode in ("Adaptive Stability", "Custom") else ""
+            live_trim = profile.live_trim and profile.mode in ("Adaptive Stability", "Custom")
             frequency_keys = tuple(SETTINGS["frequency"][band] for band in hardware.classes)
             if profile.mode == "Custom" and profile.affinity == "P-Core":
                 frequency_keys = frequency_keys[-1:]
             elif profile.mode == "Custom" and profile.affinity == "E-Core":
                 frequency_keys = frequency_keys[:-1]
-            if path and profile.mode == "Custom" and any(values[key] < 3100 for key in frequency_keys):
+            if live_trim and profile.mode == "Custom" and any(values[key] < 3100 for key in frequency_keys):
                 raise ValueError("Live Trim requires Custom frequency caps of at least 3100 MHz")
             self._save_baseline(plan, original, values)
             changed = self._transaction(plan, values, original, plan)
-            if profile.mode in ("Adaptive Stability", "Custom") and path:
+            if live_trim:
                 started, elapsed = time(), monotonic()
                 policies = {key: TrimPolicy(values[key], values[key], started, elapsed,
                                             minimum_mhz=min(3100, values[key]))
@@ -440,8 +440,8 @@ class StabilityEngine:
                 self._display_policy = policies[frequency_keys[-1]]
                 self._telemetry = None
                 trim_scope = profile.affinity if profile.mode == "Custom" else "Both"
-                self._trim = plan, values, frequency_keys, path, policies, trim_scope
-                self.trim_status = "Live trim paused: waiting for fresh telemetry"
+                self._trim = plan, values, frequency_keys, policies, trim_scope
+                self.trim_status = "Live trim paused: waiting for fresh CPU clock"
             else:
                 self._stop_trim()
             cores = tuple(sorted(
@@ -458,9 +458,11 @@ class StabilityEngine:
                 self.logger.info("Affinity uses Optimizer Rules on this processor topology")
             result = "Settings applied and verified" if changed else "Power settings already match"
             state = self.load(self.state_path)
-            state["last_telemetry_path"] = profile.telemetry_path
+            state.pop("last_telemetry_path", None)
+            state["last_live_trim"] = profile.live_trim
             if isinstance(state.get("startup"), dict) and isinstance(state["startup"].get("profile"), dict):
-                state["startup"]["profile"]["telemetry_path"] = profile.telemetry_path
+                state["startup"]["profile"].pop("telemetry_path", None)
+                state["startup"]["profile"]["live_trim"] = profile.live_trim
             self.save(self.state_path, state)
             self.logger.info("%s (%s)", result, plan)
             return result

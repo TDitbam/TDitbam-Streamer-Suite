@@ -102,13 +102,9 @@ ScrollView {
         Note { Layout.fillWidth: true; text: tab.s.reset_status || ""; style: "text" }
         AppSwitch { label: "Auto Apply on Startup"; checked: !!tab.s.startup; enabled: !tab.s.busy
                     onToggled: tab.cs.setStartup(checked) }
-        RowLayout {
-            Layout.fillWidth: true
-            Text { text: Ui.tr("MSI Afterburner log (.hml)"); color: Theme.text }
-            AppTextField { Layout.fillWidth: true; hint: "Select an MSI Afterburner HML log"; text: tab.s.sensor_file || ""
-                           onTextEdited: tab.cs.setSensorFile(text) }
-            AppButton { kind: "neutral"; label: "Browse"; onClicked: tab.cs.browseTelemetry() }
-        }
+        AppSwitch { label: "Live Trim: adjust the cap to the real CPU clock"; checked: !!tab.s.live_trim
+                    enabled: !!tab.s.live_trim_enabled && !tab.s.busy; onToggled: tab.cs.setLiveTrim(checked) }
+        Note { Layout.fillWidth: true; text: Ui.tr("CPU clocks come from Windows; no other program is needed. Press Apply Settings after changing the switch.") }
         Text { Layout.fillWidth: true; text: tab.s.monitor || ""; color: Theme.text; font.pixelSize: Theme.smallSize; wrapMode: Text.WordWrap }
         Text { text: Ui.tr("Operation Log"); color: Theme.text }
         LogView { Layout.fillWidth: true; Layout.preferredHeight: 110; model: tab.cs.logModel; monospace: false; allowClear: false }

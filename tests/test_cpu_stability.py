@@ -2,12 +2,11 @@ import json
 import logging
 import tempfile
 import unittest
-from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
 
 from optimizer.optimizer_core.cpu_power_windows import SETTINGS
-from optimizer.optimizer_core.cpu_stability_telemetry import TrimPolicy, read_rtss_fps, read_telemetry
+from optimizer.optimizer_core.cpu_stability_telemetry import TrimPolicy
 from optimizer.optimizer_core.cpu_stability import (
     Hardware, Profile, StabilityEngine, calculate_target_frequency,
 )
@@ -63,6 +62,14 @@ class MockPower:
         self.plan = plan
 
 
+class FakeSensors:
+    """The newest sample, like WindowsCpuSensors."""
+    latest = None
+
+    def sample(self, now):
+        return self.latest
+
+
 class StabilityTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -73,23 +80,18 @@ class StabilityTests(unittest.TestCase):
         self.plan = self.power.plan
         self.original = self.power.values[self.plan].copy()
         self.cpu = Hardware("Mock Hybrid", (0, 1), (3900, 4900), {0: [2, 3], 1: [0, 1]})
-        self.engine = StabilityEngine(directory.name, logger, self.power, lambda: self.cpu)
-        self.telemetry = Path(directory.name) / "telemetry.json"
+        self.sensors = FakeSensors()
+        self.engine = StabilityEngine(directory.name, logger, self.power, lambda: self.cpu, self.sensors)
 
     def telemetry_sample(self, elapsed, **changes):
         sample = {
             "timestamp": 1000 + elapsed,
             "thermal_throttling": False,
             "power_limit_throttling": False,
-            "cpu_bound": True,
-            "fps_median": 100,
-            "fps_p5": 99,
             "logical_clocks_mhz": {"0": 3000, "1": 3000, "2": 3000, "3": 3000},
-            "spike_ratio": 0.005,
-            "frametime_variance_ms2": 2.0,
         }
         sample.update(changes)
-        self.telemetry.write_text(json.dumps(sample), encoding="utf-8")
+        self.sensors.latest = sample
         self.engine.update_trim(now=1000 + elapsed, elapsed=elapsed)
 
     def start_trim(self):
@@ -98,7 +100,7 @@ class StabilityTests(unittest.TestCase):
         with patch("optimizer.optimizer_core.cpu_stability.time", return_value=1000), patch(
             "optimizer.optimizer_core.cpu_stability.monotonic", return_value=0
         ):
-            self.engine.apply(Profile(telemetry_path=str(self.telemetry)))
+            self.engine.apply(Profile(live_trim=True))
 
 
     def test_round_down(self):
@@ -136,50 +138,33 @@ class StabilityTests(unittest.TestCase):
                                        "thermal_throttling": True}, second)
         self.assertEqual(3600, target)
 
-    def test_hml_clock_works_when_fps_is_unavailable(self):
-        path = self.telemetry.with_suffix(".hml")
-        now = 1_790_000_000
-        stamp = datetime.fromtimestamp(now).strftime("%d-%m-%Y %H:%M:%S")
-        path.write_text("02,date,Framerate,CPU clock,CPU1 clock,CPU2 clock\n"
-                        f"80,{stamp},N/A,3300,3300,2200\n")
-        sample = read_rtss_fps(path, now)
-        self.assertEqual({"0": 3300, "1": 2200}, sample["logical_clocks_mhz"])
-        self.assertEqual(3300, sample["cpu_clock_mhz"])
-        self.assertNotIn("fps_median", sample)
-
-    def test_live_trim_uses_msi_only_without_hwinfo(self):
-        from unittest.mock import patch
-        self.telemetry = self.telemetry.with_suffix(".hml")
+    def test_trim_needs_only_the_clocks_of_windows(self):
         self.start_trim()
-        with patch("optimizer.optimizer_core.hwinfo_sensors.read_hwinfo_sensors",
-                   side_effect=AssertionError("HWiNFO must not be read")):
-            for second in (5, 11, 17):
-                stamp = datetime.fromtimestamp(1790000000 + second).strftime("%d-%m-%Y %H:%M:%S")
-                self.telemetry.write_text("02,date,CPU1 clock,CPU2 clock,CPU3 clock,CPU4 clock,Temp limit\n"
-                                          f"80,{stamp},3500,3500,3500,3500,1\n")
-                self.engine.update_trim(now=1790000000 + second, elapsed=second)
+        for second in (5, 11, 17):
+            self.sensors.latest = {"timestamp": 1000 + second, "cpu_clock_mhz": 3500,
+                                   "logical_clocks_mhz": {str(cpu): 3500 for cpu in range(4)}}
+            self.engine.update_trim(now=1000 + second, elapsed=second)
         self.assertEqual("Live trim is monitoring", self.engine.trim_status)
         for key in SETTINGS["frequency"][:2]:
             self.assertEqual(3700, self.power.read(self.plan, key))
 
-    def test_hml_uses_real_fps_even_without_frametime(self):
-        path = self.telemetry.with_suffix(".hml")
-        start = 1_790_000_000
-        for extra_header, extra_value in (("", ""), (",Frametime", ",N/A")):
-            with self.subTest(header=extra_header):
-                def record(second, fps):
-                    stamp = datetime.fromtimestamp(start + second).strftime("%d-%m-%Y %H:%M:%S")
-                    return f"80,{stamp},{fps},67{extra_value}\n"
-                data = f"02,date,Framerate,CPU temperature{extra_header}\n"
-                data += "".join(record(i, 100) for i in range(5))
-                path.write_text(data)
-                sample = read_rtss_fps(path, start + 4)
-                self.assertEqual((100, 100), (sample["fps_median"], sample["fps_p5"]))
-                self.assertIsNone(read_rtss_fps(path, start + 20))
-                path.write_text(data + record(5, "N/A"))
-                sensors = read_rtss_fps(path, start + 5)
-                self.assertNotIn("fps_p5", sensors)
-                self.assertEqual(67, sensors["cpu_temperature_c"])
+    def test_a_chosen_msi_log_of_older_versions_means_live_trim(self):
+        old = {"mode": "Adaptive Stability", "telemetry_path": "D:\\HardwareMonitoring.hml"}
+        self.assertTrue(Profile.from_saved(old).live_trim)
+        self.assertFalse(Profile.from_saved({**old, "telemetry_path": ""}).live_trim)
+        self.engine.save(self.engine.state_path, {
+            "startup": {"profile": old, "hardware": self.cpu.fingerprint, "plan": self.plan},
+            "last_telemetry_path": old["telemetry_path"]})
+        self.assertTrue(self.engine.saved_live_trim(self.engine.load(self.engine.state_path)))
+        self.engine.apply_startup()
+        self.assertTrue(self.engine.trim_active)
+        state = self.engine.load(self.engine.state_path)
+        self.assertNotIn("last_telemetry_path", state)
+        self.assertNotIn("telemetry_path", state["startup"]["profile"])
+        self.assertTrue(state["last_live_trim"] and state["startup"]["profile"]["live_trim"])
+        self.engine.apply(Profile())
+        self.assertFalse(self.engine.trim_active)
+        self.assertFalse(self.engine.saved_live_trim(self.engine.load(self.engine.state_path)))
 
     def test_custom_auto_respects_class_clocks_and_missing_data(self):
         from unittest.mock import patch
@@ -187,18 +172,18 @@ class StabilityTests(unittest.TestCase):
             "optimizer.optimizer_core.cpu_stability.monotonic", return_value=0
         ):
             self.engine.apply(Profile(mode="Custom", affinity="Auto", p_mhz=4100, e_mhz=3500,
-                                      telemetry_path=str(self.telemetry)))
+                                      live_trim=True))
         e, p = SETTINGS["frequency"][:2]
         for i in range(5, 65, 5):
             self.telemetry_sample(i, logical_clocks_mhz={"0": 2000, "1": 2000, "2": 3000, "3": 3000})
         self.assertEqual((3900, 4900), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
         for i in range(65, 125, 5):
-            self.telemetry_sample(i, logical_clocks_mhz={}, spike_ratio=1.0)
+            self.telemetry_sample(i, logical_clocks_mhz={})
         self.assertEqual(4900, self.power.read(self.plan, p))
         self.assertEqual(0, self.engine.trim_snapshot()["bad_windows"])
         self.assertEqual("Live trim paused: waiting for fresh CPU clock", self.engine.trim_status)
         for i in range(125, 140, 5):
-            self.telemetry_sample(i, logical_clocks_mhz={"0": 3700, "1": 3700, "2": 3000, "3": 3000}, spike_ratio=1.0)
+            self.telemetry_sample(i, logical_clocks_mhz={"0": 3700, "1": 3700, "2": 3000, "3": 3000})
         self.assertEqual(4900, self.power.read(self.plan, p))
         self.assertEqual("Live trim is monitoring", self.engine.trim_status)
         self.engine.update_trim(now=1135, elapsed=137)
@@ -212,7 +197,7 @@ class StabilityTests(unittest.TestCase):
             "optimizer.optimizer_core.cpu_stability.monotonic", return_value=0
         ):
             self.engine.apply(Profile(mode="Custom", affinity="P-Core", p_mhz=4100, e_mhz=3500,
-                                      telemetry_path=str(self.telemetry)))
+                                      live_trim=True))
         for second, clocks in ((2, {}), (4, {"2": 3500, "3": 3500}), (6, {"0": 4100})):
             self.telemetry_sample(second, logical_clocks_mhz=clocks, cpu_clock_mhz=4100)
             self.assertEqual("Live trim paused: waiting for fresh CPU clock", self.engine.trim_status)
@@ -247,10 +232,10 @@ class StabilityTests(unittest.TestCase):
         self.assertFalse(self.engine.trim_active)
         self.assertEqual(self.original, self.power.values[self.plan])
 
-    def test_trim_ignores_frame_spikes_and_holds_when_stale_or_off_ac(self):
+    def test_trim_holds_when_stale_or_off_ac(self):
         self.start_trim()
         for seconds in (26, 32, 38):
-            self.telemetry_sample(seconds, cpu_bound=False, spike_ratio=0.15)
+            self.telemetry_sample(seconds, cpu_bound=False)
         self.assertEqual(3700, self.power.read(self.plan, SETTINGS["frequency"][0]))
         old = len(self.power.writes)
         self.power.ac = False
@@ -259,7 +244,6 @@ class StabilityTests(unittest.TestCase):
         self.power.ac = True
         self.engine.update_trim(now=1070, elapsed=70)
         self.assertEqual(old, len(self.power.writes))
-        self.assertIsNone(read_telemetry(self.telemetry, 1070))
 
     def test_trim_stops_on_external_change(self):
         self.start_trim()

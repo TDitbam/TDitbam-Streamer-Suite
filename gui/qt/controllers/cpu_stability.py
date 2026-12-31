@@ -3,14 +3,14 @@
 the dedicated single ``cpu-stability`` worker exactly as before."""
 
 from dataclasses import asdict
-from pathlib import Path
 from time import time
 
 from PySide6.QtCore import QObject, Property, QTimer, Slot
 
 from optimizer.optimizer_core.cpu_power_windows import SETTINGS
 from optimizer.optimizer_core.cpu_stability import Profile
-from optimizer.optimizer_core.cpu_stability_telemetry import class_clock_mhz, read_afterburner
+from optimizer.optimizer_core.cpu_stability_telemetry import class_clock_mhz
+from optimizer.optimizer_core.windows_cpu_sensors import SOURCE
 
 from ..base import StateObject, as_bool, plain
 from ..models import LogModel
@@ -29,8 +29,8 @@ FIELDS = (
 SAMPLE_INTERVAL_MS = 1500
 
 
-def sample_stability(engine, previous_plan, sensor_path):
-    """Read power plan limits and MSI telemetry (worker thread)."""
+def sample_stability(engine, previous_plan):
+    """Read power plan limits and Windows' CPU counters (worker thread)."""
     hardware = engine.hardware or engine.refresh()
     plan = None
     limits = {}
@@ -42,10 +42,10 @@ def sample_stability(engine, previous_plan, sensor_path):
                   for band in hardware.classes if band < len(SETTINGS["frequency"])}
     except (OSError, ValueError):
         limits = {}
-    telemetry, source = read_afterburner(sensor_path, time())
+    telemetry = engine.sensors.sample(time()) or {}
     clocks = (class_clock_mhz(telemetry, hardware, hardware.classes[-1]),
               class_clock_mhz(telemetry, hardware, hardware.classes[0]) if hardware.hybrid else None)
-    return (hardware, telemetry.get("cpu_usage_percent"), plan, limits, clocks, telemetry, source,
+    return (hardware, telemetry.get("cpu_usage_percent"), plan, limits, clocks, telemetry,
             engine.load(engine.state_path), engine.load(engine.backup_path))
 
 
@@ -72,11 +72,7 @@ class CpuStabilityController(StateObject):
         self.affinity = AFFINITIES[0]
         self.sync = False
         self.inputs = {key: initial for key, _title, initial in FIELDS}
-        saved_path = self.engine.load(self.engine.state_path).get("last_telemetry_path", "")
-        if not saved_path and Path(r"D:\HardwareMonitoring.hml").is_file():
-            saved_path = r"D:\HardwareMonitoring.hml"
-        self.sensor_file = saved_path
-        self.telemetry_path = saved_path
+        self.live_trim = self.engine.saved_live_trim(self.engine.load(self.engine.state_path))
         self.selected_plan = "Active Power Plan"
         self.profile_name = ""
         self.startup = False
@@ -154,7 +150,7 @@ class CpuStabilityController(StateObject):
                   + [{"key": p, "label": p} for p in self._plans],
             selected_plan=self.selected_plan, startup=self.startup,
             manage_games=self._game_management_enabled(), reset_status=reset_text,
-            busy=self._busy(), sensor_file=self.sensor_file,
+            busy=self._busy(), live_trim=self.live_trim, live_trim_enabled=self.mode != "Maximum Performance",
         )
 
     def _busy(self):
@@ -217,9 +213,9 @@ class CpuStabilityController(StateObject):
             self.inputs["e_mhz"] = self.inputs["p_mhz"]
         self._publish()
 
-    @Slot(str)
-    def setSensorFile(self, path):
-        self.sensor_file = path or ""
+    @Slot(bool)
+    def setLiveTrim(self, enabled):
+        self.live_trim = as_bool(enabled)
         self._publish()
 
     @Slot(str)
@@ -231,15 +227,6 @@ class CpuStabilityController(StateObject):
     def setPlan(self, plan):
         self.selected_plan = plan or "Active Power Plan"
         self._publish()
-
-    @Slot()
-    def browseTelemetry(self):
-        def chosen(path):
-            self.telemetry_path = path
-            self.sensor_file = path
-            self._publish()
-
-        self.app.pick_file("Select telemetry log", ["MSI Afterburner HML (*.hml)", "CSV (*.csv)"], chosen)
 
     # ----------------------------------------------------- operations
     def _submit(self, work, done, operation=True, on_error=None):
@@ -282,12 +269,9 @@ class CpuStabilityController(StateObject):
         self.log.append_lines([self.app.tr(message)])
 
     def _profile(self):
-        path = self.sensor_file.strip() or self.telemetry_path.strip()
-        if path and Path(path).suffix.lower() not in (".hml", ".csv"):
-            raise ValueError(self.app.tr("Select an MSI Afterburner HML log"))
         if self.mode != "Custom":
-            return Profile(mode=self.mode, telemetry_path=path)
-        return Profile(mode=self.mode, affinity=self.affinity, sync=self.sync, telemetry_path=path,
+            return Profile(mode=self.mode, live_trim=self.live_trim)
+        return Profile(mode=self.mode, affinity=self.affinity, sync=self.sync, live_trim=self.live_trim,
                        **{key: self._number(value) for key, value in self.inputs.items()})
 
     def _act(self, action):
@@ -304,9 +288,9 @@ class CpuStabilityController(StateObject):
         if not self.hardware or self.hardware.fingerprint != entry["hardware"]:
             self._log("CPU hardware changed. Recalculate and review the profile.")
             return
-        profile = Profile(**entry["profile"])
+        profile = Profile.from_saved(entry["profile"])
         self.mode, self.affinity, self.sync = profile.mode, profile.affinity, profile.sync
-        self.telemetry_path = self.sensor_file = profile.telemetry_path
+        self.live_trim = profile.live_trim
         self.profile_name = name
         values = asdict(profile)
         for key in self.inputs:
@@ -450,27 +434,22 @@ class CpuStabilityController(StateObject):
         if self.future is not None:
             return
         previous_plan = self.samples[1] if self.samples else None
-        sensor_path = self.sensor_file.strip() or self.telemetry_path.strip()
         engine = self.engine
-        self._submit(lambda: sample_stability(engine, previous_plan, sensor_path), self._render_sample,
+        self._submit(lambda: sample_stability(engine, previous_plan), self._render_sample,
                      operation=False)
 
     def _render_sample(self, result):
-        hardware, usage, plan, limits, clocks, telemetry, source, state, backups = result
+        hardware, usage, plan, limits, clocks, telemetry, state, backups = result
         if hardware != self.hardware:
             self._recalculated(hardware)
         if self.samples and plan != self.samples[1]:
             self._log("Active power plan changed")
-        self.samples = (usage, plan, limits, clocks, telemetry, source)
+        self.samples = (usage, plan, limits, clocks, telemetry)
         self.profile_entries = state.get("profiles", {})
         self._plans = list(backups)
         if self.selected_plan != "Active Power Plan" and self.selected_plan not in self._plans:
             self.selected_plan = "Active Power Plan"
         self.startup = bool(state.get("startup"))
-        if not self.telemetry_path and state.get("last_telemetry_path"):
-            self.telemetry_path = state["last_telemetry_path"]
-        if not self.sensor_file and state.get("last_telemetry_path"):
-            self.sensor_file = state["last_telemetry_path"]
         self._show_monitor()
 
     def _show_monitor(self):
@@ -478,16 +457,12 @@ class CpuStabilityController(StateObject):
             self._publish()
             return
         tr = self.app.tr
-        usage, plan, limits, clocks, telemetry, source = self.samples
-        missing = tr("Not provided by MSI log" if telemetry else "Waiting for fresh MSI data")
+        usage, plan, limits, clocks, telemetry = self.samples
+        missing = tr("Not provided by Windows" if telemetry else "Reading CPU data from Windows")
 
         def sensor(key, unit):
             value = telemetry.get(key)
             return f"{value:.1f} {unit}" if value is not None else missing
-
-        def flag(key):
-            value = telemetry.get(key)
-            return missing if value is None else "Yes" if value else "No"
 
         trim = self.engine.trim_snapshot()
         trim_lines = [
@@ -509,17 +484,10 @@ class CpuStabilityController(StateObject):
         self._monitor_lines = self._lines(trim_lines + [
             ("CPU Usage", sensor("cpu_usage_percent", "%")),
             ("Live trim status", self.engine.trim_status),
-            ("Sensor source", source),
-            ("P-Core Clock (MSI maximum thread)", _format_mhz(clocks[0]) if clocks[0] is not None else missing),
-            ("E-Core Clock (MSI maximum thread)", _format_mhz(clocks[1]) if clocks[1] is not None else missing),
-            ("Effective Clock", sensor("effective_clock_mhz", "MHz")),
-            ("CPU Clock", sensor("cpu_clock_mhz", "MHz")),
-            ("Median FPS", sensor("fps_median", "FPS")),
-            ("P5 FPS", sensor("fps_p5", "FPS")),
-            ("CPU Temperature", sensor("cpu_temperature_c", "°C")),
+            ("Sensor source", SOURCE),
+            ("P-Core Clock (fastest thread)", _format_mhz(clocks[0]) if clocks[0] is not None else missing),
+            ("E-Core Clock (fastest thread)", _format_mhz(clocks[1]) if clocks[1] is not None else missing),
             ("CPU Package Power", sensor("cpu_package_power_w", "W")),
-            ("Thermal Throttling", flag("thermal_throttling")),
-            ("Power Limit Throttling", flag("power_limit_throttling")),
             ("Active Power Plan", plan or "N/A"),
             ("Windows AC Settings", "Available" if limits else "Unsupported"),
             ("Current AC Frequency Limit", " | ".join(

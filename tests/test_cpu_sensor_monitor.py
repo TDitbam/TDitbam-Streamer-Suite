@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from optimizer.optimizer_core.cpu_sensor_monitor import parse_libre_sensors, read_libre_sensors
-from optimizer.optimizer_core.cpu_stability_telemetry import read_sensor_window, read_telemetry
+from optimizer.optimizer_core.cpu_stability_telemetry import read_sensor_window
 
 
 def sensor(sensor_id, label, raw=None, value=None):
@@ -75,7 +75,6 @@ class CpuSensorMonitorTests(unittest.TestCase):
                 {"cpu_temperature_c": 52.5, "thermal_throttling": False},
                 read_sensor_window(path, 1001),
             )
-            self.assertIsNone(read_telemetry(path, 1001))
             self.assertEqual({}, read_sensor_window(path, 1009))
 
 
