@@ -15,12 +15,20 @@ Item {
     property bool finished: false  // the display holds a result: a digit starts anew, + - × ÷ goes on
 
     function refresh() { preview = input.text.trim() ? calc.preview(input.text) : ({}) }
+    function addCommas(field) {
+        var now = calc.group(field.text, field.cursorPosition)
+        if (now.text !== field.text) {
+            field.text = now.text
+            field.cursorPosition = now.cursor
+        }
+    }
     function isSign(text) { return "+-×÷*/%)=".indexOf(text.trim()) >= 0 }
     function put(text) {
         if (finished && !isSign(text))
             input.text = ""
         finished = false
         input.insert(input.cursorPosition, text)
+        addCommas(input)
         input.forceActiveFocus()
     }
     function putName(name) {
@@ -37,6 +45,7 @@ Item {
             var size = /\s[+\-×÷]\s$/.test(input.text.slice(0, input.cursorPosition)) ? 3 : 1
             input.remove(input.cursorPosition - size, input.cursorPosition)
         }
+        addCommas(input)
         input.forceActiveFocus()
     }
     function clear() { input.text = ""; finished = false; message = ""; input.forceActiveFocus() }
@@ -132,7 +141,7 @@ Item {
                                 placeholderTextColor: "#6B7482"
                                 Accessible.name: Ui.tr("Calculator")
                                 onTextChanged: page.refresh()
-                                onTextEdited: { page.finished = false; page.message = "" }
+                                onTextEdited: { page.finished = false; page.message = ""; page.addCommas(input) }
                                 onAccepted: page.run()
                                 Keys.onEscapePressed: page.clear()
                                 Keys.onPressed: function(event) {
@@ -220,7 +229,7 @@ Item {
                             Text { text: "="; color: Theme.muted; font.pixelSize: Theme.sectionSize }
                             AppTextField { id: valueField; objectName: "calcValue"; Layout.fillWidth: true; Layout.preferredWidth: 3
                                            translateHint: false
-                                           hint: page.preview.result || "130,000"; onAccepted: page.saveAs() }
+                                           hint: page.preview.result || "130,000"; onTextEdited: page.addCommas(valueField); onAccepted: page.saveAs() }
                             AppButton { objectName: "calcSave"; kind: "success"; label: "Save"; enabled: nameField.text.trim().length > 0 && (valueField.text.trim().length > 0 || !!page.preview.result); onClicked: page.saveAs() }
                         }
                         Note { id: saveNote; visible: text !== ""; style: "danger" }

@@ -5,7 +5,7 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from core.calculator import CalcError, Calculator, MAX_HISTORY, evaluate, format_number
+from core.calculator import CalcError, Calculator, MAX_HISTORY, evaluate, format_number, group_digits
 
 
 def result(text, calculator=None):
@@ -31,6 +31,18 @@ class CalculatorTest(unittest.TestCase):
         self.assertEqual(self.calc.history[0], {"text": "405 × 50,000", "shown": "405 (130,000) × 50,000", "result": "6,500,000,000"})
         self.assertEqual(result("405x50000", self.calc), "6,500,000,000")
         self.assertEqual(result("1,405 + 4050 + 405.0", self.calc), "5,860", "only the whole name counts")
+
+    def test_commas_while_typing(self):
+        self.calc.calculate("4050 = 7")
+        group = lambda text: group_digits(text, None, self.calc.find)[0]
+        for text, expected in (("130000", "130,000"), ("405 * 50000", "405 * 50,000"), ("1,2345", "12,345"), ("1,23", "123"),
+                               ("1234567.12345", "1,234,567.12345"), ("405x50000", "405x50,000"), ("(1000+2000)%", "(1,000+2,000)%"),
+                               ("4050", "4050"), ("40500", "40,500"), ("4,050 × 2", "4050 × 2"), ("4050.0", "4,050.0"), ("5000 = 130000", "5000 = 130,000"),
+                               ("5,000=", "5000="), ("rtx4090 + 1000", "rtx4090 + 1,000"), (",", ","), ("", ""), ("x", "x")):
+            self.assertEqual(group(text), expected, text)
+            self.assertEqual(group(expected), expected, "stays as it is")
+        for text, cursor, expected in (("1300", 4, 5), ("1300 + 5", 2, 3), ("1234", 1, 1), ("12,34", 5, 5), ("5,000=", 6, 5), ("7+", 0, 0)):
+            self.assertEqual(group_digits(text, cursor)[1], expected, text)
 
     def test_names(self):
         self.calc.calculate("ค่าน้ำ = 2 × 150")

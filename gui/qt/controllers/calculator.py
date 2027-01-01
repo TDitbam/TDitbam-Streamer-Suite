@@ -4,7 +4,7 @@ from PySide6.QtCore import Slot
 from PySide6.QtGui import QGuiApplication
 
 from core.app_logger import get_logger
-from core.calculator import CalcError, Calculator, format_number
+from core.calculator import CalcError, Calculator, format_number, group_digits
 
 from ..base import StateObject
 
@@ -33,6 +33,12 @@ class CalculatorController(StateObject):
 
     def _error(self, error):
         return f"{self.app.tr(error.message)} {error.detail}".strip()
+
+    @Slot(str, int, result="QVariantMap")
+    def group(self, text, cursor):
+        """The text with commas in its numbers, and where the cursor goes."""
+        text, cursor = group_digits(text, cursor, self._calculator.find)
+        return {"text": text, "cursor": cursor}
 
     @Slot(str, result="QVariantMap")
     def preview(self, text):

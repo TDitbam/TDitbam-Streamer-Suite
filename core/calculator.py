@@ -60,6 +60,39 @@ def split_assignment(text):
     return "", left.strip()
 
 
+def group_digits(text, cursor=None, find=lambda _name: None):
+    """Commas while typing: "130000*2" -> "130,000*2". Returns (text, cursor).
+
+    Saved names and the name before "=" stay without commas, also 4050.
+    """
+    def part(match):
+        whole, rest = match.group(1).replace(",", ""), match.group(2)
+        if not whole or (not rest and find(whole) is not None):
+            return whole + rest if whole else match.group(0)
+        first = len(whole) % 3 or 3
+        return ",".join([whole[:first], *(whole[at:at + 3] for at in range(first, len(whole), 3))]) + rest
+
+    def token(match):
+        word = match.group(0)
+        if find(word) is not None or not re.fullmatch(r"[\d.,xX]+", word):
+            return word
+        return re.sub(r"([\d,]+)((?:\.[\d.,]*)?)", part, word)
+
+    name, equals, rest = text.partition("=")
+    if equals and re.fullmatch(r"\s*[\d,]+\s*", name):
+        new = name.replace(",", "") + equals + _TOKEN.sub(token, rest)
+    else:
+        new = _TOKEN.sub(token, text)
+    if cursor is None:
+        return new, len(new)
+    before = len(text[:cursor].replace(",", ""))  # keep the cursor behind the same digit
+    at = 0
+    while at < len(new) and before:
+        before -= new[at] != ","
+        at += 1
+    return new, at
+
+
 class _Parser:
     def __init__(self, text, find):
         self._find = find  # name -> Decimal or None
