@@ -4,7 +4,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $projectRoot = $PSScriptRoot
-$AppVersion = "3.15.1"
+$AppVersion = [regex]::Match((Get-Content -LiteralPath "$projectRoot\core\version.py" -Raw), 'APP_VERSION = "([\d.]+)"').Groups[1].Value
 $InstallerBaseName = "TDitbam-Streamer-Suite-Setup-v$AppVersion"
 
 function Test-IsAdministrator {
