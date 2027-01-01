@@ -12,7 +12,7 @@ from uuid import UUID
 from .cpu_power_windows import KNOWN_SETTINGS, SETTINGS, WindowsPower, detect_cpu
 
 
-from .cpu_stability_telemetry import SAMPLE_MAX_AGE, SENSOR_FLAGS, TrimPolicy, class_clock_mhz
+from .cpu_stability_telemetry import SAMPLE_MAX_AGE, TrimPolicy, class_clock_mhz, power_is_short
 from .windows_cpu_sensors import WindowsCpuSensors
 
 
@@ -65,6 +65,7 @@ class Profile:
     p_ceiling: int = 0
     e_ceiling: int = 0
     live_trim: bool = False
+    trim_p_mhz: int = 0  # Adaptive: Live Trim never goes above this on the fastest cores; 0 = their maximum
 
     @classmethod
     def from_saved(cls, values):
@@ -83,6 +84,10 @@ class Profile:
             p = e = hardware.adaptive_target
             if p is None:
                 raise ValueError("Turbo maximum unavailable. Use Custom with verified limits.")
+            if self.live_trim and self.trim_p_mhz:
+                if type(self.trim_p_mhz) is not int or not 3100 <= self.trim_p_mhz <= maximum:
+                    raise ValueError("The Live Trim P-Core ceiling must be between 3100 MHz and the verified maximum")
+                p = min(p, self.trim_p_mhz // 100 * 100)
         elif self.mode == "Maximum Performance":
             p = e = 0
         elif self.mode == "Custom":
@@ -271,18 +276,13 @@ class StabilityEngine:
                 "initial_mhz": policy.initial_mhz,
                 "current_mhz": policy.current_mhz,
                 "minimum_mhz": policy.minimum_mhz,
-                "bad_windows": policy.bad_windows,
-                "good_windows": policy.good_windows,
                 "decision": policy.decision,
                 "last_changed": policy.last_changed,
                 "classes": {
                     str(SETTINGS["frequency"].index(key)): {
                         "current_mhz": item.current_mhz,
                         "maximum_mhz": item.maximum_mhz or item.initial_mhz,
-                        "low": item.bad_windows, "high": item.good_windows,
-                        "reference_mhz": item.reference_mhz,
                         "observed_mhz": item.observed_mhz,
-                        "base_cap_mhz": item.base_cap_mhz,
                         "decision": item.decision,
                     } for key, item in self._trim[-2].items()
                 },
@@ -315,10 +315,19 @@ class StabilityEngine:
                 fresh_sample = None
                 if sample and sample["timestamp"] > self._display_policy.started_at and 0 <= now - sample["timestamp"] <= SAMPLE_MAX_AGE:
                     clock = sample.get("cpu_clock_mhz")
-                    if isinstance(sample.get("logical_clocks_mhz"), dict) or (type(clock) in (int, float) and 0 < clock <= 20000) or any(sample.get(key) is True for key in SENSOR_FLAGS):
+                    if isinstance(sample.get("logical_clocks_mhz"), dict) or (type(clock) in (int, float) and 0 < clock <= 20000):
                         fresh_sample = sample
                 self._telemetry = fresh_sample
                 monitoring = False
+                power_short = None
+                if fresh_sample and self.hardware.maxima:
+                    top = self.hardware.classes[-1]
+                    top_key = SETTINGS["frequency"][top]
+                    # A cap the user chose is no sign of missing power.
+                    allowed = policies[top_key].maximum_mhz if top_key in policies else expected[top_key]
+                    power_short = power_is_short(class_clock_mhz(fresh_sample, self.hardware, top),
+                                                 min(allowed or self.hardware.maxima[-1], self.hardware.maxima[-1]),
+                                                 fresh_sample.get("cpu_usage_percent"))
                 # Never feed stale data into the policy: it must not count windows.
                 keys = frequency_keys
                 values = {}
@@ -328,13 +337,14 @@ class StabilityEngine:
                         continue
                     self._display_policy = policy
                     group_sample = dict(fresh_sample) if fresh_sample else None
+                    if group_sample is not None:
+                        group_sample["power_short"] = power_short
                     if group_sample is not None and self.hardware.hybrid:
                         band = SETTINGS["frequency"].index(key)
                         group_sample["cpu_clock_mhz"] = class_clock_mhz(group_sample, self.hardware, band)
                     if group_sample is not None:
                         clock = group_sample.get("cpu_clock_mhz")
-                        monitoring |= ((type(clock) in (int, float) and 0 < clock <= 20000)
-                                       or any(group_sample.get(flag) is True for flag in SENSOR_FLAGS))
+                        monitoring |= type(clock) in (int, float) and 0 < clock <= 20000
                     target = policy.recommend(group_sample, elapsed)
                     if target != policy.current_mhz:
                         values[key] = target
@@ -377,11 +387,7 @@ class StabilityEngine:
                     "initial_mhz": policy.initial_mhz,
                     "current_mhz": policy.current_mhz,
                     "minimum_mhz": policy.minimum_mhz,
-                    "bad_windows": policy.bad_windows,
-                    "good_windows": policy.good_windows,
-                    "reference_mhz": policy.reference_mhz,
                     "observed_mhz": policy.observed_mhz,
-                    "base_cap_mhz": policy.base_cap_mhz,
                     "decision": policy.decision,
                 }
         temporary = self.realtime_path.with_suffix(".tmp")
@@ -431,11 +437,18 @@ class StabilityEngine:
             if live_trim:
                 started, elapsed = time(), monotonic()
                 policies = {key: TrimPolicy(values[key], values[key], started, elapsed,
-                                            minimum_mhz=min(3100, values[key]))
+                                            minimum_mhz=min(3100, values[key]),
+                                            fastest=key == SETTINGS["frequency"][hardware.classes[-1]])
                             for key in frequency_keys}
                 for band, maximum in zip(hardware.classes, hardware.maxima or ()):
                     key = SETTINGS["frequency"][band]
-                    if key in policies:
+                    if key not in policies:
+                        continue
+                    if profile.mode == "Custom":  # the caps typed there are the highest ones
+                        policies[key].maximum_mhz = values[key]
+                    elif profile.trim_p_mhz and band == hardware.classes[-1]:
+                        policies[key].maximum_mhz = profile.trim_p_mhz // 100 * 100
+                    else:
                         policies[key].maximum_mhz = max(values[key], maximum // 100 * 100)
                 self._display_policy = policies[frequency_keys[-1]]
                 self._telemetry = None
@@ -460,9 +473,11 @@ class StabilityEngine:
             state = self.load(self.state_path)
             state.pop("last_telemetry_path", None)
             state["last_live_trim"] = profile.live_trim
+            state["last_trim_p_mhz"] = profile.trim_p_mhz
             if isinstance(state.get("startup"), dict) and isinstance(state["startup"].get("profile"), dict):
                 state["startup"]["profile"].pop("telemetry_path", None)
                 state["startup"]["profile"]["live_trim"] = profile.live_trim
+                state["startup"]["profile"]["trim_p_mhz"] = profile.trim_p_mhz
             self.save(self.state_path, state)
             self.logger.info("%s (%s)", result, plan)
             return result

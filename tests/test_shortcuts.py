@@ -4,6 +4,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
@@ -275,7 +276,14 @@ class ControllerTest(unittest.TestCase):
         self.app.controllers = {"systemtts": FakeTts()}
         ctl = shortcuts_controller(self.app, self.path)
         self.assertEqual([a["key"] for a in ctl.get("actions")], list(shortcuts.ACTIONS))
-        self.assertLessEqual(set(shortcuts.ACTIONS) - {"chat_toggle", "chat_next", "optimizer_toggle"}, set(ctl._actions()))
+        need_pages = {"chat_toggle", "chat_next", "chat_overlay", "optimizer_toggle", "share_toggle", "sound_toggle",
+                      "camera_toggle", "reminder_ack", "cleanup_junk", "cleanup_ram", "voice_stop"}
+        self.assertEqual(set(shortcuts.ACTIONS) - need_pages, set(ctl._actions()))
+        tts = self.app.controllers["systemtts"]
+        self.app.controllers = {"systemtts": tts, **{name: mock.Mock() for name in (
+            "dashboard", "chat", "chatoverlay", "screenshare", "mobilemic", "reminders", "optimizer", "ramcleanup")}}
+        self.assertEqual(set(shortcuts.ACTIONS), set(ctl._actions()))
+        self.app.controllers = {"systemtts": tts}
         self.assertEqual(ctl.save({"kind": "action", "name": "Mic", "target": "mic_wifi"}), "")
         ctl.run(ctl.get("items")[0]["id"])
         ctl.runAction("mic_usb")
@@ -306,6 +314,34 @@ class ControllerTest(unittest.TestCase):
         self.assertTrue(self.ctl.get("items")[0]["hotkey_refused"])
         self.ctl.remove(first)
         self.assertEqual(self.registered[-1], [])
+
+    def test_every_system_can_have_its_own_keys(self):
+        import configparser
+        from gui.qt.controllers.shortcuts import ACTION_LABELS, KEY_ORDER, KEY_SECTION, ShortcutsController
+
+        self.assertEqual(sorted(KEY_ORDER), sorted(shortcuts.ACTIONS))
+        self.assertEqual(set(ACTION_LABELS), set(shortcuts.ACTIONS))
+        self.app.config, self.app.write_config = configparser.ConfigParser(interpolation=None), mock.Mock()
+        make = lambda: ShortcutsController(self.app, path=self.path, runner=self.ran.append, listener=self.listener)
+        ctl = make()
+        row = lambda key: next(row for row in ctl.get("key_rows") if row["key"] == key)
+        self.assertEqual(ctl.setActionKey("share_toggle", "ctrl+alt+s"), "")
+        self.assertEqual((row("share_toggle")["hotkey"], self.registered[-1]), ("Ctrl+Alt+S", ["Ctrl+Alt+S"]))
+        self.assertIn("Screen Share", ctl.setActionKey("mic_toggle", "Ctrl+Alt+S"))
+        self.assertIn("Screen Share", ctl.save({"kind": "url", "name": "A", "target": "a.com", "hotkey": "Ctrl+Alt+S"}))
+        self.assertEqual(ctl.save({"kind": "url", "name": "A", "target": "a.com", "hotkey": "Ctrl+Alt+Q"}), "")
+        self.assertIn("A", ctl.setActionKey("mic_toggle", "Ctrl+Alt+Q"))
+        self.assertIn("Every program", ctl.setActionKey("mic_toggle", "Ctrl+C"))
+        self.assertEqual(ctl.setActionKey("share_toggle", "Ctrl+Alt+S"), "", "its own keys are no clash")
+        ctl.runAction = mock.Mock()
+        ctl.run_by_key("action:share_toggle")
+        ctl.runAction.assert_called_once_with("share_toggle")
+        self.listener.refuse = {"Ctrl+Alt+S"}
+        ctl = make()
+        self.assertEqual((row("share_toggle")["hotkey"], row("share_toggle")["refused"]), ("Ctrl+Alt+S", True))
+        self.assertEqual(ctl.setActionKey("share_toggle", ""), "")
+        self.assertEqual(dict(self.app.config[KEY_SECTION]), {})
+        self.assertEqual(self.registered[-1], ["Ctrl+Alt+Q"])
 
     def test_reading_pressed_keys(self):
         ctrl, alt, shift = 0x04000000, 0x08000000, 0x02000000

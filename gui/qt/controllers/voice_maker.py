@@ -65,7 +65,7 @@ class VoiceMakerController(StateObject):
         self.app.write_config()
         if key == "to_mic" and value and cable_output.find_cable() is None:
             self.app.inform("Text to Voice", self.app.tr(
-                "VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Mobile Microphone page."))
+                "VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Phone page."))
 
     @Slot(str, result=bool)
     def make(self, text):

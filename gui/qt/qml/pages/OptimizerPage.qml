@@ -38,7 +38,7 @@ Item {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 10
-                AppTabBar { id: tabs; Layout.alignment: Qt.AlignHCenter
+                AppTabBar { id: tabs; pageName: "optimizer"; Layout.alignment: Qt.AlignHCenter
                             tabs: ["Programs", "Supported Games", "Directories", "CPU Stability", "Cleanup"] }
                 StackLayout {
                     id: tabStack

@@ -132,6 +132,7 @@ class AssistantControllerTests(unittest.TestCase):
             def __init__(self):
                 super().__init__()
                 self.config = configparser.ConfigParser()
+                self.mobile_voice = mock.Mock()
                 self.writes = 0
 
             def tr(self, text):

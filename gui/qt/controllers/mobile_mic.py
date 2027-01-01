@@ -1,4 +1,4 @@
-"""Mobile Microphone page: Android phone -> scrcpy (audio only) -> Windows.
+"""Phone page: Android phone -> scrcpy (audio only) -> Windows.
 
 Ported from ``gui/mobile_mic_frame.py``. Like before, the page only reads the
 ``MobileMicController`` snapshot and enqueues commands; adb/scrcpy/VB-CABLE

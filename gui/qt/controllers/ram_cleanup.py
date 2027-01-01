@@ -86,4 +86,8 @@ class RamCleanupController(StateObject):
             command, arguments = sched.program_parts([sched.FREE_RAM_FLAG])
             return elevation.run_elevated(command, arguments) == 0
 
-        self._start(work, lambda: self._finish("", "muted"), "The memory was not cleared.")
+        def done():
+            self._finish("", "muted")
+            self.app.mobile_voice.say("cleanup_ram_done")
+
+        self._start(work, done, "The memory was not cleared.")

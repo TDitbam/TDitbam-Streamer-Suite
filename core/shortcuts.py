@@ -19,8 +19,9 @@ KINDS = ("url", "program", "command", "action")
 # Streamer Suite's own actions. They need the running window, so they work
 # from the Dashboard and the Shortcuts page, not from ``--shortcut`` in cmd.
 ACTIONS = (
-    "mic_usb", "mic_wifi", "mic_stop",
-    "chat_toggle", "chat_next", "optimizer_toggle", "system_tts_toggle",
+    "mic_usb", "mic_wifi", "mic_stop", "mic_toggle", "share_toggle", "sound_toggle", "camera_toggle",
+    "chat_toggle", "chat_next", "chat_overlay", "voice_stop", "reminder_ack",
+    "optimizer_toggle", "cleanup_junk", "cleanup_ram", "app_show", "system_tts_toggle",
     "system_tts_mute",
     *("system_tts_" + key for key in SYSTEMS),
     *("system_tts_" + key + "_mic" for key in SYSTEMS),

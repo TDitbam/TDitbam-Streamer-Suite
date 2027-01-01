@@ -162,7 +162,7 @@ class ChatController(StateObject):
         self.refreshCable()
         if not self.get("cable_found"):
             self.app.inform("Voice to microphone",
-                            self.app.tr("VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Mobile Microphone page."),
+                            self.app.tr("VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Phone page."),
                             kind="error")
             return False
         engine = self.service.engine

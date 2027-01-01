@@ -1,4 +1,4 @@
-"""Mobile Microphone page: Phone Webcam and the microphone level test.
+"""Phone page: Phone Webcam and the microphone level test.
 
 Mixed into gui.mobile_mic_frame.MobileMicFrame.
 """

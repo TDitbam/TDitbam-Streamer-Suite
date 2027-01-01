@@ -27,7 +27,7 @@ Item {
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 10
-                AppTabBar { id: tabs; Layout.alignment: Qt.AlignHCenter; tabs: ["Scheduler", "WinGet Manager", "Scripts"] }
+                AppTabBar { id: tabs; pageName: "windowstools"; Layout.alignment: Qt.AlignHCenter; tabs: ["Scheduler", "WinGet Manager", "Scripts"] }
                 StackLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true

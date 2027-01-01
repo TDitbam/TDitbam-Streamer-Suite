@@ -56,6 +56,7 @@ Item {
                 spacing: 8
                 AppTabBar {
                     id: tabs
+                    pageName: "dashboard"
                     Layout.alignment: Qt.AlignHCenter
                     tabs: ["Performance", "Logs"]
                 }
@@ -303,9 +304,9 @@ Item {
                                         onClicked: page.sc.runAction("mic_stop")
                                     }
                                     Rectangle { width: 1; height: 36; color: Theme.border }
-                                    // Spoken alerts, one button for each system.
+                                    // Spoken alerts of the phone systems; the System TTS panel has all of them.
                                     Repeater {
-                                        model: Backend.systemTts.systems
+                                        model: Backend.systemTts.systems.slice(0, 5)
                                         delegate: AppButton {
                                             required property var modelData
                                             readonly property bool on: !!Backend.systemTts.state[modelData.key]

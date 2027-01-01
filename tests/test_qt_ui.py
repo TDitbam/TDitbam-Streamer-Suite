@@ -528,11 +528,11 @@ class SystemTtsSettingTests(unittest.TestCase):
 
         host = Host()
         page = system_tts.SystemTtsController(host)
-        self.assertEqual([page.get(key) for key in SYSTEMS], [True] * 5)
+        self.assertEqual([page.get(key) for key in SYSTEMS], [True] * len(SYSTEMS))
         page.setOn("share", False)
         app.run_task.assert_not_called()
         self.assertEqual([key for key in SYSTEMS if not page.get(key)], ["share"], "only this one")
-        self.assertEqual(page.get("on_count"), 4)
+        self.assertEqual(page.get("on_count"), len(SYSTEMS) - 1)
         app.write_config.assert_called_once()
         with mock.patch.object(system_tts.cable_output, "find_cable", return_value=None):
             page.setMic("mic", True)
@@ -550,7 +550,7 @@ class SystemTtsSettingTests(unittest.TestCase):
         page.toggle("")
         self.assertEqual(page.get("on_count"), 0)
         page.toggle("")
-        self.assertEqual(page.get("on_count"), 5)
+        self.assertEqual(page.get("on_count"), len(SYSTEMS))
 
     def test_old_shared_switches_are_the_start(self):
         import configparser

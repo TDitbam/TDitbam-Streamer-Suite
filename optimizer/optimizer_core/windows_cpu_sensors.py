@@ -104,6 +104,7 @@ class WindowsCpuSensors:
         self._open = query
         self._query = None
         self._failed = os.name != "nt" and query is PdhQuery
+        self._warned = False
         self._at = None
         self._last = None
         self._lock = Lock()
@@ -117,11 +118,20 @@ class WindowsCpuSensors:
                     self._query = self._open()
                 values = self._query.collect()
             except (OSError, AttributeError) as error:
-                self.logger.warning("Windows CPU counters are unavailable: %s", error)
-                self._failed, self._last = True, None
-                return None
+                if not self._warned:
+                    self._warned = True
+                    self.logger.warning("Windows CPU counters are unavailable: %s", error)
+                # Without a query they do not exist here; one failed read is tried again.
+                self._failed = self._query is None
+                return self._recent(now)
             # After a pause the average would cover all of it: only start a new one.
             usable = self._at is not None and 0 < now - self._at <= SAMPLE_MAX_AGE
             self._at = now
-            self._last = build_sample(values, now) if usable else None
+            self._last = (build_sample(values, now) or self._recent(now)) if usable else None
             return self._last
+
+    def _recent(self, now):
+        """The last sample while it is still fresh; its timestamp shows its age."""
+        if self._last and 0 <= now - self._last["timestamp"] <= SAMPLE_MAX_AGE:
+            return self._last
+        return None

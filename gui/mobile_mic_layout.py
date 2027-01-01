@@ -1,4 +1,4 @@
-"""Mobile Microphone page: building the cards and widgets.
+"""Phone page: building the cards and widgets.
 
 Mixed into gui.mobile_mic_frame.MobileMicFrame.
 """

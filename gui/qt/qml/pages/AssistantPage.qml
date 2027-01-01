@@ -38,7 +38,7 @@ Item {
             subtitle: "Ask anything. The AI runs on this PC with Ollama and answers out loud."
         }
 
-        AppTabBar { id: tabs; objectName: "assistantTabs"; Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 10
+        AppTabBar { id: tabs; pageName: "assistant"; objectName: "assistantTabs"; Layout.alignment: Qt.AlignHCenter; Layout.bottomMargin: 10
                     tabs: ["Chat with AI", "Text to Voice"] }
 
         VoiceMakerTab {

@@ -20,13 +20,13 @@ VALUES = {
 
 class FakeQuery:
     def __init__(self, error=None):
-        self.collections, self.error = 0, error
+        self.collections, self.error, self.values = 0, error, VALUES
 
     def collect(self):
         self.collections += 1
         if self.error:
             raise self.error
-        return VALUES
+        return self.values
 
 
 class SampleTests(unittest.TestCase):
@@ -59,12 +59,31 @@ class SampleTests(unittest.TestCase):
         self.assertEqual(1101.5, sensors.sample(1101.5)["timestamp"])
 
     def test_unavailable_counters_warn_once(self):
-        query = FakeQuery(OSError("no counters"))
-        sensors = WindowsCpuSensors(logging.getLogger("t"), lambda: query)
+        opened = []
+
+        def missing():
+            opened.append(1)
+            raise OSError("no counters")
+        sensors = WindowsCpuSensors(logging.getLogger("t"), missing)
         with self.assertLogs("t", "WARNING") as logs:
             self.assertIsNone(sensors.sample(1000))
             self.assertIsNone(sensors.sample(1010))
-        self.assertEqual((1, 1), (len(logs.output), query.collections))
+        self.assertEqual((1, 1), (len(logs.output), len(opened)))
+
+    def test_one_bad_read_keeps_the_last_sample_and_reading_goes_on(self):
+        query = FakeQuery()
+        sensors = WindowsCpuSensors(logging.getLogger("t"), lambda: query)
+        sensors.sample(1000)
+        good = sensors.sample(1002)
+        query.values = {}
+        self.assertIs(good, sensors.sample(1004))
+        query.error = OSError("busy")
+        with self.assertLogs("t", "WARNING") as logs:
+            self.assertIs(good, sensors.sample(1006))
+            self.assertIsNone(sensors.sample(1011))  # too old by now
+        self.assertEqual(1, len(logs.output))
+        query.error, query.values = None, VALUES
+        self.assertEqual(1012, sensors.sample(1012)["timestamp"])
 
     @unittest.skipUnless(os.name == "nt", "Windows counters")
     def test_real_windows_counters(self):

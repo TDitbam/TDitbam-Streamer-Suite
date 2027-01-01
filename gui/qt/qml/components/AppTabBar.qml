@@ -1,11 +1,24 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import StreamerSuite
 
 // Segmented tab bar. ``tabs`` is a list of English titles (translated here).
 Rectangle {
     id: bar
     property var tabs: []
     property int currentIndex: 0
+    property string pageName: ""  // set on a page's main bar: the settings search can open its tabs
+
+    function openWanted() {
+        var tab = pageName ? Backend.search.takeTab(pageName) : -1
+        if (tab >= 0)
+            currentIndex = tab
+    }
+    Component.onCompleted: openWanted()
+    Connections {
+        target: bar.pageName ? Backend.search : null
+        function onTabWanted(page) { if (page === bar.pageName) bar.openWanted() }
+    }
     color: Theme.surfaceAlt
     radius: 10
     implicitHeight: 38

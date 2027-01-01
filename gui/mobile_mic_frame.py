@@ -1,4 +1,4 @@
-"""Mobile Microphone page: Android phone -> scrcpy (audio only) -> Windows.
+"""Phone page: Android phone -> scrcpy (audio only) -> Windows.
 
 The page only reads the controller's snapshot and enqueues commands, so no
 adb/scrcpy call ever runs on Tk's main thread.

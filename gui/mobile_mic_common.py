@@ -1,4 +1,4 @@
-"""Shared constants and formatters for the Mobile Microphone page."""
+"""Shared constants and formatters for the Phone page."""
 
 from core.mobile_mic import controller as ctl
 

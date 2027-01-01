@@ -16,7 +16,7 @@ from core.system_tts import SYSTEMS
 # Same order and titles as the sidebar (Main.qml).
 PAGE_TITLES = (
     ("dashboard", "Dashboard"), ("chat", "Bot Live Chat"), ("optimizer", "Optimizer"),
-    ("windowstools", "Windows Tools"), ("mobilemic", "Mobile Microphone"), ("screenshare", "Screen Share"),
+    ("windowstools", "Windows Tools"), ("mobilemic", "Phone"),
     ("voicemic", "Voice to Mic"), ("assistant", "AI Assistant"), ("reminders", "Reminders"),
     ("shortcuts", "Shortcuts"),
     ("settings", "App Settings"),

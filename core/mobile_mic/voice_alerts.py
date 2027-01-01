@@ -1,4 +1,4 @@
-"""Spoken alerts for the mobile features, using the program's gTTS voice.
+"""Spoken alerts of every system, using the program's gTTS voice.
 
 Every phrase is generated once with gTTS and kept as an MP3 in the app
 folder, so alerts play instantly and also work offline. ``prepare_all`` makes the
@@ -45,6 +45,25 @@ PHRASES = {
     "camera_started": ("Phone camera started", "เริ่มกล้องมือถือแล้ว"),
     "camera_stopped": ("Phone camera stopped", "หยุดกล้องมือถือแล้ว"),
     "camera_error": ("Phone camera error", "กล้องมือถือมีปัญหา"),
+    "chat_started": ("Live chat bot started", "เริ่มบอทอ่านแชทแล้ว"),
+    "chat_stopped": ("Live chat bot stopped", "หยุดบอทอ่านแชทแล้ว"),
+    "chat_error": ("Live chat bot error", "บอทอ่านแชทมีปัญหา"),
+    "optimizer_started": ("Optimizer started", "เริ่มตัวปรับแต่งระบบแล้ว"),
+    "optimizer_stopped": ("Optimizer stopped", "หยุดตัวปรับแต่งระบบแล้ว"),
+    "optimizer_error": ("Optimizer error", "ตัวปรับแต่งระบบมีปัญหา"),
+    "optimizer_trim_stopped": ("Automatic CPU limit stopped", "ระบบปรับเพดานซีพียูหยุดทำงาน"),
+    "cleanup_done": ("Junk files cleaned", "ล้างไฟล์ขยะเสร็จแล้ว"),
+    "cleanup_error": ("Junk cleanup error", "ล้างไฟล์ขยะมีปัญหา"),
+    "cleanup_ram_done": ("Memory cleared", "ล้างแรมเสร็จแล้ว"),
+    "cleanup_ram_error": ("Memory cleanup error", "ล้างแรมมีปัญหา"),
+    "timer_10": ("This computer shuts down in 10 minutes", "อีก 10 นาที คอมจะปิดเครื่อง"),
+    "timer_5": ("This computer shuts down in 5 minutes", "อีก 5 นาที คอมจะปิดเครื่อง"),
+    "timer_1": ("This computer shuts down in 1 minute", "อีก 1 นาที คอมจะปิดเครื่อง"),
+    "timer_now": ("This computer is shutting down", "กำลังจะปิดเครื่องแล้ว"),
+    "app_ready": ("Streamer Suite is ready", "โปรแกรมสตรีมเมอร์สวีทพร้อมใช้งาน"),
+    "app_update": ("A new version is available", "โปรแกรมมีเวอร์ชันใหม่"),
+    "app_ai_asks": ("The AI asks for permission", "เอไอขออนุญาตทำงาน"),
+    "app_shortcut_error": ("A shortcut could not run", "ทางลัดทำงานไม่สำเร็จ"),
 }
 TEXT_CLIP = "reminder"  # file name of free-text clips
 REPEAT_GAP_S = 4.0  # the same alert is not repeated within this time

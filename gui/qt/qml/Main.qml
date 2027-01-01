@@ -24,8 +24,7 @@ ApplicationWindow {
         { page: "chat", title: "Bot Live Chat", source: "pages/ChatPage.qml" },
         { page: "optimizer", title: "Optimizer", source: "pages/OptimizerPage.qml" },
         { page: "windowstools", title: "Windows Tools", source: "pages/WindowsToolsPage.qml" },
-        { page: "mobilemic", title: "Mobile Microphone", source: "pages/MobileMicPage.qml" },
-        { page: "screenshare", title: "Screen Share", source: "pages/ScreenSharePage.qml" },
+        { page: "mobilemic", title: "Phone", source: "pages/MobileMicPage.qml" },
         { page: "voicemic", title: "Voice to Mic", source: "pages/VoiceMicPage.qml" },
         { page: "assistant", title: "AI Assistant", source: "pages/AssistantPage.qml" },
         { page: "reminders", title: "Reminders", source: "pages/RemindersPage.qml" },
@@ -175,6 +174,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             currentIndex: root.pageIndex(Backend.currentPage)
             Repeater {
+                id: loaders
                 model: root.pages
                 delegate: Loader {
                     required property var modelData
@@ -198,6 +198,81 @@ ApplicationWindow {
 
     // ----------------------------------------------------- dialogs
     AppMessageDialog { id: messageDialog }
+    SettingsSearchDialog {}
+    Shortcut { sequence: "Ctrl+F"; onActivated: Backend.search.open() }
+
+    // Scrolls to the found setting and frames it for a moment.
+    Rectangle {
+        id: pointer
+        objectName: "searchPointer"
+        parent: root.contentItem
+        z: 10
+        visible: opacity > 0
+        opacity: 0
+        color: "transparent"
+        radius: 8
+        border.width: 2
+        border.color: Theme.warning
+        SequentialAnimation {
+            id: pointerFade
+            PropertyAction { target: pointer; property: "opacity"; value: 1 }
+            PauseAnimation { duration: 2200 }
+            NumberAnimation { target: pointer; property: "opacity"; to: 0; duration: 400 }
+        }
+    }
+    Timer {
+        id: pointerSearch
+        property string page
+        property string text
+        property int tries
+        interval: 80
+        repeat: true
+        function shown(item) {
+            if (!item || !item.visible)
+                return null
+            if (item.width > 0 && typeof item.text === "string" && (item.text === text || item.text.indexOf(text + " (") === 0))
+                return item
+            for (var i = 0; i < item.children.length; ++i) {
+                var hit = shown(item.children[i])
+                if (hit)
+                    return hit
+            }
+            return null
+        }
+        onTriggered: {
+            var loader = loaders.itemAt(root.pageIndex(page))
+            var item = loader && loader.status === Loader.Ready ? shown(loader.item) : null
+            if (!item) {
+                if (--tries <= 0)
+                    stop()
+                return
+            }
+            stop()
+            for (var up = item.parent; up; up = up.parent)
+                if (up.contentY !== undefined && up.contentHeight > up.height) {
+                    var y = item.mapToItem(up.contentItem, 0, 0).y - 60
+                    up.contentY = Math.max(0, Math.min(y, up.contentHeight - up.height))
+                    break
+                }
+            var at = item.mapToItem(root.contentItem, 0, 0)
+            pointer.x = at.x - 6
+            pointer.y = at.y - 5
+            pointer.width = Math.min(item.width, item.implicitWidth || item.width) + 12
+            pointer.height = item.height + 10
+            pointerFade.restart()
+        }
+    }
+    Connections {
+        target: Backend.search
+        function onFound(page, text) {
+            pointerFade.stop()
+            pointer.opacity = 0
+            pointerSearch.page = page
+            pointerSearch.text = Ui.tr(text)
+            pointerSearch.tries = 40
+            pointerSearch.restart()
+        }
+    }
 
     FileDialog {
         id: fileDialog

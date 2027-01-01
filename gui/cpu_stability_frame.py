@@ -111,7 +111,7 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
                                             text=tr("Auto Apply on Startup"))
         self.startup_switch.grid(row=14, column=0, columnspan=3, sticky="w", padx=8)
         self.live_trim = ctk.BooleanVar(value=self.engine.saved_live_trim(self.engine.load(self.engine.state_path)))
-        ctk.CTkSwitch(self, variable=self.live_trim, text=tr("Live Trim: adjust the cap to the real CPU clock")).grid(
+        ctk.CTkSwitch(self, variable=self.live_trim, text=tr("Live Trim: full P-Core speed, less E-Core when power is short")).grid(
             row=16, column=0, columnspan=3, sticky="w", padx=8, pady=4)
         self.monitor = ctk.CTkLabel(self, justify="left", anchor="w")
         self.monitor.grid(row=17, column=0, columnspan=3, sticky="ew", padx=8)
@@ -169,12 +169,14 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
         self._update_sliders()
 
     def _profile(self):
+        # Chosen in the new window; this one only keeps it.
+        ceiling = self.engine.load(self.engine.state_path).get("last_trim_p_mhz", 0)
         mode = next(key for key in MODES if self.mode.get() == self.app.tr(key))
         if mode != "Custom":
-            return Profile(mode=mode, live_trim=self.live_trim.get())
+            return Profile(mode=mode, live_trim=self.live_trim.get(), trim_p_mhz=ceiling)
         affinity = next(key for key in AFFINITIES if self.affinity.get() == self.app.tr(key))
         return Profile(mode=mode, affinity=affinity, sync=self.sync.get(),
-                       live_trim=self.live_trim.get(),
+                       live_trim=self.live_trim.get(), trim_p_mhz=ceiling,
                        **{key: self._number(value) for key, (value, _) in self.inputs.items()})
 
     def _load_profile(self, name):
@@ -411,21 +413,12 @@ class CPUStabilityFrame(ctk.CTkScrollableFrame):
             ("Live Trim Initial Cap", f"{trim['initial_mhz']} MHz" if trim else "N/A"),
             ("Live Trim Current Cap", f"{trim['current_mhz']} MHz" if trim else "N/A"),
             ("Live Trim Minimum", f"{trim['minimum_mhz']} MHz" if trim else "N/A"),
-            ("Stable clock windows", f"{trim['good_windows']}/1" if trim else "0/1"),
         ]
         for band, details in trim.get("classes", {}).items():
             trim_lines.append((f"CPU Class {band}",
-                               f"{details['current_mhz']} / {details['maximum_mhz']} MHz | "
-                               f"{self.app.tr('Stable clock windows')} {details['high']}/1 | "
-                               f"{self.app.tr(details['decision'])}"))
-            reference = details.get("reference_mhz")
-            observed = details.get("observed_mhz")
-            if reference is not None and observed is not None:
-                trim_lines.append(("Observed / reference clock", f"{observed / 1000:.1f} / {reference / 1000:.1f} GHz"))
-            base = details.get("base_cap_mhz")
-            if base is not None:
-                trim_lines.append(("Base ceiling", f"{base / 1000:.1f} GHz"))
-
+                               f"{details['current_mhz']} / {details['maximum_mhz']} MHz | {self.app.tr(details['decision'])}"))
+            if details.get("observed_mhz") is not None:
+                trim_lines.append(("Observed clock", f"{details['observed_mhz'] / 1000:.1f} GHz"))
         self.monitor.configure(text=self._lines(trim_lines + [
             ("CPU Usage", sensor("cpu_usage_percent", "%")),
             ("Live trim status", self.engine.trim_status),

@@ -212,11 +212,13 @@ class ChatService:
         def done(started):
             self.busy = False
             self._on_change()
+            self.app.mobile_voice.say("chat_started" if started else "chat_stopped")
             self.app.notify_windows(
                 "Bot Live Chat", self.app.tr("Bot Live Chat started" if started else "Bot Live Chat stopped"))
 
         def failed(error):
             self.logger.error(f"TTS Toggle Error: {error}")
+            self.app.mobile_voice.say("chat_error")
             self.busy = False
             self._on_change()
 
@@ -316,11 +318,13 @@ class OptimizerService:
                 started = task()
             except Exception as error:
                 self.logger.error(f"Optimizer Toggle Error: {error}")
+                self.app.mobile_voice.say("optimizer_error")
                 self.app.call_in_ui(self._idle)
                 return
 
             def finished():
                 self._idle()
+                self.app.mobile_voice.say("optimizer_started" if started else "optimizer_stopped")
                 self.app.notify_windows(
                     "Optimizer", self.app.tr("Optimizer started" if started else "Optimizer stopped"))
 
@@ -356,6 +360,7 @@ class OptimizerService:
                     self._thread = None
                     self.running = False
             if failed and is_current:
+                self.app.mobile_voice.say("optimizer_error")
                 self.app.call_in_ui(self._on_change)
 
     def shutdown(self):

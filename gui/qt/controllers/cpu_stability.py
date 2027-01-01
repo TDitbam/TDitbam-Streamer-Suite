@@ -20,6 +20,7 @@ AFFINITIES = ("All Available Cores", "Optimizer Rules", "Auto", "P-Core", "E-Cor
 FIELDS = (
     ("p_mhz", "P-Core cap (MHz, 0 = Unlimited)", ""),
     ("e_mhz", "E-Core cap (MHz, 0 = Unlimited)", ""),
+    ("trim_p_mhz", "Live Trim P-Core ceiling (MHz, 0 = Turbo)", "0"),
     ("p_ceiling", "P-Core verified maximum (MHz)", ""),
     ("e_ceiling", "E-Core verified maximum (MHz)", ""),
     ("min_state", "Minimum Processor State (%)", "100"),
@@ -72,7 +73,9 @@ class CpuStabilityController(StateObject):
         self.affinity = AFFINITIES[0]
         self.sync = False
         self.inputs = {key: initial for key, _title, initial in FIELDS}
-        self.live_trim = self.engine.saved_live_trim(self.engine.load(self.engine.state_path))
+        state = self.engine.load(self.engine.state_path)
+        self.live_trim = self.engine.saved_live_trim(state)
+        self.inputs["trim_p_mhz"] = str(state.get("last_trim_p_mhz", 0))
         self.selected_plan = "Active Power Plan"
         self.profile_name = ""
         self.startup = False
@@ -128,13 +131,18 @@ class CpuStabilityController(StateObject):
             enabled = custom and (hybrid or not key.startswith("e_"))
             if (key.endswith("_ceiling") and known) or (key == "e_mhz" and self.sync):
                 enabled = False
+            if key == "trim_p_mhz":  # Custom has its own caps
+                enabled = self.mode == MODES[0] and self.live_trim
             row = {"key": key, "title": tr(title), "value": self.inputs[key], "enabled": enabled and not self._busy(),
-                   "slider": key in ("p_mhz", "e_mhz")}
+                   "slider": key in ("p_mhz", "e_mhz", "trim_p_mhz")}
             if row["slider"]:
-                maximum = self._number_or(self.inputs[key[0] + "_ceiling"], 0)
+                maximum = self._number_or(self.inputs["e_ceiling" if key == "e_mhz" else "p_ceiling"], 0)
                 maximum = max(1, min(maximum, 0xFFFFFFFF))
                 row["max"] = maximum
-                row["slider_value"] = min(self._number_or(self.inputs[key], 0), maximum)
+                number = self._number_or(self.inputs[key], 0)
+                row["slider_value"] = min(number, maximum)
+                if key == "trim_p_mhz":
+                    row.update(min=min(3100, maximum), step=100, slider_value=min(number or maximum, maximum))
                 row["slider_enabled"] = enabled and maximum > 1 and not self._busy()
             fields.append(row)
         reset_text = tr(self.reset_status_key) if self.reset_status_key else ""
@@ -270,7 +278,8 @@ class CpuStabilityController(StateObject):
 
     def _profile(self):
         if self.mode != "Custom":
-            return Profile(mode=self.mode, live_trim=self.live_trim)
+            return Profile(mode=self.mode, live_trim=self.live_trim,
+                           trim_p_mhz=self._number(self.inputs["trim_p_mhz"]))
         return Profile(mode=self.mode, affinity=self.affinity, sync=self.sync, live_trim=self.live_trim,
                        **{key: self._number(value) for key, value in self.inputs.items()})
 
@@ -469,18 +478,12 @@ class CpuStabilityController(StateObject):
             ("Live Trim Initial Cap", f"{trim['initial_mhz']} MHz" if trim else "N/A"),
             ("Live Trim Current Cap", f"{trim['current_mhz']} MHz" if trim else "N/A"),
             ("Live Trim Minimum", f"{trim['minimum_mhz']} MHz" if trim else "N/A"),
-            ("Stable clock windows", f"{trim['good_windows']}/1" if trim else "0/1"),
         ]
         for band, details in trim.get("classes", {}).items():
             trim_lines.append((f"CPU Class {band}",
-                               f"{details['current_mhz']} / {details['maximum_mhz']} MHz | "
-                               f"{tr('Stable clock windows')} {details['high']}/1 | {tr(details['decision'])}"))
-            reference, observed = details.get("reference_mhz"), details.get("observed_mhz")
-            if reference is not None and observed is not None:
-                trim_lines.append(("Observed / reference clock", f"{observed / 1000:.1f} / {reference / 1000:.1f} GHz"))
-            base = details.get("base_cap_mhz")
-            if base is not None:
-                trim_lines.append(("Base ceiling", f"{base / 1000:.1f} GHz"))
+                               f"{details['current_mhz']} / {details['maximum_mhz']} MHz | {tr(details['decision'])}"))
+            if details.get("observed_mhz") is not None:
+                trim_lines.append(("Observed clock", f"{details['observed_mhz'] / 1000:.1f} GHz"))
         self._monitor_lines = self._lines(trim_lines + [
             ("CPU Usage", sensor("cpu_usage_percent", "%")),
             ("Live trim status", self.engine.trim_status),

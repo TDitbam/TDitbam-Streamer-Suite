@@ -181,7 +181,7 @@ class TextTest(unittest.TestCase):
 
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "gui", "qt", "qml", "pages", "ChatPage.qml"), encoding="utf-8") as file:
-            card = file.read().split('title: "Ask Before Reading"')[1].split('title: "Speech Behavior"')[0]
+            card = file.read().split('title: "Ask Before Reading"')[1].split('ScrollPage {')[0]
         asked = set(re.findall(r'(?:tr\(|label: |subtitle: )"([^"]+)"', card)) | {"Ask Before Reading"}
         self.assertGreater(len(asked), 6)
         self.assertEqual(asked - set(THAI), set())

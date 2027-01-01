@@ -65,6 +65,16 @@ Item {
                 contentItem: SystemTtsSwitches {}
             }
         }
+        AppButton {
+            objectName: "searchButton"
+            implicitHeight: 32
+            kind: "neutral"
+            label: "Search settings"
+            ToolTip.visible: hovered
+            ToolTip.delay: 300
+            ToolTip.text: "Ctrl+F"
+            onClicked: Backend.search.open()
+        }
         // Also on every page while a reminder keeps repeating.
         AppButton {
             visible: !!Backend.reminders.state.ringing

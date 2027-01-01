@@ -31,8 +31,10 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from core.app_logger import get_app_dir, get_logger
 
+from .alerts import AlertWatcher
 from .backend import AppBackend
 from .controllers.chat import ChatController
+from .controllers.chat_overlay import ChatOverlayController
 from .controllers.cpu_stability import CpuStabilityController
 from .controllers.dashboard import DashboardController
 from .controllers.mobile_mic import MobileMicPageController
@@ -49,6 +51,7 @@ from .controllers.shutdown_timer import ShutdownTimerController
 from .controllers.windows_tools import WindowsToolsController
 from .backend import SettingsController
 from .services import ChatService, OptimizerService
+from .settings_search import SettingsSearch
 from .tray_menu import TrayMenu
 
 QML_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "qml")
@@ -339,6 +342,7 @@ def build_controllers(backend):
     controllers = {
         "dashboard": dashboard,
         "chat": ChatController(backend, chat_service),
+        "chatoverlay": ChatOverlayController(backend, chat_service),
         "optimizer": optimizer,
         "cpustability": CpuStabilityController(backend, optimizer_service, optimizer),
         "windowstools": WindowsToolsController(backend),
@@ -353,6 +357,7 @@ def build_controllers(backend):
         "assistant": AssistantController(backend, chat_service),
         "voicemaker": VoiceMakerController(backend),
         "settings": SettingsController(backend),
+        "search": SettingsSearch(backend),
     }
     backend.controllers.update(controllers)
     holder["chat"] = controllers["chat"]
@@ -362,7 +367,7 @@ def build_controllers(backend):
 
     # Shutdown hooks run in reverse order: pages first, then services.
     backend.add_shutdown_hook(optimizer_service.shutdown)
-    for name in ("dashboard", "cpustability", "windowstools", "mobilemic", "screenshare", "reminders", "shortcuts", "voicemaker"):
+    for name in ("chatoverlay", "dashboard", "cpustability", "windowstools", "mobilemic", "screenshare", "reminders", "shortcuts", "voicemaker"):
         backend.add_shutdown_hook(controllers[name].shutdown)
     return controllers
 
@@ -418,6 +423,7 @@ def run(engine, instance_guard=None, argv=None):
     window = roots[0]
     manager = WindowManager(qapp, backend, window, graphics, logger)
     manager.create_tray()
+    backend.controllers["chatoverlay"].attach(qml)
     logger.debug(f"QML loaded {(time.perf_counter() - STARTED) * 1000:.0f} ms after start")
 
     exiting = {"done": False}
@@ -482,6 +488,8 @@ def run(engine, instance_guard=None, argv=None):
     QTimer.singleShot(1200, backend.mobile_mic.startup)
     QTimer.singleShot(5000, backend.controllers["systemtts"].prepare_voice)
     QTimer.singleShot(1500, lambda: backend.notify_windows("Streamer Suite", backend.tr("Application is ready")))
+    QTimer.singleShot(1500, lambda: backend.mobile_voice.say("app_ready"))
+    AlertWatcher(backend).start()
     if backend.app_settings.get("auto_check_updates"):
         QTimer.singleShot(2200, lambda: backend.controllers["settings"].check_for_updates(automatic=True))
 

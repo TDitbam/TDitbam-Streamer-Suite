@@ -130,7 +130,7 @@ class RemindersController(TimeListController):
         self._say("")
         if key == "to_mic" and on and cable_output.find_cable() is None:
             self.app.inform("System TTS", self.app.tr(
-                "VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Mobile Microphone page."))
+                "VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Phone page."))
 
     def _store(self, book):
         try:

@@ -46,7 +46,7 @@ CREATE_NO_WINDOW = 0x08000000
 
 PAGES = (
     "dashboard", "chat", "optimizer", "windowstools",
-    "mobilemic", "screenshare", "voicemic", "assistant", "reminders", "shortcuts", "settings",
+    "mobilemic", "voicemic", "assistant", "reminders", "shortcuts", "settings",
 )
 
 # [settings] keys owned by App Settings, with their defaults.
@@ -162,6 +162,7 @@ class AppBackend(QObject):
 
     dashboard = Property(QObject, _controller("dashboard"), constant=True)
     chat = Property(QObject, _controller("chat"), constant=True)
+    chatOverlay = Property(QObject, _controller("chatoverlay"), constant=True)
     optimizer = Property(QObject, _controller("optimizer"), constant=True)
     cpuStability = Property(QObject, _controller("cpustability"), constant=True)
     shutdownTimer = Property(QObject, _controller("shutdowntimer"), constant=True)
@@ -169,6 +170,7 @@ class AppBackend(QObject):
     ramCleanup = Property(QObject, _controller("ramcleanup"), constant=True)
     windowsTools = Property(QObject, _controller("windowstools"), constant=True)
     mobileMic = Property(QObject, _controller("mobilemic"), constant=True)
+    search = Property(QObject, _controller("search"), constant=True)
     screenShare = Property(QObject, _controller("screenshare"), constant=True)
     shortcuts = Property(QObject, _controller("shortcuts"), constant=True)
     systemTts = Property(QObject, _controller("systemtts"), constant=True)
@@ -252,9 +254,9 @@ class AppBackend(QObject):
         self._visited.add(page)
         self.pageChanged.emit()
         self.uiActiveChanged.emit()
-        controller = self.controllers.get(page)
-        if controller is not None:
-            hook = getattr(controller, "page_shown", None)
+        # The Phone page also shows what the Screen Share controller runs.
+        for name in (page, "screenshare") if page == "mobilemic" else (page,):
+            hook = getattr(self.controllers.get(name), "page_shown", None)
             if callable(hook):
                 hook(first_visit)
 
@@ -594,6 +596,7 @@ class SettingsController(StateObject):
             if comparison < 0:
                 self.update_status_key = "A new version is available"
                 self.logger.info(f"Update available: {update_info.tag_name} (current: v{APP_VERSION})")
+                self.app.mobile_voice.say("app_update")
                 self.app.notify_windows(
                     "Streamer Suite", f"{self.app.tr('A new version is available')}: {update_info.tag_name}")
             elif comparison == 0:

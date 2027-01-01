@@ -18,6 +18,7 @@ from .chat_filter import parse_filter, profanity_file_path
 from .app_logger import get_logger, get_app_dir
 from .thai_separator import TranslationRateLimiter, translate_mixed_text
 from .collectors.yt_chat import youtube_collector
+from .chat_feed import ChatTap
 from .collectors.twitch_chat import twitch_collector
 from .collectors.tiktok_chat import tiktok_collector
 
@@ -77,6 +78,8 @@ class ChatTTSEngine:
         self.ask_before_reading = False
         self._approved = threading.Event()
         self._awaiting = False
+        # Called as on_chat(platform, author, message) on a collector thread.
+        self.on_chat = None
 
         # TTS into the virtual microphone (VB-CABLE "CABLE Input").
         self.tts_to_mic = False       # chat voice also goes into the microphone
@@ -164,6 +167,22 @@ class ChatTTSEngine:
             if m: return m.group(1)
         return url_or_id.strip()
 
+    def _has_bad_word(self, message: str) -> bool:
+        message = message.lower()
+        return self.profanity_enabled and any(word in message for word in self.profanity_list)
+
+    def _report_chat(self, platform: str, data: Any):
+        """Hand a chat message to the screen; it must never stop the collector."""
+        listener = self.on_chat
+        if listener is None:
+            return
+        try:
+            author, message = data.get("author") or "", data.get("message") or ""
+            if not self._has_bad_word(message):
+                listener(platform, author, message)
+        except Exception as error:
+            logger.error(f"Could not show a chat message: {error!r}")
+
     def _process_message(self, data: Any) -> Optional[str]:
         """Filter, translate and format the incoming message."""
         if isinstance(data, str):
@@ -176,12 +195,9 @@ class ChatTTSEngine:
             return None
 
         # Profanity Filter
-        if self.profanity_enabled:
-            msg_lower = message.lower()
-            for word in self.profanity_list:
-                if word in msg_lower:
-                    logger.warning(f"Message from {author} blocked by profanity filter.")
-                    return None
+        if self._has_bad_word(message):
+            logger.warning(f"Message from {author} blocked by profanity filter.")
+            return None
 
         # Length Filter
         if len(message) > 200:
@@ -669,13 +685,14 @@ class ChatTTSEngine:
                     threading.Thread(target=lambda: self.player_loop(current_sid, stop_event, audio_queue), daemon=True)
                 ]
 
+                tap = lambda platform: ChatTap(msg_queue, platform, stop_event, self._report_chat)
                 is_running_check = lambda: self._session_is_active(current_sid, stop_event)
                 
                 if str(config_dict.get("yt_enabled")) == "True" and config_dict.get("yt_id"):
                     vid = self.extract_video_id(config_dict.get("yt_id", ""))
                     self.threads.append(threading.Thread(
                         target=youtube_collector,
-                        args=(vid, msg_queue, stop_event),
+                        args=(vid, tap("youtube"), stop_event),
                         daemon=True
                     ))
                     
@@ -683,7 +700,7 @@ class ChatTTSEngine:
                     channel = config_dict.get("tw_channel", "")
                     self.threads.append(threading.Thread(
                         target=twitch_collector,
-                        args=(channel, msg_queue, is_running_check),
+                        args=(channel, tap("twitch"), is_running_check),
                         daemon=True
                     ))
 
@@ -691,7 +708,7 @@ class ChatTTSEngine:
                     username = config_dict.get("tk_username", "")
                     self.threads.append(threading.Thread(
                         target=tiktok_collector,
-                        args=(username, msg_queue, is_running_check),
+                        args=(username, tap("tiktok"), is_running_check),
                         daemon=True
                     ))
 

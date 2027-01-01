@@ -94,6 +94,7 @@ class ControllerTests(unittest.TestCase):
                 done(work())
 
         self.module, self.host = module, Host()
+        self.host.mobile_voice = mock.Mock()
         self.host.app_settings, self.host.save_app_setting = {"ram_cleanup": False}, mock.Mock()
         self.report = {}
         self.sync = mock.Mock(return_value=True)

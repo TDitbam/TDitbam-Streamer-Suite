@@ -1,4 +1,4 @@
-"""Mobile Microphone page: VB-CABLE, scrcpy download, audio outputs and other helper actions.
+"""Phone page: VB-CABLE, scrcpy download, audio outputs and other helper actions.
 
 Mixed into gui.mobile_mic_frame.MobileMicFrame.
 """

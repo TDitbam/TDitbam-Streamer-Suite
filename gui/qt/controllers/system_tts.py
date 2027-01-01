@@ -40,7 +40,7 @@ class SystemTtsController(StateObject):
             self.prepare_voice()
         if to_mic and on and cable_output.find_cable() is None:
             self.app.inform("System TTS", self.app.tr(
-                "VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Mobile Microphone page."))
+                "VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Phone page."))
 
     @Slot(str, "QVariant")
     def setOn(self, system, on):

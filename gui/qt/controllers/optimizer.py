@@ -370,6 +370,7 @@ class OptimizerController(StateObject):
             mb = bytes_saved / (1024 * 1024)
             self.cleanup_log.append_lines(["--- Cleanup Finished ---", f"Files deleted: {files}",
                                            f"Space recovered: {mb:.2f} MB"])
+            self.app.mobile_voice.say("cleanup_done")
             self.app.notify_windows(self.app.tr("Cleanup"),
                                     f"{self.app.tr('Cleanup completed')}: {files} files, {mb:.2f} MB")
 
@@ -377,6 +378,7 @@ class OptimizerController(StateObject):
             self._cleanup_running = False
             self.update_state(cleanup_running=False)
             self.cleanup_log.append_lines([f"Error: {error}"])
+            self.app.mobile_voice.say("cleanup_error")
 
         self.app.run_task(work, done, failed)
 

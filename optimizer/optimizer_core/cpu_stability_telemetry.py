@@ -1,18 +1,16 @@
 """Validate CPU clock samples and choose bounded 100 MHz adjustments."""
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from statistics import median
 
 
 SAMPLE_MAX_AGE = 8
 TRIM_COOLDOWN = 5
-GOOD_WINDOWS = 1
 FREQUENCY_STEP = 100
-CLOCK_DROP_RATIO = 0.10
-CLOCK_STABLE_RANGE = 0.05
-CLOCK_HISTORY_SIZE = 3
+# The fastest cores run below this part of their maximum while the PC works: power is short.
+POWER_SHORT_CLOCK = 0.90
+BUSY_USAGE, IDLE_USAGE = 20, 15  # percent of the whole CPU; between them nothing changes
 OPTIONAL_METRICS = {
     "cpu_usage_percent": (0, 100),
     "cpu_clock_mhz": (0, 20_000),
@@ -75,28 +73,35 @@ def read_sensor_window(path, now):
     return metrics
 
 
+def power_is_short(top_clock, top_maximum, usage):
+    """True: the fastest cores lack power. False: they do not. None: cannot tell, keep the caps."""
+    if not top_maximum or not top_clock or not _valid_metric("cpu_usage_percent", usage):
+        return None
+    if usage < IDLE_USAGE or top_clock >= top_maximum * POWER_SHORT_CLOCK:
+        return False
+    return True if usage >= BUSY_USAGE else None
+
+
 @dataclass
 class TrimPolicy:
+    """The cap of one core class.
+
+    Measured on a power-limited laptop: a low cap on the fastest cores only costs frames,
+    while a lower cap on the others leaves them more power. So the fastest class gets its
+    maximum (or the ceiling the user chose) and the others step down to the minimum while power is short."""
     initial_mhz: int
     current_mhz: int
     started_at: float
     last_changed: float
     last_sample: float = 0
-    bad_windows: int = 0
-    good_windows: int = 0
     minimum_mhz: int = 3100
     maximum_mhz: int = 0
-    clock_history: list = field(default_factory=list)
-    reference_mhz: float | None = None
+    fastest: bool = True
     observed_mhz: float | None = None
-    base_cap_mhz: int | None = None
     decision: str = "Waiting for CPU clock"
 
     def reset_observation(self):
-        self.bad_windows = self.good_windows = 0
-        self.clock_history.clear()
-        self.reference_mhz = self.observed_mhz = None
-        self.base_cap_mhz = None
+        self.observed_mhz = None
         self.decision = "Waiting for CPU clock"
 
     def recommend(self, sample, elapsed):
@@ -106,60 +111,24 @@ class TrimPolicy:
         timestamp = sample["timestamp"]
         if timestamp <= max(self.last_sample, self.started_at):
             return self.current_mhz
-        if timestamp - self.last_sample > SAMPLE_MAX_AGE:
-            self.reset_observation()
         self.last_sample = timestamp
-        throttling = any(sample.get(key) is True for key in SENSOR_FLAGS)
         clock = sample.get("cpu_clock_mhz")
-        valid_clock = _valid_metric("cpu_clock_mhz", clock) and clock > 0
-        # Compare tenths of GHz only: 3199 MHz and 3100 MHz both mean 3.1 GHz.
-        # Keep integer MHz internally for the Windows power API.
-        if valid_clock:
-            clock = int(clock) // 100 * 100
-            valid_clock = clock > 0
-        if not valid_clock and not throttling:
+        if not _valid_metric("cpu_clock_mhz", clock) or clock <= 0:
             self.reset_observation()
             return self.current_mhz
-        self.observed_mhz = clock if valid_clock else None
+        self.observed_mhz = clock
         maximum = self.maximum_mhz or self.initial_mhz
-        def bounded(value):
-            return min(maximum, max(self.minimum_mhz, value))
-        self.base_cap_mhz = bounded(clock + FREQUENCY_STEP) if valid_clock else None
-        self.reference_mhz = int(median(self.clock_history)) // 100 * 100 if self.clock_history else None
-        dropped = (valid_clock and self.reference_mhz is not None
-                   and clock <= self.reference_mhz * (1 - CLOCK_DROP_RATIO))
-        unstable = throttling or dropped
-        if unstable:
-            self.bad_windows, self.good_windows = 1, 0
-            self.decision = "CPU throttling" if throttling else "CPU clock dropped"
-            # Learn the new level rather than repeatedly penalizing the same drop.
-            self.clock_history = [clock] if valid_clock else []
-        else:
-            self.clock_history = [*self.clock_history, clock][-CLOCK_HISTORY_SIZE:]
-            spread = max(self.clock_history) - min(self.clock_history)
-            stable = self.reference_mhz is not None and spread <= median(self.clock_history) * CLOCK_STABLE_RANGE
-            self.bad_windows = 0
-            self.good_windows = min(GOOD_WINDOWS, self.good_windows + 1) if stable else 0
-            self.decision = "CPU clock stable" if stable else "CPU clock varying"
-        if elapsed - self.last_changed < TRIM_COOLDOWN:
+        if self.fastest:
+            self.decision = "Highest cap for the fastest cores"
+            return maximum
+        short = sample.get("power_short")
+        self.decision = ("Lowered: the fastest cores need the power" if short
+                         else "Enough power" if short is False else "Holding")
+        if short is None or elapsed - self.last_changed < TRIM_COOLDOWN:
             return self.current_mhz
-        if unstable:
-            return bounded(self.current_mhz - FREQUENCY_STEP)
-        if self.reference_mhz is None:
-            # The first clock only seeds the reference; comparison starts next window.
-            return self.current_mhz
-        # Every stable window raises the cap one 100 MHz step, up to the maximum.
-        if self.good_windows >= GOOD_WINDOWS:
-            return bounded(self.current_mhz + FREQUENCY_STEP)
-        # A varying clock never raises the cap; it steps it down toward the
-        # base ceiling (observed clock + 100 MHz).
-        if self.base_cap_mhz < self.current_mhz:
-            return bounded(self.current_mhz - FREQUENCY_STEP)
-        return self.current_mhz
+        step = -FREQUENCY_STEP if short else FREQUENCY_STEP
+        return min(maximum, max(self.minimum_mhz, self.current_mhz + step))
 
     def applied(self, target, elapsed):
-        # A cap reduction itself can lower clock; do not interpret that as a new dip.
-        self.clock_history = [min(clock, target) for clock in self.clock_history]
         self.current_mhz = target
         self.last_changed = elapsed
-        self.bad_windows = self.good_windows = 0

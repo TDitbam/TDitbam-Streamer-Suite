@@ -56,9 +56,9 @@ ScrollView {
                         AppSlider {
                             Layout.fillWidth: true
                             visible: modelData.slider
-                            from: 0
+                            from: modelData.min || 0
                             to: modelData.max || 1
-                            stepSize: 1
+                            stepSize: modelData.step || 1
                             value: modelData.slider_value || 0
                             enabled: !!modelData.slider_enabled
                             onMoved: tab.cs.setField(modelData.key, Math.round(value))
@@ -102,7 +102,7 @@ ScrollView {
         Note { Layout.fillWidth: true; text: tab.s.reset_status || ""; style: "text" }
         AppSwitch { label: "Auto Apply on Startup"; checked: !!tab.s.startup; enabled: !tab.s.busy
                     onToggled: tab.cs.setStartup(checked) }
-        AppSwitch { label: "Live Trim: adjust the cap to the real CPU clock"; checked: !!tab.s.live_trim
+        AppSwitch { label: "Live Trim: full P-Core speed, less E-Core when power is short"; checked: !!tab.s.live_trim
                     enabled: !!tab.s.live_trim_enabled && !tab.s.busy; onToggled: tab.cs.setLiveTrim(checked) }
         Note { Layout.fillWidth: true; text: Ui.tr("CPU clocks come from Windows; no other program is needed. Press Apply Settings after changing the switch.") }
         Text { Layout.fillWidth: true; text: tab.s.monitor || ""; color: Theme.text; font.pixelSize: Theme.smallSize; wrapMode: Text.WordWrap }

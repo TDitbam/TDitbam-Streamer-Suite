@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from optimizer.optimizer_core.cpu_power_windows import SETTINGS
-from optimizer.optimizer_core.cpu_stability_telemetry import TrimPolicy
+from optimizer.optimizer_core.cpu_stability_telemetry import TrimPolicy, power_is_short
 from optimizer.optimizer_core.cpu_stability import (
     Hardware, Profile, StabilityEngine, calculate_target_frequency,
 )
@@ -86,8 +86,7 @@ class StabilityTests(unittest.TestCase):
     def telemetry_sample(self, elapsed, **changes):
         sample = {
             "timestamp": 1000 + elapsed,
-            "thermal_throttling": False,
-            "power_limit_throttling": False,
+            "cpu_usage_percent": 30,
             "logical_clocks_mhz": {"0": 3000, "1": 3000, "2": 3000, "3": 3000},
         }
         sample.update(changes)
@@ -114,39 +113,38 @@ class StabilityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 calculate_target_frequency(invalid)
 
-    def test_clock_policy_floor_ceiling_and_duplicate_samples(self):
-        policy = TrimPolicy(3500, 3500, 1000, 0, maximum_mhz=3700)
-        for second in range(5, 125, 5):
-            sample = {"timestamp": 1000 + second, "cpu_clock_mhz": 1000, "thermal_throttling": True}
-            target = policy.recommend(sample, second)
-            if target != policy.current_mhz:
-                policy.applied(target, second)
-        self.assertEqual(3100, policy.current_mhz)
-        for second in range(125, 245, 5):
-            sample = {"timestamp": 1000 + second, "cpu_clock_mhz": policy.current_mhz}
-            target = policy.recommend(sample, second)
-            if target != policy.current_mhz:
-                policy.applied(target, second)
-        self.assertEqual(3700, policy.current_mhz)
-        count = policy.good_windows
-        policy.recommend(sample, 242)
-        self.assertEqual(count, policy.good_windows)
-        policy.recommend({"timestamp": 1245, "cpu_clock_mhz": float("nan")}, 245)
-        self.assertEqual((0, 0), (policy.bad_windows, policy.good_windows))
-        for second in (250, 255, 260):
-            target = policy.recommend({"timestamp": 1000 + second, "cpu_clock_mhz": 3700,
-                                       "thermal_throttling": True}, second)
-        self.assertEqual(3600, target)
+    def test_power_is_short_only_when_busy_and_below_the_maximum(self):
+        for clock, usage, expected in ((3300, 30, True), (4500, 30, False), (3300, 5, False), (3300, 17, None),
+                                       (None, 30, None), (3300, None, None)):
+            with self.subTest(clock=clock, usage=usage):
+                self.assertIs(expected, power_is_short(clock, 4700, usage))
+        self.assertIsNone(power_is_short(3300, 0, 30))
 
-    def test_trim_needs_only_the_clocks_of_windows(self):
-        self.start_trim()
-        for second in (5, 11, 17):
-            self.sensors.latest = {"timestamp": 1000 + second, "cpu_clock_mhz": 3500,
-                                   "logical_clocks_mhz": {str(cpu): 3500 for cpu in range(4)}}
-            self.engine.update_trim(now=1000 + second, elapsed=second)
-        self.assertEqual("Live trim is monitoring", self.engine.trim_status)
-        for key in SETTINGS["frequency"][:2]:
-            self.assertEqual(3700, self.power.read(self.plan, key))
+    def test_fastest_class_gets_its_maximum_at_once_and_stays(self):
+        policy = TrimPolicy(3100, 3100, 1000, 0, maximum_mhz=4700)
+        self.assertEqual(4700, policy.recommend({"timestamp": 1002, "cpu_clock_mhz": 3300, "power_short": True}, 2))
+        policy.applied(4700, 2)
+        for second in range(4, 40, 2):
+            sample = {"timestamp": 1000 + second, "cpu_clock_mhz": 1500 if second % 4 else 4000, "power_short": True}
+            self.assertEqual(4700, policy.recommend(sample, second))
+
+    def test_other_classes_step_between_minimum_and_maximum(self):
+        policy = TrimPolicy(3300, 3300, 1000, 0, maximum_mhz=3500, fastest=False)
+
+        def run(seconds, short):
+            for second in seconds:
+                target = policy.recommend({"timestamp": 1000 + second, "cpu_clock_mhz": 3000, "power_short": short}, second)
+                if target != policy.current_mhz:
+                    policy.applied(target, second)
+            return policy.current_mhz
+        self.assertEqual(3300, run((2, 4), True))  # at most one step in five seconds
+        self.assertEqual(3200, run((6, 8), True))
+        self.assertEqual(3100, run(range(12, 60, 6), True))
+        self.assertEqual(3100, run(range(60, 90, 6), None))
+        self.assertEqual(3200, run((90, 90, 90), False))  # the same sample counts once
+        self.assertEqual(3500, run(range(96, 150, 6), False))
+        self.assertEqual(3500, policy.recommend({"timestamp": 1160, "cpu_clock_mhz": float("nan"), "power_short": True}, 160))
+        self.assertEqual("Waiting for CPU clock", policy.decision)
 
     def test_a_chosen_msi_log_of_older_versions_means_live_trim(self):
         old = {"mode": "Adaptive Stability", "telemetry_path": "D:\\HardwareMonitoring.hml"}
@@ -175,21 +173,44 @@ class StabilityTests(unittest.TestCase):
                                       live_trim=True))
         e, p = SETTINGS["frequency"][:2]
         for i in range(5, 65, 5):
-            self.telemetry_sample(i, logical_clocks_mhz={"0": 2000, "1": 2000, "2": 3000, "3": 3000})
-        self.assertEqual((3900, 4900), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
+            self.telemetry_sample(i)
+        self.assertEqual((3100, 4100), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
         for i in range(65, 125, 5):
             self.telemetry_sample(i, logical_clocks_mhz={})
-        self.assertEqual(4900, self.power.read(self.plan, p))
-        self.assertEqual(0, self.engine.trim_snapshot()["bad_windows"])
+        self.assertEqual((3100, 4100), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
         self.assertEqual("Live trim paused: waiting for fresh CPU clock", self.engine.trim_status)
-        for i in range(125, 140, 5):
-            self.telemetry_sample(i, logical_clocks_mhz={"0": 3700, "1": 3700, "2": 3000, "3": 3000})
-        self.assertEqual(4900, self.power.read(self.plan, p))
+        for i in range(125, 185, 5):
+            self.telemetry_sample(i, logical_clocks_mhz={"0": 4000, "1": 4000, "2": 3000, "3": 3000})
         self.assertEqual("Live trim is monitoring", self.engine.trim_status)
-        self.engine.update_trim(now=1135, elapsed=137)
-        self.assertEqual(1, self.engine.trim_snapshot()["good_windows"])
-        self.telemetry_sample(140, logical_clocks_mhz={"0": 2500, "1": 2500, "2": 3000, "3": 3000})
-        self.assertEqual((3900, 4800), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
+        self.assertEqual((3500, 4100), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
+
+    def test_adaptive_never_goes_above_the_chosen_ceiling(self):
+        from unittest.mock import patch
+        e, p = SETTINGS["frequency"][:2]
+
+        def start(**changes):
+            with patch("optimizer.optimizer_core.cpu_stability.time", return_value=1000), patch(
+                    "optimizer.optimizer_core.cpu_stability.monotonic", return_value=0):
+                self.engine.apply(Profile(live_trim=True, **changes))
+            self.power.writes.clear()
+        start(trim_p_mhz=4050)
+        for i in range(5, 65, 5):
+            self.telemetry_sample(i)
+        self.assertEqual((3100, 4000), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
+        # Running at the chosen ceiling is enough power, although far below the 4900 MHz maximum.
+        for i in range(65, 125, 5):
+            self.telemetry_sample(i, logical_clocks_mhz={"0": 3900, "1": 3900, "2": 3000, "3": 3000})
+        self.assertEqual((3900, 4000), (self.power.read(self.plan, e), self.power.read(self.plan, p)))
+        self.assertEqual(4000, max(value for _plan, key, value in self.power.writes if key == p))
+        start(trim_p_mhz=3200)  # below the calculated 3500: no moment above it
+        self.assertEqual(3200, self.power.read(self.plan, p))
+        self.assertEqual(3200, self.engine.load(self.engine.state_path)["last_trim_p_mhz"])
+        start()
+        self.telemetry_sample(5)
+        self.assertEqual(4900, self.power.read(self.plan, p))
+        for wrong in (40, 3000, 5000):
+            with self.assertRaisesRegex(ValueError, "between 3100"):
+                self.engine.apply(Profile(live_trim=True, trim_p_mhz=wrong))
 
     def test_trim_status_requires_usable_selected_class_clocks(self):
         from unittest.mock import patch
@@ -203,8 +224,6 @@ class StabilityTests(unittest.TestCase):
             self.assertEqual("Live trim paused: waiting for fresh CPU clock", self.engine.trim_status)
         self.telemetry_sample(8, logical_clocks_mhz={"0": 4100, "1": 4100})
         self.assertEqual("Live trim is monitoring", self.engine.trim_status)
-        self.telemetry_sample(10, logical_clocks_mhz={}, thermal_throttling=True)
-        self.assertEqual("Live trim is monitoring", self.engine.trim_status)
 
     def test_platform_multipliers(self):
         self.cpu.platform = "Laptop"
@@ -217,16 +236,16 @@ class StabilityTests(unittest.TestCase):
     def test_trim_cooldown_hysteresis_and_revert(self):
         self.start_trim()
         cap = SETTINGS["frequency"][0]
-        for seconds in (5, 10, 15):
-            self.telemetry_sample(seconds, thermal_throttling=True)
-        self.assertEqual(3200, self.power.read(self.plan, cap))
-        for seconds in (45, 50, 55):
-            self.telemetry_sample(seconds, power_limit_throttling=True)
+        for seconds in (5, 10):
+            self.telemetry_sample(seconds)
+        self.assertEqual(3300, self.power.read(self.plan, cap))
+        self.telemetry_sample(12)
+        self.assertEqual(3300, self.power.read(self.plan, cap))  # cooldown
+        for seconds in range(15, 40, 5):
+            self.telemetry_sample(seconds)
         self.assertEqual(3100, self.power.read(self.plan, cap))
-        for seconds in (60, 65, 70, 75, 80):
-            self.telemetry_sample(seconds, logical_clocks_mhz={"0": 3300, "1": 3300, "2": 3300, "3": 3300})
-        self.assertEqual(3400, self.power.read(self.plan, cap))
-        self.telemetry_sample(85)
+        for seconds in (45, 50):
+            self.telemetry_sample(seconds, cpu_usage_percent=5)
         self.assertEqual(3300, self.power.read(self.plan, cap))
         self.engine.restore()
         self.assertFalse(self.engine.trim_active)
@@ -235,12 +254,12 @@ class StabilityTests(unittest.TestCase):
     def test_trim_holds_when_stale_or_off_ac(self):
         self.start_trim()
         for seconds in (26, 32, 38):
-            self.telemetry_sample(seconds, cpu_bound=False)
-        self.assertEqual(3700, self.power.read(self.plan, SETTINGS["frequency"][0]))
+            self.telemetry_sample(seconds)
+        self.assertEqual(3200, self.power.read(self.plan, SETTINGS["frequency"][0]))
         old = len(self.power.writes)
         self.power.ac = False
         for seconds in (44, 50, 56):
-            self.telemetry_sample(seconds, thermal_throttling=True)
+            self.telemetry_sample(seconds)
         self.power.ac = True
         self.engine.update_trim(now=1070, elapsed=70)
         self.assertEqual(old, len(self.power.writes))
@@ -250,7 +269,7 @@ class StabilityTests(unittest.TestCase):
         old = len(self.power.writes)
         self.power.values[self.plan][SETTINGS["epp"][0]] = 10
         for seconds in (26, 28, 30):
-            self.telemetry_sample(seconds, thermal_throttling=True)
+            self.telemetry_sample(seconds)
         self.assertFalse(self.engine.trim_active)
         self.assertEqual(old, len(self.power.writes))
 
@@ -259,9 +278,9 @@ class StabilityTests(unittest.TestCase):
         baseline = self.power.values[self.plan].copy()
         self.start_trim()
         self.assertFalse(self.engine.backup_path.exists())
-        for seconds, clock in ((26, 3500), (32, 3500), (38, 2000)):
-            self.telemetry_sample(seconds, logical_clocks_mhz={str(i): clock for i in range(4)})
-        self.assertEqual(3500, self.power.read(self.plan, SETTINGS["frequency"][0]))
+        for seconds in (26, 32, 38):
+            self.telemetry_sample(seconds)
+        self.assertTrue(self.engine.backup_path.exists())
         self.engine.restore()
         self.assertEqual(baseline, self.power.values[self.plan])
 
@@ -395,7 +414,7 @@ class StabilityTests(unittest.TestCase):
         self.assertTrue(self.engine.trim_active)
         self.assertEqual((1, []), self.engine.restore_all())
         count = len(self.power.writes)
-        self.telemetry_sample(35, thermal_throttling=True)
+        self.telemetry_sample(35)
         self.assertFalse(self.engine.trim_active)
         self.assertEqual(count, len(self.power.writes))
 

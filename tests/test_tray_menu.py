@@ -108,8 +108,8 @@ class TrayMenuTests(unittest.TestCase):
         self.backend.items = []
         self.backend.shortcutsChanged.emit()
         self.assertEqual(self.texts(self.tray._shortcuts), ["No shortcuts yet"])
-        self.click("Screen Share", self.tray._pages)
-        self.backend.showPage.assert_called_once_with("screenshare")
+        self.click("Phone", self.tray._pages)
+        self.backend.showPage.assert_called_once_with("mobilemic")
         self.restore.assert_called_once()
 
     def test_opening_never_adds_or_removes_entries(self):

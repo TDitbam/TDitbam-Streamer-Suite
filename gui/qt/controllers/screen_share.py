@@ -73,7 +73,7 @@ class ScreenShareController(StateObject):
         self._render()
 
     def ui_active_changed(self, active):
-        if active and self._started and self.app.page_active("screenshare"):
+        if active and self._started and self.app.page_active("mobilemic"):
             self._render()
 
     def apply_language(self):
@@ -241,8 +241,8 @@ class ScreenShareController(StateObject):
         scrcpy_path, _adb, serial, _device = self._target()
         if scrcpy_path and serial:
             return serial
-        self.app.ask("Screen Share", "Connect the phone first. Open the Mobile Microphone page now?",
-                     lambda: self.app.showPage("mobilemic"))
+        self.app.ask("Screen Share", "Connect the phone first. Open the Phone page now?",
+                     lambda: self.app.controllers["search"].go("mobilemic", 1, "Connection Mode"))
         return None
 
     @Slot()
@@ -391,7 +391,7 @@ class ScreenShareController(StateObject):
         self._sound_follow.poll()
         self._apply_screen_buffer()  # changed while it was still starting
         self._apply_sound_changes()
-        if self.app.page_active("screenshare"):
+        if self.app.page_active("mobilemic"):
             self._render()
 
     def shutdown(self):

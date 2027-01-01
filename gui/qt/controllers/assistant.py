@@ -150,6 +150,7 @@ class AssistantController(StateObject):
                 self._permission = (lambda: run(result.run), lambda: finish(
                     f"{self.app.tr('Not allowed:')} {result.action}", {"result": "The user did not allow it. Nothing was changed."}, False))
                 self.update_state(permission={"action": result.action, "warning": self.app.tr(result.warning)})
+                self.app.mobile_voice.say("app_ai_asks")
                 if not self.app.page_active("assistant"):
                     self.app.notify_windows(self.app.tr("The AI asks for permission"), result.action)
                 return

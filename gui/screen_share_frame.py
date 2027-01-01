@@ -2,7 +2,7 @@
 
 A separate system from the Mobile Microphone: its own scrcpy process, its
 own window ("TDitbam Phone Screen") and its own sound output. It uses the
-phone connection made on the Mobile Microphone page (USB or Wi-Fi).
+phone connection made on the Phone page (USB or Wi-Fi).
 """
 
 import os
@@ -32,7 +32,7 @@ def private_scrcpy_dir():
 
 
 class ScreenShareFrame(ctk.CTkFrame):
-    # Same card, button and note styles as the Mobile Microphone page.
+    # Same card, button and note styles as the Phone page.
     _card = MobileMicFrame._card
     _info_grid = MobileMicFrame._info_grid
     _button = MobileMicFrame._button
@@ -111,9 +111,9 @@ class ScreenShareFrame(ctk.CTkFrame):
         self.btn_start, self.btn_stop, self.btn_connect = self._button_grid(inner, (
             ("Start Screen Share", self.start_share, "success"),
             ("Stop Screen Share", self.stop_share, "danger"),
-            ("Connect Phone (Mobile Microphone page)", lambda: self.app.show_frame("mobilemic"), "neutral"),
+            ("Connect Phone (Phone page)", lambda: self.app.show_frame("mobilemic"), "neutral"),
         ), pady=(10, 0))
-        self._note(inner, "Connect the phone on the Mobile Microphone page first (USB or Wi-Fi). "
+        self._note(inner, "Connect the phone on the Phone page first (USB or Wi-Fi). "
                           "Screen mirroring works on Android 5+; phone sound needs Android 11 or newer. "
                           "Keyboard shortcuts in the window: Alt+F full screen, Alt+H Home, Alt+B Back.")
 
@@ -229,7 +229,7 @@ class ScreenShareFrame(ctk.CTkFrame):
         scrcpy_path, _adb_path, serial, _device = self._target()
         if not scrcpy_path or not serial:
             if messagebox.askyesno(self.app.tr("Screen Share"),
-                                   self.app.tr("Connect the phone first. Open the Mobile Microphone page now?"),
+                                   self.app.tr("Connect the phone first. Open the Phone page now?"),
                                    parent=self):
                 self.app.show_frame("mobilemic")
             return
