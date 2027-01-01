@@ -276,7 +276,7 @@ class ControllerTest(unittest.TestCase):
         self.app.controllers = {"systemtts": FakeTts()}
         ctl = shortcuts_controller(self.app, self.path)
         self.assertEqual([a["key"] for a in ctl.get("actions")], list(shortcuts.ACTIONS))
-        need_pages = {"chat_toggle", "chat_next", "chat_overlay", "chat_mic_toggle", "mic_clean_toggle", "optimizer_toggle", "share_toggle", "sound_toggle",
+        need_pages = {"chat_toggle", "chat_voice_toggle", "chat_next", "chat_overlay", "chat_mic_toggle", "mic_clean_toggle", "optimizer_toggle", "share_toggle", "sound_toggle",
                       "camera_toggle", "reminder_ack", "cleanup_junk", "cleanup_ram", "voice_stop"}
         self.assertEqual(set(shortcuts.ACTIONS) - need_pages, set(ctl._actions()))
         tts = self.app.controllers["systemtts"]

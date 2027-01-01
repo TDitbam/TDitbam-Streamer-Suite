@@ -78,6 +78,52 @@ class EngineTest(unittest.TestCase):
         self.engine.update_config({"ask_before_reading": "False"})
         self.assertTrue(until(lambda: self.played == ["a", "b"]))
 
+    def test_reading_off_drops_what_waits_and_silences_the_current_one(self):
+        self.message("a")
+        self.message("b")
+        self.assertTrue(until(lambda: self.rings))
+        self.engine.update_config({"read_chat_aloud": "False"})
+        self.assertTrue(until(lambda: not os.listdir(self.folder)))
+        self.assertEqual((self.played, self.rings), ([], [1]))
+        cut = threading.Event()
+
+        def play(path, active, waiter):
+            self.engine.update_config({"read_chat_aloud": "False"})
+            if not active():
+                cut.set()
+
+        self.engine._play_chat_clip = play
+        self.engine.update_config({"read_chat_aloud": "True", "ask_before_reading": "False"})
+        self.message("c")
+        self.assertTrue(cut.wait(3))
+
+    def test_reading_off_still_shows_the_chat(self):
+        import asyncio
+        from core.chat_feed import ChatTap
+
+        shown, made = [], []
+
+        async def make(text, path):
+            made.append(text)
+
+        self.engine._generate_audio = make
+        self.engine.on_chat = lambda *row: shown.append(row)
+        self.engine.update_config({"read_chat_aloud": "False", "ask_before_reading": "False"})
+        messages = self.engine.msg_queue
+        worker = threading.Thread(target=lambda: asyncio.run(
+            self.engine.generator_task(1, self.stop, messages, queue.Queue())), daemon=True)
+        worker.start()
+        tap = ChatTap(messages, "twitch", self.stop, self.engine._report_chat)
+        tap.put_nowait({"author": "A", "message": "hello"})
+        self.assertTrue(until(messages.empty))
+        time.sleep(0.1)
+        self.assertEqual((shown, made), ([("twitch", "A", "hello")], []))
+        self.engine.update_config({"read_chat_aloud": "True"})
+        tap.put_nowait({"author": "A", "message": "again"})
+        self.assertTrue(until(lambda: len(made) == 1))
+        self.stop.set()
+        worker.join(2)
+
     def test_stop_ends_the_wait_without_reading(self):
         self.message("a")
         self.assertTrue(until(lambda: self.rings))
@@ -153,6 +199,18 @@ class ControllerTest(unittest.TestCase):
         self.engine.is_running = False
         self.chat.sync_asking()
         self.assertEqual((self.registered[-1], self.chat.get("waiting")), ({}, 0))
+
+    def test_reading_off_is_saved_and_gives_the_key_back(self):
+        self.assertEqual(self.chat.get("read_chat_aloud"), "True")
+        self.host.notify_windows = mock.Mock()
+        self.engine.is_running = True
+        self.chat.set("ask_before_reading", True)
+        self.keys._actions()["chat_voice_toggle"]()
+        self.assertEqual(self.config.get("settings", "read_chat_aloud"), "False")
+        self.assertEqual(self.engine.update_config.call_args.args[0]["read_chat_aloud"], "False")
+        self.assertEqual(self.registered[-1], {})
+        self.chat.toggleReadingByKey()
+        self.assertEqual(self.registered[-1], {"action:chat_next": "F8"})
 
     def test_keys_do_not_clash(self):
         save = lambda keys: self.keys.save({"kind": "url", "name": keys, "target": "a.com", "hotkey": keys})

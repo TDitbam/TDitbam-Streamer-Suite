@@ -19,6 +19,7 @@ from core.local_ai import DEFAULT_MODEL as OLLAMA_MODEL, DEFAULT_URL as OLLAMA_U
 from core.removed_settings import drop_api_voice_settings
 from optimizer.engine.registry import ProcessRegistry
 from optimizer.optimizer_core.config_loader import update_config as update_opt_config
+from optimizer.optimizer_core.game_power import GamePowerPlan
 from optimizer.optimizer_core.optimizer_engine import optimize_processes
 
 CREATE_NO_WINDOW = 0x08000000
@@ -44,6 +45,7 @@ CHAT_DEFAULTS = {
     "translate_provider": "google",
     "ollama_model": OLLAMA_MODEL,
     "ollama_url": OLLAMA_URL,
+    "read_chat_aloud": "True",  # "False": the chat is only shown on the screen
     "ask_before_reading": "False",  # ring and wait for next_key instead of reading at once
     "next_key": "F8",
 }
@@ -54,7 +56,7 @@ CHAT_RESUME_KEY = "bot_live_chat_on"
 REALTIME_KEYS = (
     "voice", "voice_provider", "gtts_language", "delay_per_char", "max_delay", "speaker_change_delay", "auto_translate",
     "profanity_enabled", "tts_to_mic", "tts_mic_monitor", "translate_provider", "ollama_model", "ollama_url",
-    "ask_before_reading",
+    "ask_before_reading", "read_chat_aloud",
 )
 
 
@@ -84,7 +86,7 @@ def load_chat_values(config):
     for key in ("delay_per_char", "max_delay", "speaker_change_delay"):
         values[key] = value(key, (old, key))
     for key in ("tts_to_mic", "tts_mic_monitor", "translate_provider", "ollama_model", "ollama_url",
-                "ask_before_reading", "next_key"):
+                "ask_before_reading", "read_chat_aloud", "next_key"):
         values[key] = value(key)
     values["next_key"] = hotkeys.tidy(values["next_key"])
     return values
@@ -243,6 +245,7 @@ class OptimizerService:
         self.logger = get_logger("Logic")
         self.registry = ProcessRegistry()
         self.affinity_provider = app.cpu_stability.affinity
+        self.game_power = GamePowerPlan(app.cpu_stability, self.logger)
         self._thread = None
         self._stop_event = threading.Event()
         self._lock = threading.Lock()
@@ -348,11 +351,13 @@ class OptimizerService:
             optimize_processes(
                 stop_event, 5.0, log_callback=lambda m: self.logger.info(f"[OPT] {m}"),
                 affinity_provider=self.affinity_provider, registry=self.registry,
+                on_scan=self.game_power.update,
             )
         except Exception as error:
             failed = True
             self.logger.error(f"Optimizer error: {error}")
         finally:
+            self.game_power.stop(resume=not self.app.shutdown_event.is_set())
             current = threading.current_thread()
             with self._lock:
                 is_current = self._thread is current

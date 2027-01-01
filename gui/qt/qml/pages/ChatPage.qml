@@ -104,6 +104,23 @@ Item {
                     width: parent.width
                     RowLayout {
                         width: parent.width
+                        SectionHeading { Layout.fillWidth: true; title: "Read chat aloud"; subtitle: "Switch off to only read the chat on the screen yourself. The bot goes on collecting messages." }
+                        AppSwitch { objectName: "readAloudSwitch"; checked: page.s.read_chat_aloud !== "False"
+                                    onToggled: page.chat.set("read_chat_aloud", checked) }
+                    }
+                    RowLayout {
+                        width: parent.width
+                        visible: page.s.read_chat_aloud === "False" && !Backend.chatOverlay.state.enabled
+                        spacing: 8
+                        Note { Layout.fillWidth: true; text: Ui.tr("The chat is not shown anywhere yet.") }
+                        AppButton { implicitWidth: 230; label: "Show chat on the game screen"; onClicked: Backend.chatOverlay.setEnabled(true) }
+                    }
+                }
+
+                Card {
+                    width: parent.width
+                    RowLayout {
+                        width: parent.width
                         SectionHeading { Layout.fillWidth: true; title: "Voice & Provider"; subtitle: "Provider-specific fields appear only when that provider is selected." }
                         AppComboBox {
                             implicitWidth: 150
@@ -140,7 +157,7 @@ Item {
                 Card {
                     width: parent.width
                     SectionHeading { title: "Ask Before Reading"; subtitle: "A sound tells you that someone wrote. The message is read when you press the key." }
-                    AppCheckBox { label: "Wait for my key before each message"; checked: page.s.ask_before_reading === "True"
+                    AppCheckBox { label: "Wait for my key before each message"; enabled: page.s.read_chat_aloud !== "False"; checked: page.s.ask_before_reading === "True"
                                   onToggled: page.chat.set("ask_before_reading", checked) }
                     ColumnLayout {
                         width: parent.width

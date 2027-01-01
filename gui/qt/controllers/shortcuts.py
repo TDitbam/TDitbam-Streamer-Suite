@@ -25,6 +25,7 @@ ACTION_LABELS = {
     "sound_toggle": "Phone Sound: start / stop",
     "camera_toggle": "Phone Webcam: start / stop",
     "chat_toggle": "Start / stop Bot Live Chat",
+    "chat_voice_toggle": "Read chat aloud on / off",
     "chat_next": "Bot Live Chat: read the next message",
     "chat_overlay": "Chat on game screen: show / hide",
     "chat_mic_toggle": "Chat voice into the microphone on / off",
@@ -46,7 +47,8 @@ KEY_SECTION = "action_keys"  # config.ini: action -> keys chosen on "Keys for ev
 # first action of each group -> heading
 KEY_GROUPS = {"chat_toggle": "Bot Live Chat and voice", "mic_toggle": "Phone", "optimizer_toggle": "Computer and program",
               "system_tts_toggle": "System TTS"}
-KEY_ORDER = ("chat_toggle", "chat_next", "chat_overlay", "chat_mic_toggle", "voice_stop", "mic_clean_toggle", "reminder_ack",
+KEY_ORDER = ("chat_toggle", "chat_voice_toggle", "chat_next", "chat_overlay", "chat_mic_toggle", "voice_stop", "mic_clean_toggle",
+             "reminder_ack",
              "mic_toggle", "mic_usb", "mic_wifi", "mic_stop", "share_toggle", "sound_toggle", "camera_toggle",
              "optimizer_toggle", "cleanup_junk", "cleanup_ram", "app_show", "calculator_show",
              *(name for name in shortcuts.ACTIONS if name.startswith("system_tts_")))
@@ -149,6 +151,7 @@ class ShortcutsController(StateObject):
         chat = self.app.controllers.get("chat")
         if chat is not None:
             actions["chat_next"] = chat.playNext
+            actions["chat_voice_toggle"] = chat.toggleReadingByKey
             actions["chat_mic_toggle"] = chat.toggleMicByKey
         clean = self.app.controllers.get("miccleaner")
         if clean is not None:

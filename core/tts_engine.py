@@ -74,6 +74,8 @@ class ChatTTSEngine:
         self.profanity_list = []
         self._load_profanity_list()
 
+        # False: messages only go to on_chat (the screen), nothing is spoken.
+        self.read_aloud = True
         # Ask first: ring, then keep the message until approve_next().
         self.ask_before_reading = False
         self._approved = threading.Event()
@@ -360,6 +362,8 @@ class ChatTTSEngine:
                 except queue.Empty:
                     continue
 
+                if not self.read_aloud:
+                    continue
                 prepared_message = self._prepare_message(data)
                 if not prepared_message:
                     continue
@@ -409,7 +413,7 @@ class ChatTTSEngine:
         rang_at, seen = None, 0
         self._awaiting = True
         try:
-            while self.ask_before_reading and self._session_is_active(session_id, stop_event):
+            while self.ask_before_reading and self.read_aloud and self._session_is_active(session_id, stop_event):
                 if self._approved.is_set():
                     return
                 now, behind = time.monotonic(), audio_queue.qsize()
@@ -445,7 +449,7 @@ class ChatTTSEngine:
 
                 if os.path.exists(path):
                     try:
-                        if self.ask_before_reading:
+                        if self.ask_before_reading and self.read_aloud:
                             self._wait_for_approval(session_id, stop_event, audio_queue)
                         # Time spent waiting for the next clip already counts as silence.
                         if previous_finished_at is not None and audio_queue.empty():
@@ -461,10 +465,12 @@ class ChatTTSEngine:
                         # music channel. This also makes stop() wait until the
                         # previous player has fully released it.
                         with self._mixer_lock:
-                            if not self._session_is_active(session_id, stop_event):
+                            # Switching reading off also silences the message being read.
+                            speaking = lambda: self.read_aloud and self._session_is_active(session_id, stop_event)
+                            if not speaking():
                                 continue
                             logger.info(f"Playing: {path}")
-                            self._play_chat_clip(path, lambda: self._session_is_active(session_id, stop_event),
+                            self._play_chat_clip(path, speaking,
                                                  stop_event)
                         previous_finished_at = time.monotonic()
                         previous_char_count = char_count
@@ -669,6 +675,7 @@ class ChatTTSEngine:
             self.tts_to_mic = str(config_dict.get("tts_to_mic")) == "True"
             self.tts_mic_monitor = str(config_dict.get("tts_mic_monitor", "True")) == "True"
             self.ask_before_reading = str(config_dict.get("ask_before_reading")) == "True"
+            self.read_aloud = str(config_dict.get("read_chat_aloud", "True")) == "True"
 
             logger.info(f"Starting Engine Session {current_sid}...")
             logger.info(f"Config: Voice={self.voice}, AutoTranslate={self.auto_translate}, Profanity={self.profanity_enabled}")
@@ -799,6 +806,8 @@ class ChatTTSEngine:
                 self.tts_mic_monitor = str(config_dict["tts_mic_monitor"]) == "True"
             if "ask_before_reading" in config_dict:
                 self.ask_before_reading = str(config_dict["ask_before_reading"]) == "True"
+            if "read_chat_aloud" in config_dict:
+                self.read_aloud = str(config_dict["read_chat_aloud"]) == "True"
             logger.info("Engine configuration updated in real-time.")
         except Exception as e:
             logger.error(f"Failed to update config in real-time: {e}")

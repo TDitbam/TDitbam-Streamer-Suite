@@ -41,6 +41,7 @@ class OptimizerController(StateObject):
         self.values = {
             "exclude_core_0": settings.getboolean("exclude_core_0", fallback=True),
             "disable_smt": settings.getboolean("disable_smt", fallback=False),
+            "game_power_plan": settings.getboolean("game_power_plan", fallback=False),
         }
         self._running_names = []
         self._process_query = ""
@@ -125,6 +126,7 @@ class OptimizerController(StateObject):
         values = {
             "exclude_core_0": str(self.values["exclude_core_0"]).lower(),
             "disable_smt": str(self.values["disable_smt"]).lower(),
+            "game_power_plan": str(self.values["game_power_plan"]).lower(),
         }
         self.app.opt_config = update_opt_config(lambda latest: latest["Settings"].update(values))
         self.dashboard.update_topology()
@@ -302,6 +304,7 @@ class OptimizerController(StateObject):
             self.values.update(
                 exclude_core_0=settings.getboolean("exclude_core_0", fallback=True),
                 disable_smt=settings.getboolean("disable_smt", fallback=False),
+                game_power_plan=settings.getboolean("game_power_plan", fallback=False),
             )
             # This also removes the Windows tasks of the old profile.
             self.app.controllers["shutdowntimer"].config_reset()

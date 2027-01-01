@@ -9,7 +9,7 @@ from ..policy.models import CorePool
 from ..policy.engine import PolicyEngine
 
 def optimize_processes(stop_event, default_interval, log_callback=None,
-                       affinity_provider=None, registry=None):
+                       affinity_provider=None, registry=None, on_scan=None):
     # Initialize v3 Engine Components
     cache = ProcessStateCache()
     registry = registry if registry is not None else ProcessRegistry()
@@ -50,6 +50,9 @@ def optimize_processes(stop_event, default_interval, log_callback=None,
             else:
                 enforcer.core_pool = core_pool
             last_exclude, last_disable_smt = exclude_core_0, disable_smt
+
+        if on_scan:
+            on_scan(config)
 
         # Policy Brain
         policy_engine = PolicyEngine(dict(get_targets(config)), list(get_paths(config)))

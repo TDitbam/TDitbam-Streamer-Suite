@@ -20,7 +20,7 @@ KINDS = ("url", "program", "command", "action")
 # from the Dashboard and the Shortcuts page, not from ``--shortcut`` in cmd.
 ACTIONS = (
     "mic_usb", "mic_wifi", "mic_stop", "mic_toggle", "share_toggle", "sound_toggle", "camera_toggle",
-    "chat_toggle", "chat_next", "chat_overlay", "chat_mic_toggle", "voice_stop", "mic_clean_toggle",
+    "chat_toggle", "chat_voice_toggle", "chat_next", "chat_overlay", "chat_mic_toggle", "voice_stop", "mic_clean_toggle",
     "reminder_ack",
     "optimizer_toggle", "cleanup_junk", "cleanup_ram", "app_show", "calculator_show", "system_tts_toggle",
     "system_tts_mute",

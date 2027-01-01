@@ -20,6 +20,7 @@ DEFAULT_SETTINGS = {
     "interval": "5",
     "exclude_core_0": "false",
     "disable_smt": "false",
+    "game_power_plan": "false",
     "cleanup_schedule": "",
     "auto_shutdown": "false",
     "shutdown_time": "23:59",

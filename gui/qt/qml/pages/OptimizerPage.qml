@@ -26,6 +26,16 @@ Item {
                 AppSwitch { label: "Disable SMT"; checked: !!page.s.disable_smt; onToggled: page.opt.setAndSave("disable_smt", checked) }
                 AppButton { kind: "danger"; label: "RESET CONFIG"; onClicked: page.opt.resetConfig() }
             }
+            RowLayout {
+                width: parent.width
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    Text { Layout.fillWidth: true; text: Ui.tr("High performance while a game runs"); color: Theme.text; font.pixelSize: Theme.bodySize; wrapMode: Text.WordWrap }
+                    Text { Layout.fillWidth: true; text: Ui.tr("While the Optimizer runs, a game switches the Windows power plan to High performance. Closing the game or stopping the Optimizer switches to Balanced."); color: Theme.muted; font.pixelSize: Theme.smallSize; wrapMode: Text.WordWrap }
+                }
+                AppSwitch { objectName: "gamePowerSwitch"; checked: !!page.s.game_power_plan; onToggled: page.opt.setAndSave("game_power_plan", checked) }
+            }
         }
 
         Rectangle {

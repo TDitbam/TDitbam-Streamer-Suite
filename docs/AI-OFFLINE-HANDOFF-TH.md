@@ -61,6 +61,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | บอทอ่านแชท | 252–376 | `core/tts_engine.py`, `core/collectors/`, `gui/qt/services.py`, `gui/qt/controllers/chat.py`, `gui/qt/qml/pages/ChatPage.qml` | `test_ask_before_reading`, `test_tts_to_mic`, `test_edge_pause` |
 | แชทบนจอเกม | 353–376 | `gui/qt/controllers/chat_overlay.py`, `gui/qt/qml/ChatOverlay.qml`, `core/chat_feed.py` | `test_chat_overlay` |
 | ตัดเสียงรบกวนไมค์ (ใหม่) | ยังไม่มีในเอกสารเต็ม | `core/mic_cleaner.py`, `core/mic_cleaner_process.py`, `gui/qt/controllers/mic_cleaner.py`, `gui/qt/qml/pages/VoiceMicPage.qml` | `test_mic_cleaner` |
+| แผนพลังงานตามเกม (ใหม่) | ยังไม่มีในเอกสารเต็ม | `optimizer/optimizer_core/game_power.py`, `gui/qt/services.py`, `gui/qt/qml/pages/OptimizerPage.qml` | `test_game_power` |
+| ปิดการอ่านแชทออกเสียง (ใหม่) | ยังไม่มีในเอกสารเต็ม | `core/tts_engine.py` (`read_aloud`), `gui/qt/controllers/chat.py`, `gui/qt/qml/pages/ChatPage.qml` | `test_ask_before_reading` |
 | เสียงเข้าไมค์ / System TTS | 377–434 | `core/cable_output.py`, `core/system_tts.py`, `core/mobile_mic/voice_alerts.py`, `gui/qt/controllers/system_tts.py` | `test_tts_to_mic`, `test_system_alerts` |
 | มือถือเป็นไมค์ USB/Wi-Fi | 435–524 | `core/mobile_mic/`, `gui/qt/controllers/mobile_mic.py` | `test_mobile_mic` |
 | แชร์จอ / เสียงมือถือ | 535–554 | `core/mobile_mic/screen_share.py`, `gui/qt/controllers/screen_share.py` | `test_mobile_mic`, `test_detached` |
@@ -114,10 +116,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | --- | --- |
 | โค้ด 3.15.1 | อยู่บน `main` ที่ GitHub เทสต์ผ่าน 557 ข้อ สร้างตัวติดตั้งและติดตั้งในเครื่องเจ้าของแล้ว (2 มกราคม 2027) |
 | ตัดเสียงรบกวนไมค์ | อยู่บน `main` และในตัวที่ติดตั้งแล้ว ไฟล์ครบ 1,067 ไฟล์ |
+| แผนพลังงานตามเกม และปิดการอ่านแชทออกเสียง | อยู่บน `main` เทสต์ผ่าน 573 ข้อ |
 | GitHub Release | ล่าสุด 3.15.0 **3.15.1 ยังไม่ได้ออก** ต้องรอเจ้าของสั่ง |
 
 **ยังไม่ได้ทดสอบ**
 
+- สลับแผนพลังงานจริงตอนเปิดและปิดเกม, ปิดการอ่านแชทกับไลฟ์จริง
 - ตัดเสียงรบกวนไมค์กับไมค์จริงผ่านโปรแกรม, เพลงข้างบ้านจริง
 - คลิกเครื่องคิดเลขและปุ่มแชทเข้าไมค์ในโปรแกรมที่ติดตั้งจริง และฟังเสียงที่ปลายทางไมค์
 - แชทบนจอทับเกมจริงกับไลฟ์จริง และคีย์ลัดทุกระบบขณะอยู่ในเกม
@@ -146,6 +150,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 - ผล: คำสั่งที่รันและผลจริง
 - ค้าง: อะไรยังไม่เสร็จหรือยังไม่ได้ทดสอบ (ไม่มีให้เขียนว่า ไม่มี)
 ```
+
+### 2027-01-02 | 3.15.1 | แผนพลังงานตามเกม และปิดการอ่านแชทออกเสียง
+- ขอ: เปิดเกมเป็น High performance กดหยุดตัวปรับแต่งระบบเป็น Balanced และให้บอทไม่ออกเสียงสำหรับคนที่อ่านบนหน้าจอเอง
+- ทำ: `GamePowerPlan` ใน `game_power.py` (ค่า `game_power_plan` ใน optimizer_config.ini), `StabilityEngine.switch_plan` และ `resume_startup`, ค่า `read_chat_aloud`, คีย์ลัด `chat_voice_toggle`
+- เหตุผล: เปลี่ยนแผนเฉพาะตอนเกมเปิด ปิด หรือกดหยุด จึงไม่ทับแผนที่ผู้ใช้เลือกเองระหว่างเล่น ปิดเกมเป็น Balanced ด้วยเพื่อให้เพดาน CPU กลับมา
+- ผล: `tools/dev.ps1 test` ผ่าน 573 ข้อ ตัวค้นหาเจอเกมที่เปิดอยู่จริงใน 8 ms
+- ค้าง: ดูข้อ 6
 
 ### 2027-01-02 | 3.15.1 | all in one: ตัวติดตั้งที่มีระบบตัดเสียง (`62e4b46`)
 - ขอ: push เทสต์ build ติดตั้ง และทดสอบ รวมเอกสาร ยังไม่ออก Release

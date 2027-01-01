@@ -191,6 +191,23 @@ class StabilityEngine:
                 return self.apply(Profile.from_saved(entry["profile"]), entry["hardware"], entry["plan"])
         return None
 
+    def switch_plan(self, plan):
+        """Make ``plan`` the active one; Live Trim of another plan rests. True if it changed."""
+        with self.lock:
+            if self.backend.active_plan() == plan:
+                return False
+            self.backend.activate(plan)
+            if self._trim and self._trim[0] != plan:
+                self._stop_trim("Live trim paused: power plan for the game")
+            return True
+
+    def resume_startup(self):
+        """Apply the startup profile again after ``switch_plan`` came back to its plan."""
+        with self.lock:
+            entry = self.load(self.state_path).get("startup")
+            if entry and not self.trim_active and entry["plan"] == self.backend.active_plan():
+                self.apply_startup()
+
     def _read(self, plan, keys):
         return {setting: self.backend.read(plan, setting) for setting in keys}
 

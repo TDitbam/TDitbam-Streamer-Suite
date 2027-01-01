@@ -14,12 +14,12 @@ from ..services import CHAT_DEFAULTS, REALTIME_KEYS
 LIVE_KEYS = {
     "auto_translate", "profanity_enabled", "voice", "voice_provider", "gtts_language",
     "tts_to_mic", "tts_mic_monitor", "translate_provider", "ollama_model", "ollama_url",
-    "ask_before_reading",
+    "ask_before_reading", "read_chat_aloud",
 }
 # Voice to Mic page switches and "ask before reading": saved as soon as they change.
-INSTANT_KEYS = {"tts_to_mic", "tts_mic_monitor", "ask_before_reading"}
+INSTANT_KEYS = {"tts_to_mic", "tts_mic_monitor", "ask_before_reading", "read_chat_aloud"}
 BOOL_KEYS = {"yt_enabled", "tw_enabled", "tk_enabled", "auto_translate", "profanity_enabled",
-             "tts_to_mic", "tts_mic_monitor", "ask_before_reading"}
+             "tts_to_mic", "tts_mic_monitor", "ask_before_reading", "read_chat_aloud"}
 
 CHOICES = {
     "providers": ["edge", "gtts"],
@@ -59,7 +59,8 @@ class ChatController(StateObject):
 
     def sync_asking(self):
         """Take the key from other programs only while there is something to allow."""
-        asking = self.service.values["ask_before_reading"] == "True"
+        values = self.service.values
+        asking = values["ask_before_reading"] == values["read_chat_aloud"] == "True"
         active = asking and self.service.running
         keys = self.app.controllers.get("shortcuts")
         if keys is not None:
@@ -121,6 +122,12 @@ class ChatController(StateObject):
         on = self.service.values["tts_to_mic"] == "True"
         self.app.notify_windows("Bot Live Chat", self.app.tr(
             "Chat voice now goes into the microphone" if on else "Chat voice no longer goes into the microphone"))
+
+    def toggleReadingByKey(self):
+        """Shortcut: read the chat aloud, or only show it on the screen."""
+        on = self.service.values["read_chat_aloud"] != "True"
+        self.set("read_chat_aloud", on)
+        self.app.notify_windows("Bot Live Chat", self.app.tr("Chat is read aloud" if on else "Chat is no longer read aloud"))
 
     # ----- offline translation (Ollama) -----
 
@@ -220,7 +227,7 @@ class ChatController(StateObject):
             self.service.save_keys([key])
         if key in LIVE_KEYS:
             self.service.apply_realtime_config()
-        if key == "ask_before_reading":
+        if key in ("ask_before_reading", "read_chat_aloud"):
             self.sync_asking()
 
     @Slot()
