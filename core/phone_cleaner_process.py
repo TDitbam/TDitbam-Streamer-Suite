@@ -1,6 +1,6 @@
 """Phone microphone -> Hush noise filter -> CABLE Input, as a program of its own.
 
-Arguments: adb.exe, phone serial, scrcpy-server file, its version, audio source, buffer in ms.
+Arguments: adb.exe, phone serial, scrcpy-server file, its version, audio source, buffer in ms, options file.
 
 Takes the place of scrcpy.exe while the noise filter of the phone microphone is on:
 the same scrcpy server runs on the phone, but its sound comes here instead of going
@@ -19,7 +19,7 @@ import time
 
 # This Python does not look in the folder of the script by itself.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mic_cleaner_process import BLOCK, BOOST, RATE, Fifo, Problem, add_packages, find_device  # noqa: E402
+from mic_cleaner_process import BLOCK, RATE, Fifo, Problem, Voice, add_packages, find_device  # noqa: E402
 
 PHONE_RATE, CHANNELS = 48000, 2  # what scrcpy sends: 16-bit samples
 STEP = PHONE_RATE // RATE
@@ -146,18 +146,15 @@ def stay_while_read(phone):
             os._exit(1)
 
 
-def run(phone, buffer_ms, extra=()):
+def run(phone, buffer_ms, options="", extra=()):
     import numpy as np
     import sounddevice as sd
-    from deepfilternet_rs import Hush
 
     target = find_device(list(sd.query_devices()), sd.query_hostapis(), "output",
                          lambda name: name.startswith("cable input"))
     if target is None:
         raise Problem("CABLE Input was not found", "install VB-CABLE")
-    model = Hush(compensate_delay=False)
-    if (model.sample_rate, model.frame_length) != (RATE, BLOCK):
-        raise Problem("unexpected noise filter model")
+    voice = Voice(np, options)
     buffer_ms = max(MIN_BUFFER_MS, buffer_ms)
     fifo, convert = Fifo(np, buffer_ms * RATE // 1000), ToFilterRate(np)
 
@@ -174,9 +171,9 @@ def run(phone, buffer_ms, extra=()):
         say(f"Noise filter is on: phone -> Hush -> CABLE Input, buffer {buffer_ms} ms")
         while True:
             while len(waiting) >= PHONE_BLOCK:
-                clean = model.process_chunk(convert(bytes(waiting[:PHONE_BLOCK])))
+                clean = voice(convert(bytes(waiting[:PHONE_BLOCK])))
                 del waiting[:PHONE_BLOCK]
-                fifo.push(np.clip(clean * BOOST, -1.0, 1.0).astype(np.float32))
+                fifo.push(clean)
             data = phone.read()
             if not data:
                 raise Problem("the phone stopped sending sound")
@@ -184,12 +181,12 @@ def run(phone, buffer_ms, extra=()):
 
 
 def main(argv):
-    adb, serial, server, version, source, buffer_ms = argv
+    adb, serial, server, version, source, buffer_ms, *options = argv
     add_packages(os.path.dirname(os.path.dirname(os.path.abspath(sys.executable))))
     phone = Phone(adb, serial, server, version, source)
     threading.Thread(target=stay_while_read, args=(phone,), daemon=True).start()
     try:
-        run(phone, int(buffer_ms))
+        run(phone, int(buffer_ms), *options)
     except Problem as problem:
         say(f"ERROR: {problem}")
     except Exception as error:  # the app shows it and tries again

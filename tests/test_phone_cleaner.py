@@ -9,6 +9,7 @@ from unittest import mock
 
 from core import mic_cleaner
 from core.mobile_mic import controller_stream
+from core.mobile_mic import settings as controller_settings
 from tests import test_mobile_mic as phone_tests
 
 PYTHON = mic_cleaner.find_python()
@@ -26,7 +27,8 @@ class CommandTests(unittest.TestCase):
                 mock.patch.object(mic_cleaner.os.path, "isfile", return_value=True):
             args = ask()
             self.assertEqual(args[0], "python.exe")
-            self.assertEqual(args[5:], ["adb.exe", "USB123", os.path.join(folder, "scrcpy-server"), "5.0.1", "mic", "10"])
+            self.assertEqual(args[5:], ["adb.exe", "USB123", os.path.join(folder, "scrcpy-server"), "5.0.1", "mic", "10",
+                                        mic_cleaner.options_path("phone")])
             for missing in ("adb", "serial", "version"):
                 self.assertEqual(ask(**{missing: ""}), [], missing)
         with mock.patch.object(mic_cleaner, "find_python", return_value="python.exe"):
@@ -52,6 +54,24 @@ class PhoneMicTests(phone_tests.ControllerTestBase):
         self.assertEqual((snap["noise_filter"], snap["output_route"]), ("on", "CABLE Input"))
         self.run_cmd("route_output", "{id}", "Speakers")
         self.assertEqual(self.routes, [], "the filter chooses CABLE Input itself")
+
+    def options(self):
+        with open(mic_cleaner.options_path("phone"), encoding="utf-8") as file:
+            return json.load(file)
+
+    def test_strength_and_boost_need_no_restart(self):
+        self.start(noise_strength="medium", mic_boost=200)
+        self.assertEqual(self.options(), {"strength": "medium", "boost": 200})
+        self.c.update_settings(replace(self.c.settings, mic_boost=350))
+        self.c.apply_filter_options()
+        self.assertEqual(self.options(), {"strength": "medium", "boost": 350})
+        self.assertEqual(len(self.processes), 1)
+        self.assertTrue(self.c._commands.empty())
+
+    def test_unusable_options_are_the_usual_ones(self):
+        settings = replace(controller_settings.DEFAULTS,
+                           noise_strength="loudest", mic_boost=-5).normalized()
+        self.assertEqual((settings.noise_strength, settings.mic_boost), ("full", 100))
 
     def test_switch_off_restarts_plain_scrcpy(self):
         self.start()

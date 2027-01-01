@@ -4,11 +4,13 @@ from PySide6.QtCore import QTimer, Slot
 
 from core import cable_output
 from core.app_logger import get_logger
-from core.mic_cleaner import MicCleaner, find_python, microphones
+from core.mic_cleaner import MicCleaner, find_python, microphones, write_options
+from core.mic_cleaner_process import tidy_options
 
 from ..base import StateObject, as_bool
 
 ON_KEY, DEVICE_KEY = "mic_clean", "mic_clean_device"  # config.ini [settings]
+STRENGTH_KEY, BOOST_KEY = "mic_clean_strength", "mic_boost"
 RETRY_MS = 5000
 PROBLEMS = {
     "mic_missing": "This microphone is not connected:",
@@ -24,7 +26,7 @@ PROBLEMS = {
 
 class MicCleanerController(StateObject):
     """State: ``on`` (the switch), ``status`` off/starting/running/problem, ``problem``,
-    ``mic``, ``mics``, ``level_in`` and ``level_out`` (0-1), ``latency_ms``."""
+    ``mic``, ``mics``, ``strength``, ``boost`` (percent), ``level_in`` and ``level_out`` (0-1), ``latency_ms``."""
 
     def __init__(self, app, cleaner=None):
         super().__init__(app)
@@ -36,6 +38,9 @@ class MicCleanerController(StateObject):
         self._retry.setInterval(RETRY_MS)
         self._retry.timeout.connect(self._start)
         self._logged = ""
+        strength, boost = tidy_options(app.config.get("settings", STRENGTH_KEY, fallback="full"),
+                                       app.config.get("settings", BOOST_KEY, fallback=100))
+        self.update_state(strength=strength, boost=boost)
         self.update_state(on=app.config.getboolean("settings", ON_KEY, fallback=False), status="off", problem="",
                           mic=app.config.get("settings", DEVICE_KEY, fallback=""), mics=[],
                           level_in=0.0, level_out=0.0, latency_ms=0)
@@ -100,6 +105,29 @@ class MicCleanerController(StateObject):
         if self.get("on"):
             self._start()
 
+    @Slot(str)
+    def setStrength(self, strength):
+        self._set_options(strength, self.get("boost"))
+
+    @Slot(float)
+    def setBoost(self, percent):
+        self._set_options(self.get("strength"), percent)
+
+    def _set_options(self, strength, boost):
+        strength, boost = tidy_options(strength, boost)
+        for name, key, value in (("strength", STRENGTH_KEY, strength), ("boost", BOOST_KEY, boost)):
+            if value != self.get(name):
+                self.update_state({name: value})
+                self._save(key, value)
+        self._write_options()
+
+    def _write_options(self):
+        """A running filter follows within half a second."""
+        try:
+            write_options("pc", self.get("strength"), self.get("boost"))
+        except OSError as error:
+            self.logger.warning(f"Could not save the noise filter options: {error}")
+
     def toggleByKey(self):
         """Shortcut: the window may be hidden, so say the result."""
         self.setOn(not self.get("on"))
@@ -119,6 +147,7 @@ class MicCleanerController(StateObject):
         if cable_output.find_cable() is None:
             return self._failed("cable_missing")
         self.update_state(status="starting", problem="", level_in=0.0, level_out=0.0)
+        self._write_options()
         try:
             self._cleaner.start(mic)
         except OSError as error:

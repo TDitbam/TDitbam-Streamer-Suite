@@ -59,6 +59,7 @@ class StreamProcessMixin:
         """Command with the noise filter, or [] to start scrcpy itself."""
         args = []
         if self.settings.noise_filter:
+            self.apply_filter_options()
             args = phone_command(self._state["adb_path"], serial, self._state["scrcpy_path"],
                                  self.capabilities.version_text if self.capabilities else "",
                                  audio.audio_source, audio.audio_buffer)

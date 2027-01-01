@@ -5,6 +5,8 @@ import os
 import subprocess
 import threading
 
+from .app_logger import get_app_dir
+from .mic_cleaner_process import tidy_options
 from .mobile_mic.dependencies import bundled_tool_dirs
 
 CREATE_NO_WINDOW = 0x08000000
@@ -25,12 +27,25 @@ def find_python():
     return ""
 
 
+def options_path(which):
+    """File with the strength and volume of the ``pc`` or ``phone`` microphone; its filter follows it."""
+    return os.path.join(get_app_dir(), f"noise_filter_{which}.json")
+
+
+def write_options(which, strength, boost):
+    """Raises OSError."""
+    strength, boost = tidy_options(strength, boost)
+    with open(options_path(which), "w", encoding="utf-8") as file:
+        json.dump({"strength": strength, "boost": boost}, file)
+
+
 def phone_command(adb, serial, scrcpy, version, source, buffer_ms):
     """What to start instead of scrcpy to clean the phone microphone, or [] when a part is missing."""
     python, server = find_python(), os.path.join(os.path.dirname(scrcpy or ""), "scrcpy-server")
     if not (python and adb and serial and version and os.path.isfile(server)):
         return []
-    return [python, "-B", "-X", "utf8", PHONE_SCRIPT, adb, serial, server, version, source, str(buffer_ms)]
+    return [python, "-B", "-X", "utf8", PHONE_SCRIPT, adb, serial, server, version, source, str(buffer_ms),
+            options_path("phone")]
 
 
 def pick_microphones(names):
@@ -68,7 +83,7 @@ class MicCleaner:
         python = find_python()
         if not python:
             raise FileNotFoundError("third_party\\denoise\\python\\python.exe")
-        process = self._popen([python, "-B", "-X", "utf8", SCRIPT, mic], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        process = self._popen([python, "-B", "-X", "utf8", SCRIPT, mic, options_path("pc")], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, creationflags=CREATE_NO_WINDOW)
         self._process = process
         threading.Thread(target=self._read, args=(process,), name="mic-cleaner", daemon=True).start()

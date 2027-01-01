@@ -1330,4 +1330,11 @@ THAI.update({
     'Phone microphone noise filter is on': 'เปิดการตัดเสียงรบกวนไมค์มือถือแล้ว',
     'Phone microphone noise filter is off': 'ปิดการตัดเสียงรบกวนไมค์มือถือแล้ว',
     'The phone did not send any sound.': 'มือถือไม่ส่งเสียงมา',
+    'Noise removal strength': 'ความแรงของการตัดเสียง',
+    'Full: removes the most': 'เต็มที่: ตัดมากที่สุด',
+    'Medium': 'กลาง',
+    'Light: keeps some of the room': 'เบา: ยังได้ยินเสียงรอบตัวบ้าง',
+    'None: only the volume boost': 'ไม่ตัด: เร่งเสียงอย่างเดียว',
+    'Microphone volume boost': 'เร่งเสียงไมค์',
+    'Both work while the switch above is on, and change at once. Very loud sound is held back so it does not crackle. A high boost also makes leftover noise louder.': 'สองค่านี้ใช้ตอนเปิดสวิตช์ด้านบน เปลี่ยนแล้วมีผลทันที เสียงที่ดังเกินจะถูกกดไว้ไม่ให้แตก ถ้าเร่งมาก เสียงรบกวนที่เหลือจะดังขึ้นด้วย',
 })

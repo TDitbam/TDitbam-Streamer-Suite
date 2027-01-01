@@ -1,6 +1,6 @@
 """Microphone -> Hush noise filter -> CABLE Input, as a program of its own.
 
-Arguments: the name of the microphone, or --list for the names there are.
+Arguments: the name of the microphone and the options file, or --list for the names there are.
 
 Started by core/mic_cleaner.py with the Python 3.12 in third_party/denoise: the
 filter has no build for the Python of Streamer Suite. It writes one JSON object
@@ -19,6 +19,10 @@ RATE = 16000  # Hush works at 16 kHz; Windows converts for both devices
 BLOCK = 160  # 10 ms, one step of the model
 BOOST = 1.4  # Hush makes the voice about 3 dB quieter
 SILENT = 0.003
+# How much quieter the noise may become, in dB.
+STRENGTHS = {"none": 0, "light": 12, "medium": 24, "full": 100}
+BOOST_MIN, BOOST_MAX = 100, 500  # volume in percent
+LOUDEST = 0.9  # louder sound is turned down instead of crackling
 LOST_AFTER = 3.0  # seconds without sound data: the microphone is gone
 
 
@@ -28,6 +32,72 @@ class Problem(Exception):
     def __init__(self, code, detail=""):
         super().__init__(f"{code}: {detail}")
         self.code, self.detail = code, detail
+
+
+def tidy_options(strength, boost):
+    try:
+        boost = int(float(boost))
+    except (TypeError, ValueError, OverflowError):
+        boost = BOOST_MIN
+    return strength if strength in STRENGTHS else "full", max(BOOST_MIN, min(BOOST_MAX, boost))
+
+
+def read_options(path, otherwise=("full", BOOST_MIN)):
+    """(strength, boost) from the file the app writes. It may be half written: then ``otherwise``."""
+    try:
+        with open(path, encoding="utf-8") as file:
+            data = json.load(file)
+        return tidy_options(data["strength"], data["boost"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return otherwise
+
+
+class Voice:
+    """Noise filter, volume and limiter. Follows the options file while it runs."""
+
+    def __init__(self, np, path=""):
+        self._np, self._path = np, path
+        self._newest = read_options(path)
+        from deepfilternet_rs import Hush
+
+        self._model = Hush(compensate_delay=False)
+        if (self._model.sample_rate, self._model.frame_length) != (RATE, BLOCK):
+            raise Problem("failed", "unexpected model")
+        self._before = np.zeros(BLOCK, np.float32)
+        self._shares = self._wanted_shares()
+        self._held = 1.0  # what the limiter leaves of the volume
+        if path:
+            threading.Thread(target=self._watch, daemon=True).start()
+
+    def _wanted_shares(self):
+        """Volume of the clean and of the original sound. Together they are what Hush's own
+        ``atten_lim`` gives, which needs a new model and a gap in the sound for every change."""
+        strength, boost = self._newest
+        original = 10 ** (-STRENGTHS[strength] / 20)
+        volume = boost / 100 * (1.0 if strength == "none" else BOOST)
+        return (1 - original) * volume, original * volume
+
+    def _watch(self):
+        while True:
+            time.sleep(0.3)
+            self._newest = read_options(self._path, self._newest)
+
+    def __call__(self, block):
+        """10 ms in, 10 ms out. Only on the thread that made the model: it works on no other."""
+        np = self._np
+        clean, original = self._model.process_chunk(block), self._before  # the model is one block late
+        self._before = block
+        # Slide to changed options: a jump would click.
+        old, self._shares = self._shares, self._wanted_shares()
+        sound = sum(part * np.linspace(a, b, BLOCK, dtype=np.float32)
+                    for part, a, b in zip((clean, original), old, self._shares))
+        allowed = min(1.0, LOUDEST / max(float(np.abs(sound).max()), 1e-6))
+        before = self._held
+        self._held = allowed if allowed < before else min(allowed, before + 0.02)  # back within half a second
+        hold = np.full(len(sound), self._held, np.float32)
+        slide = min(len(sound), 16 if self._held < before else len(sound))  # down within 1 ms
+        hold[:slide] = np.linspace(before, self._held, slide)
+        return np.clip(sound * hold, -1.0, 1.0).astype(np.float32)
 
 
 class Fifo:
@@ -96,10 +166,9 @@ def list_inputs():
                                if device["max_input_channels"] and "WASAPI" in apis[device["hostapi"]]["name"]])
 
 
-def run(mic):
+def run(mic, options=""):
     import numpy as np
     import sounddevice as sd
-    from deepfilternet_rs import Hush
 
     devices, apis = list(sd.query_devices()), sd.query_hostapis()
     source = find_device(devices, apis, "input", lambda name: name == mic.lower())
@@ -109,9 +178,7 @@ def run(mic):
     if target is None:
         raise Problem("cable_missing")
 
-    model = Hush(compensate_delay=False)
-    if (model.sample_rate, model.frame_length) != (RATE, BLOCK):
-        raise Problem("failed", "unexpected model")
+    voice = Voice(np, options)
     incoming, fifo = queue.Queue(maxsize=50), Fifo(np)
 
     def heard(data, _frames, _when, _status):
@@ -141,7 +208,7 @@ def run(mic):
             except queue.Empty:
                 raise Problem("mic_lost", mic) from None
             started = time.perf_counter()
-            clean = np.clip(model.process_chunk(block) * BOOST, -1.0, 1.0).astype(np.float32)
+            clean = voice(block)
             fifo.push(clean)
             now = time.perf_counter()
             busy += now - started
@@ -169,7 +236,7 @@ def main(argv):
             list_inputs()
             return 0
         threading.Thread(target=leave_with_parent, daemon=True).start()
-        run(argv[0])
+        run(*argv[:2])
     except Problem as problem:
         say(event="error", code=problem.code, detail=problem.detail)
     except Exception as error:  # the app logs it and tries again

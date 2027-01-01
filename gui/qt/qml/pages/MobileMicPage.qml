@@ -324,6 +324,11 @@ Item {
                                 }
                                 AppSwitch { objectName: "phoneFilterSwitch"; checked: !!page.s.noise_filter; onToggled: page.mm.setNoiseFilter(checked) }
                             }
+                            FilterOptions {
+                                strength: page.s.noise_strength || "full"; boost: page.s.mic_boost || 100
+                                onStrengthPicked: function(key) { page.mm.setNoiseStrength(key) }
+                                onBoostPicked: function(percent) { page.mm.setMicBoost(percent) }
+                            }
                             Note { visible: page.s.filter_running === "on"; style: "success"; text: Ui.tr("The noise filter is working on the phone microphone.") }
                             Note { visible: page.s.filter_running === "missing"; style: "warning"; text: Ui.tr("The noise filter is not installed. Install Streamer Suite again.") }
                             Note { text: Ui.tr("While it is on, the codec, bitrate and output buffer are not used, and the buffer is at least 30 ms. Turn off the noise removal in Discord or OBS.") }

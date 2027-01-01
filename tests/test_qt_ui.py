@@ -5,6 +5,7 @@ hardware samplers and system commands are replaced by fakes.
 """
 
 import ast
+import gc
 import os
 import threading
 import time
@@ -25,11 +26,14 @@ def qt_app():
     from PySide6.QtWidgets import QApplication
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    gc.collect()  # see spin()
     return QApplication.instance() or QApplication([])
 
 
 def spin(predicate, timeout=3.0):
     """Process Qt events until ``predicate()`` is true or the timeout passes."""
+    # Controllers left by earlier tests must not be freed while Qt handles events: Qt crashes.
+    gc.collect()
     app = QApplication.instance()
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:

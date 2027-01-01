@@ -21,7 +21,7 @@ from .tray_menu import PAGE_TITLES
 QML_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "qml")
 MAX_RESULTS = 40
 LONGEST_NAME = 90  # longer texts explain something; they are no setting
-FORMS = {"ShortcutForm", "TimeList"}  # components with settings of their own
+FORMS = {"ShortcutForm", "TimeList", "FilterOptions"}  # components with settings of their own
 SHOWN = {"title", "label"}
 EXPLAINS = {"subtitle", "description"}
 NO_SETTING = {"hint", "kind", "style", "placeholderText"}

@@ -6,6 +6,7 @@ never be written to disk.
 
 from dataclasses import asdict, dataclass, fields, replace
 
+from ..mic_cleaner_process import tidy_options
 from .scrcpy import (
     AUDIO_CODECS, AUDIO_SOURCES, BITRATE_DEFAULT_KBPS, BUFFER_DEFAULT_MS, CONNECTION_MODES,
     OUTPUT_BUFFER_DEFAULT_MS, AudioSettings, clamp_bitrate, clamp_buffer, clamp_output_buffer,
@@ -44,6 +45,8 @@ class MobileMicSettings:
     wifi_failover: bool = False
     usb_audio_buffer: int = USB_BUFFER_DEFAULT_MS  # audio buffer while on USB
     noise_filter: bool = False  # Hush cleans the phone microphone on this PC
+    noise_strength: str = "full"  # STRENGTHS of mic_cleaner_process
+    mic_boost: int = 100  # volume in percent while the noise filter is on
     voice_alerts: bool = True  # spoken gTTS alerts for mobile events
     camera_id: str = ""
     camera_facing: str = "front"
@@ -141,8 +144,10 @@ class MobileMicSettings:
             attempts = int(self.reconnect_max_attempts)
         except (TypeError, ValueError):
             attempts = RECONNECT_DEFAULT
+        strength, boost = tidy_options(self.noise_strength, self.mic_boost)
         return replace(
             self,
+            noise_strength=strength, mic_boost=boost,
             reconnect_max_attempts=max(0, min(RECONNECT_MAX_LIMIT, attempts)),
             usb_audio_buffer=clamp_buffer(self.usb_audio_buffer),
             share_usb_video_buffer=clamp_video_buffer(self.share_usb_video_buffer),

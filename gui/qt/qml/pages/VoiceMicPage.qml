@@ -158,6 +158,11 @@ Item {
                         }
                         AppButton { implicitWidth: 100; kind: "neutral"; label: "Refresh"; onClicked: page.clean.refresh() }
                     }
+                    FilterOptions {
+                        strength: page.c.strength || "full"; boost: page.c.boost || 100
+                        onStrengthPicked: function(key) { page.clean.setStrength(key) }
+                        onBoostPicked: function(percent) { page.clean.setBoost(percent) }
+                    }
                     Note {
                         visible: page.c.status === "running"
                         style: "success"
@@ -180,6 +185,11 @@ Item {
                             Text { Layout.fillWidth: true; text: Ui.tr("A running microphone restarts at once: the sound stops for about 2 seconds."); color: Theme.muted; font.pixelSize: Theme.smallSize; wrapMode: Text.WordWrap }
                         }
                         AppSwitch { objectName: "phoneFilterSwitch"; checked: !!page.phone.state.noise_filter; onToggled: page.phone.setNoiseFilter(checked) }
+                    }
+                    FilterOptions {
+                        strength: page.phone.state.noise_strength || "full"; boost: page.phone.state.mic_boost || 100
+                        onStrengthPicked: function(key) { page.phone.setNoiseStrength(key) }
+                        onBoostPicked: function(percent) { page.phone.setMicBoost(percent) }
                     }
                     Note { visible: page.phone.state.filter_running === "on"; style: "success"; text: Ui.tr("The noise filter is working on the phone microphone.") }
                     Note { visible: page.phone.state.filter_running === "missing"; style: "warning"; text: Ui.tr("The noise filter is not installed. Install Streamer Suite again.") }

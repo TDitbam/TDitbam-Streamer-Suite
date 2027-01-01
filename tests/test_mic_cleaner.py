@@ -5,6 +5,7 @@ import io
 import json
 import os
 import subprocess
+import tempfile
 import threading
 import time
 import unittest
@@ -98,6 +99,46 @@ out = np.concatenate([model.process_chunk(noise[i:i + m.BLOCK]) for i in range(0
 print(json.dumps([float(noise[m.RATE:].std()), float(out[m.RATE:].std())]))
 """)
         self.assertLess(after, before / 10)  # at least 20 dB
+
+    def test_strength_boost_and_limiter(self):
+        """Also changes the options while the filter runs."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        light, full, quiet, loudest, step, live = self.python("path = %r" % os.path.join(folder.name, "options.json") + """
+import json, time, numpy as np
+def choose(strength, boost):
+    with open(path, "w") as file: json.dump({"strength": strength, "boost": boost}, file)
+def play(voice, sound):
+    return np.concatenate([voice(sound[i:i + m.BLOCK]) for i in range(0, len(sound), m.BLOCK)])
+noise = (np.random.default_rng(1).standard_normal(m.RATE * 2) * 0.03).astype(np.float32)
+tone = np.sin(2 * np.pi * 200 * np.arange(m.RATE) / m.RATE).astype(np.float32)
+result = []
+for strength in ("light", "full"):
+    choose(strength, 100)
+    result.append(float(play(m.Voice(np, path), noise)[m.RATE:].std() / noise.std()))
+choose("none", 300)
+voice = m.Voice(np, path)
+result.append(float(np.abs(play(voice, tone * 0.1)).max()))
+out = play(voice, np.concatenate((tone * 0.1, tone * 0.9)))[m.RATE + 2 * m.BLOCK:]  # the sound is one block late, the limiter needs 1 ms
+result += [float(np.abs(out).max()), float(np.abs(np.diff(out)).max())]
+choose("full", 100)
+time.sleep(1.5)
+result.append(float(play(voice, noise)[m.RATE:].std() / noise.std()))
+print(json.dumps(result))
+""")
+        self.assertTrue(0.15 < light < 0.5, light)  # 12 dB quieter, then the usual volume correction
+        self.assertLess(full, 0.1)
+        self.assertAlmostEqual(quiet, 0.3, delta=0.01)
+        self.assertLessEqual(loudest, 0.91)
+        self.assertLess(step, 0.1, "no clicks")
+        self.assertLess(live, 0.1, "the running filter follows the file")
+
+    def test_unusable_options_are_the_usual_ones(self):
+        from core import mic_cleaner_process as process
+
+        self.assertEqual(process.tidy_options("loudest", "x"), ("full", 100))
+        self.assertEqual(process.tidy_options("light", 9999), ("light", 500))
+        self.assertEqual(process.read_options("no such file", ("none", 200)), ("none", 200))
 
     def test_waiting_sound_stays_short_and_gaps_are_silent(self):
         result = self.python("""
@@ -209,6 +250,17 @@ class ControllerTests(unittest.TestCase):
         self.page.setMic("100% mic")  # % is special in config.ini
         self.assertEqual(self.cleaner.started, ["Desk mic", "100% mic"])
         self.assertEqual(self.make().get("mic"), "100% mic")
+
+    def test_strength_and_boost_need_no_restart(self):
+        self.page.setOn(True)
+        self.page.setStrength("light")
+        self.page.setBoost(260.0)
+        self.assertEqual(self.cleaner.started, ["Headset (USB)"])
+        with open(mic_cleaner.options_path("pc"), encoding="utf-8") as file:
+            self.assertEqual(json.load(file), {"strength": "light", "boost": 260})
+        again = self.make()
+        self.assertEqual((again.get("strength"), again.get("boost")), ("light", 260))
+        again.shutdown()
 
     def test_running_then_unplugged_then_again(self):
         self.page.setOn(True)

@@ -19,6 +19,7 @@ import time
 from collections import deque
 from dataclasses import replace
 
+from ..mic_cleaner import write_options
 from .adb import AdbClient, AdbError, classify_connect_error, is_wireless_serial, split_address
 from .audio_routing import route_process_output
 from .detached import popen_outside_tree
@@ -234,6 +235,13 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
             return False
         self.restart_mic()
         return True
+
+    def apply_filter_options(self):
+        """Strength and volume: a running noise filter follows within half a second."""
+        try:
+            write_options("phone", self.settings.noise_strength, self.settings.mic_boost)
+        except OSError as error:
+            self._log("warning", f"Could not save the noise filter options: {error}")
 
     def apply_noise_filter(self):
         """Use the changed switch now: a running microphone restarts."""
