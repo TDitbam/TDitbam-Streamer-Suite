@@ -133,6 +133,7 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
             "pid": None,
             "command": "",
             "output_route": "",
+            "noise_filter": "off",  # of the running microphone: off | on | missing
             "audio_sources": (),
             "audio_codecs": (),
             "can_unplug_usb": False,
@@ -233,6 +234,13 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
             return False
         self.restart_mic()
         return True
+
+    def apply_noise_filter(self):
+        """Use the changed switch now: a running microphone restarts."""
+        with self._lock:
+            running = self._process is not None
+        if running:
+            self.restart_mic()
 
     def reconnect(self):
         self._enqueue("reconnect")

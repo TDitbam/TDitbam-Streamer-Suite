@@ -390,6 +390,9 @@ class ConnectionCommandsMixin:
             self._log("warning", "Start the microphone first: Windows only lists scrcpy while it plays audio.")
             self._set(output_route="Start the microphone first")
             return
+        if self._state["noise_filter"] == "on":
+            self._log("info", "The noise filter already plays into CABLE Input")
+            return
         result = self._route(process.pid, endpoint_id)
         if result.ok:
             self._log("info", f"scrcpy output set to {label} ({result.detail})")

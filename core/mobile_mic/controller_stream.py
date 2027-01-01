@@ -7,6 +7,7 @@ import os
 import subprocess
 import threading
 from dataclasses import replace
+from ..mic_cleaner import phone_command
 from .adb import AdbError, is_wireless_serial
 from .process_utils import CREATE_NO_WINDOW
 from .scrcpy import build_command, display_command, hint_for_line
@@ -25,6 +26,7 @@ class StreamProcessMixin:
         if on_usb:
             audio = replace(audio, audio_buffer=settings.usb_audio_buffer)  # a cable needs almost no buffer
         args = build_command(self._state["scrcpy_path"], audio, self.capabilities, serial=device.get("serial"))
+        args = self._filter_command(audio, device.get("serial")) or args
         env = os.environ.copy()
         if self._state["adb_path"]:
             env["ADB"] = self._state["adb_path"]  # same adb as ours: no server restarts
@@ -52,6 +54,22 @@ class StreamProcessMixin:
         self._watchdog_misses = 0
         self._set(pid=getattr(process, "pid", None), scrcpy_status=f"Running (PID {getattr(process, 'pid', '?')})")
         threading.Thread(target=self._read_output, args=(process,), name="scrcpy-output", daemon=True).start()
+
+    def _filter_command(self, audio, serial):
+        """Command with the noise filter, or [] to start scrcpy itself."""
+        args = []
+        if self.settings.noise_filter:
+            args = phone_command(self._state["adb_path"], serial, self._state["scrcpy_path"],
+                                 self.capabilities.version_text if self.capabilities else "",
+                                 audio.audio_source, audio.audio_buffer)
+            if not args:
+                self._log("warning", "The noise filter is not installed: the phone microphone runs without it")
+        if args:
+            self._set(output_route="CABLE Input")
+        elif self._state["noise_filter"] == "on":
+            self._set(output_route="")  # Windows decides again where scrcpy plays
+        self._set(noise_filter="on" if args else "missing" if self.settings.noise_filter else "off")
+        return args
 
     def _read_output(self, process):
         """Read scrcpy's merged stdout/stderr off the worker thread."""

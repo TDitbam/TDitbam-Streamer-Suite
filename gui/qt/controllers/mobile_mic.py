@@ -158,7 +158,7 @@ class MobileMicPageController(StateObject):
             buffer=s.audio_buffer, buffer_min=BUFFER_MIN_MS, buffer_max=BUFFER_MAX_MS, buffer_step=BUFFER_STEP_MS,
             output_buffer_min=OUTPUT_BUFFER_MIN_MS, output_buffer_max=OUTPUT_BUFFER_MAX_MS,
             bitrate=s.audio_bitrate, bitrate_min=BITRATE_MIN_KBPS, bitrate_max=BITRATE_MAX_KBPS,
-            require_audio=s.require_audio, wifi_failover=s.wifi_failover,
+            require_audio=s.require_audio, wifi_failover=s.wifi_failover, noise_filter=s.noise_filter,
             presets=[{"label": label, "value": value} for label, value in PRESETS],
             show_bitrate=s.audio_codec in BITRATE_CODECS,
             **{key: getattr(s, key) for key in BOOL_SETTINGS},
@@ -255,6 +255,22 @@ class MobileMicPageController(StateObject):
         self._commit(replace(self.controller.settings, usb_audio_buffer=value))
         self._publish_buffers()
         self.controller.apply_buffer(wireless=False)
+
+    @Slot(bool)
+    def setNoiseFilter(self, on):
+        on = bool(on)
+        if on == self.controller.settings.noise_filter:
+            return
+        self._commit(replace(self.controller.settings, noise_filter=on))
+        self.update_state(noise_filter=on)
+        self.controller.log("info", "Noise filter of the phone microphone is " + ("on" if on else "off"))
+        self.controller.apply_noise_filter()
+
+    def toggleNoiseFilterByKey(self):
+        """Shortcut: the window may be hidden, so say the result."""
+        self.setNoiseFilter(not self.controller.settings.noise_filter)
+        self.app.notify_windows("Phone", self.app.tr("Phone microphone noise filter is on" if self.controller.settings.noise_filter
+                                                     else "Phone microphone noise filter is off"))
 
     def _publish_buffers(self):
         """Both buffers can also change on the Screen Share page."""
@@ -1046,6 +1062,7 @@ class MobileMicPageController(StateObject):
                 "files": tr(s["scrcpy_files"]) if s["scrcpy_files"] else "—",
             },
             command_text=s["command"],
+            filter_running=s["noise_filter"] if running else "off",
         )
         self._refresh_option_lists(snapshot=s)
         if device.get("ip") and not self._fields.get("ip", "").strip():

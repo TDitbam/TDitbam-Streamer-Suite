@@ -12,6 +12,7 @@ Item {
     readonly property var s: chat.state
     readonly property var clean: Backend.micCleaner
     readonly property var c: clean.state
+    readonly property var phone: Backend.mobileMic
 
     function voiceName() {
         var p = s.voice_provider || "edge"
@@ -166,6 +167,22 @@ Item {
                     Note { visible: page.c.status === "problem"; style: "warning"; text: page.c.problem || "" }
                     LevelBar { title: "Microphone"; level: page.c.level_in || 0; fill: Theme.muted }
                     LevelBar { title: "After cleaning"; level: page.c.level_out || 0 }
+                }
+                Card {
+                    width: parent.width
+                    SectionHeading { title: "Clean phone microphone"; subtitle: "Removes fans, keyboards, music and other people's voices from the phone microphone. The clean voice goes into CABLE Input." }
+                    RowLayout {
+                        width: parent.width
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+                            Text { Layout.fillWidth: true; text: Ui.tr("Clean the phone microphone"); color: Theme.text; font.pixelSize: Theme.bodySize; wrapMode: Text.WordWrap }
+                            Text { Layout.fillWidth: true; text: Ui.tr("A running microphone restarts at once: the sound stops for about 2 seconds."); color: Theme.muted; font.pixelSize: Theme.smallSize; wrapMode: Text.WordWrap }
+                        }
+                        AppSwitch { objectName: "phoneFilterSwitch"; checked: !!page.phone.state.noise_filter; onToggled: page.phone.setNoiseFilter(checked) }
+                    }
+                    Note { visible: page.phone.state.filter_running === "on"; style: "success"; text: Ui.tr("The noise filter is working on the phone microphone.") }
+                    Note { visible: page.phone.state.filter_running === "missing"; style: "warning"; text: Ui.tr("The noise filter is not installed. Install Streamer Suite again.") }
                 }
                 Card {
                     width: parent.width

@@ -5,8 +5,9 @@ block_cipher = None
 added_files = [
     ('icon.ico', '.'),
     ('resources', 'resources'),
-    # Run by third_party/denoise/python, so it must be a real file.
+    # Run by third_party/denoise/python, so they must be real files.
     ('core/mic_cleaner_process.py', 'core'),
+    ('core/phone_cleaner_process.py', 'core'),
     # Qt Quick UI (loaded from gui/qt/qml next to gui/qt/app.py).
     ('gui/qt/qml', 'gui/qt/qml'),
     # LGPLv3 (and the GPLv3 it refers to) for the bundled Qt / PySide6 libraries.

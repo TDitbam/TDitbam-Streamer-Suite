@@ -115,7 +115,7 @@ same = len(fifo) == full
 most = 0
 for _ in range(50): fifo.push(loud); most = max(most, len(fifo))
 while len(fifo): last = fifo.pop(m.BLOCK * 2)
-print(json.dumps([early, ready, same, most <= m.Fifo.LIMIT, len(last) == m.BLOCK * 2, float(fifo.pop(8).max())]))
+print(json.dumps([early, ready, same, most <= 4 * m.Fifo.TARGET, len(last) == m.BLOCK * 2, float(fifo.pop(8).max())]))
 """)
         self.assertEqual(result, [0.0, 0.5, True, True, True, 0.0])
 

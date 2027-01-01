@@ -255,6 +255,9 @@ ERROR_HINTS = (
     ("audio source", "The selected audio source is not available on this phone."),
     ("cannot create encoder", "The phone cannot encode the selected codec. Try another codec."),
     ("could not open audio device", "Windows could not open the audio output device."),
+    ("cable input was not found", "VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Phone page."),
+    ("did not open cable input", "Windows did not open CABLE Input."),
+    ("no sound from the phone", "The phone did not send any sound."),
     ("connection reset", "The connection to the phone was lost."),
 )
 

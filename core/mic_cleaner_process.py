@@ -33,10 +33,11 @@ class Problem(Exception):
 class Fifo:
     """Samples between two devices whose clocks are never exactly equal."""
 
-    TARGET, HIGH, LIMIT = 3 * BLOCK, 6 * BLOCK, 12 * BLOCK
+    TARGET = 3 * BLOCK
 
-    def __init__(self, np):
+    def __init__(self, np, target=TARGET):
         self._np = np
+        self._target, self._high, self._limit = target, 2 * target, 4 * target
         self._data = np.zeros(0, np.float32)
         self._filling = True
         self._lock = threading.Lock()
@@ -48,15 +49,15 @@ class Fifo:
         np = self._np
         with self._lock:
             # Too much is waiting: leave out a silent block, which nobody hears.
-            if len(self._data) >= self.HIGH and (not len(block) or np.abs(block).max() < SILENT):
+            if len(self._data) >= self._high and (not len(block) or np.abs(block).max() < SILENT):
                 return
             data = np.concatenate((self._data, block))
-            self._data = data[-self.TARGET:] if len(data) > self.LIMIT else data
+            self._data = data[-self._target:] if len(data) > self._limit else data
 
     def pop(self, count):
         np = self._np
         with self._lock:
-            if self._filling and len(self._data) < self.TARGET:
+            if self._filling and len(self._data) < self._target:
                 return np.zeros(count, np.float32)
             self._filling = False
             part, self._data = self._data[:count], self._data[count:]

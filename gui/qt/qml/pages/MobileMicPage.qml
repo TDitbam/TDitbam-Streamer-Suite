@@ -313,6 +313,23 @@ Item {
                         spacing: 10
                         Card {
                             Layout.fillWidth: true
+                            SectionHeading { title: "Clean phone microphone"; subtitle: "Removes fans, keyboards, music and other people's voices from the phone microphone. The clean voice goes into CABLE Input." }
+                            RowLayout {
+                                width: parent.width
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 1
+                                    Text { Layout.fillWidth: true; text: Ui.tr("Clean the phone microphone"); color: Theme.text; font.pixelSize: Theme.bodySize; wrapMode: Text.WordWrap }
+                                    Text { Layout.fillWidth: true; text: Ui.tr("A running microphone restarts at once: the sound stops for about 2 seconds."); color: Theme.muted; font.pixelSize: Theme.smallSize; wrapMode: Text.WordWrap }
+                                }
+                                AppSwitch { objectName: "phoneFilterSwitch"; checked: !!page.s.noise_filter; onToggled: page.mm.setNoiseFilter(checked) }
+                            }
+                            Note { visible: page.s.filter_running === "on"; style: "success"; text: Ui.tr("The noise filter is working on the phone microphone.") }
+                            Note { visible: page.s.filter_running === "missing"; style: "warning"; text: Ui.tr("The noise filter is not installed. Install Streamer Suite again.") }
+                            Note { text: Ui.tr("While it is on, the codec, bitrate and output buffer are not used, and the buffer is at least 30 ms. Turn off the noise removal in Discord or OBS.") }
+                        }
+                        Card {
+                            Layout.fillWidth: true
                             SectionHeading { title: "Audio Settings"; subtitle: "Options are checked against the installed scrcpy." }
                             Menu2 { title: "Audio Source"; items: page.s.sources; currentKey: page.s.source
                                     onChosen: function(k) { page.mm.setSource(k) } }

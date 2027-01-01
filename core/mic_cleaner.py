@@ -9,6 +9,7 @@ from .mobile_mic.dependencies import bundled_tool_dirs
 
 CREATE_NO_WINDOW = 0x08000000
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mic_cleaner_process.py")
+PHONE_SCRIPT = os.path.join(os.path.dirname(SCRIPT), "phone_cleaner_process.py")
 # Sounds of this PC: they would send the cleaned voice round in circles.
 NO_MICROPHONE = ("cable", "vb-audio", "voicemeeter", "stereo mix")
 # Taken as the first choice only when there is no other microphone.
@@ -22,6 +23,14 @@ def find_python():
         if os.path.isfile(path):
             return path
     return ""
+
+
+def phone_command(adb, serial, scrcpy, version, source, buffer_ms):
+    """What to start instead of scrcpy to clean the phone microphone, or [] when a part is missing."""
+    python, server = find_python(), os.path.join(os.path.dirname(scrcpy or ""), "scrcpy-server")
+    if not (python and adb and serial and version and os.path.isfile(server)):
+        return []
+    return [python, "-B", "-X", "utf8", PHONE_SCRIPT, adb, serial, server, version, source, str(buffer_ms)]
 
 
 def pick_microphones(names):

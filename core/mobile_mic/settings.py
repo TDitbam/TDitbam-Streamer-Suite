@@ -43,6 +43,7 @@ class MobileMicSettings:
     # ADB TCP/IP enabled on the phone.
     wifi_failover: bool = False
     usb_audio_buffer: int = USB_BUFFER_DEFAULT_MS  # audio buffer while on USB
+    noise_filter: bool = False  # Hush cleans the phone microphone on this PC
     voice_alerts: bool = True  # spoken gTTS alerts for mobile events
     camera_id: str = ""
     camera_facing: str = "front"

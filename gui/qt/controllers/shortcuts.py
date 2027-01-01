@@ -31,6 +31,7 @@ ACTION_LABELS = {
     "chat_mic_toggle": "Chat voice into the microphone on / off",
     "voice_stop": "Voice to Mic: stop speaking",
     "mic_clean_toggle": "Clean microphone on / off",
+    "phone_clean_toggle": "Clean phone microphone on / off",
     "reminder_ack": "Got it, stop reminding",
     "optimizer_toggle": "Start / stop Optimizer",
     "cleanup_junk": "Clean junk files now",
@@ -49,7 +50,7 @@ KEY_GROUPS = {"chat_toggle": "Bot Live Chat and voice", "mic_toggle": "Phone", "
               "system_tts_toggle": "System TTS"}
 KEY_ORDER = ("chat_toggle", "chat_voice_toggle", "chat_next", "chat_overlay", "chat_mic_toggle", "voice_stop", "mic_clean_toggle",
              "reminder_ack",
-             "mic_toggle", "mic_usb", "mic_wifi", "mic_stop", "share_toggle", "sound_toggle", "camera_toggle",
+             "mic_toggle", "mic_usb", "mic_wifi", "mic_stop", "phone_clean_toggle", "share_toggle", "sound_toggle", "camera_toggle",
              "optimizer_toggle", "cleanup_junk", "cleanup_ram", "app_show", "calculator_show",
              *(name for name in shortcuts.ACTIONS if name.startswith("system_tts_")))
 APP_KEY = "action:"  # listener names of keys that belong to other pages
@@ -140,6 +141,7 @@ class ShortcutsController(StateObject):
             actions["share_toggle"] = lambda: share.stop() if share.screen_active else share.start()
             actions["sound_toggle"] = lambda: share.stopSound() if share.sound_active else share.startSound()
         if phone is not None:
+            actions["phone_clean_toggle"] = phone.toggleNoiseFilterByKey
             actions["camera_toggle"] = lambda: phone.stopCamera() if phone.camera_active else phone.startCamera()
         for name, page, slot in (("reminder_ack", "reminders", "acknowledge"), ("cleanup_junk", "optimizer", "runCleanup"),
                                  ("cleanup_ram", "ramcleanup", "clearNow"), ("voice_stop", "chat", "stopMicSpeech")):
