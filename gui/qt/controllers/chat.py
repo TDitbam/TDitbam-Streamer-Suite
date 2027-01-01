@@ -104,6 +104,24 @@ class ChatController(StateObject):
             found = False
         self.update_state(cable_found=found)
 
+    @Slot()
+    def toggleMic(self):
+        """The button at the top of every page: chat voice into the microphone on / off."""
+        on = self.service.values["tts_to_mic"] != "True"
+        self.set("tts_to_mic", on)
+        if on:
+            self.refreshCable()
+            if not self.get("cable_found"):
+                self.app.inform("Voice to microphone", self.app.tr(
+                    "VB-CABLE (CABLE Input) was not found. Install VB-CABLE from the Phone page."))
+
+    def toggleMicByKey(self):
+        """Shortcut: the window may be hidden, so say the result."""
+        self.toggleMic()
+        on = self.service.values["tts_to_mic"] == "True"
+        self.app.notify_windows("Bot Live Chat", self.app.tr(
+            "Chat voice now goes into the microphone" if on else "Chat voice no longer goes into the microphone"))
+
     # ----- offline translation (Ollama) -----
 
     @Slot()

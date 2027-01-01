@@ -67,4 +67,11 @@ ColumnLayout {
         AppButton { Layout.fillWidth: true; implicitHeight: 32; kind: "neutral"; label: "Turn all alerts on"; onClicked: panel.tts.setAll(true) }
         AppButton { Layout.fillWidth: true; implicitHeight: 32; kind: "neutral"; label: "Turn all alerts off"; onClicked: panel.tts.setAll(false) }
     }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+        // The microphone only gets what is spoken at all.
+        AppButton { objectName: "ttsAllMicOn"; Layout.fillWidth: true; implicitHeight: 32; kind: "neutral"; label: "All into the mic"; enabled: (panel.tts.state.on_count || 0) > 0; onClicked: panel.tts.setAllMic(true) }
+        AppButton { objectName: "ttsAllMicOff"; Layout.fillWidth: true; implicitHeight: 32; kind: "neutral"; label: "None into the mic"; onClicked: panel.tts.setAllMic(false) }
+    }
 }

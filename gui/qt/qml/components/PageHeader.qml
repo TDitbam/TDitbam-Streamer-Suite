@@ -65,6 +65,19 @@ Item {
                 contentItem: SystemTtsSwitches {}
             }
         }
+        // Chat messages read by the bot; System TTS has its own "Into the mic" switches.
+        AppButton {
+            readonly property bool on: Backend.chat.state.tts_to_mic === "True"
+            objectName: "chatMicButton"
+            implicitHeight: 32
+            translate: false
+            kind: on ? "success" : "neutral"
+            label: Ui.tr("Chat into mic") + ": " + Ui.tr(on ? "On" : "Off")
+            ToolTip.visible: hovered
+            ToolTip.delay: 300
+            ToolTip.text: Ui.tr("Bot Live Chat messages are also spoken into CABLE Input.")
+            onClicked: Backend.chat.toggleMic()
+        }
         AppButton {
             objectName: "searchButton"
             implicitHeight: 32

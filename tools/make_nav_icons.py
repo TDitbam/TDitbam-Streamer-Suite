@@ -29,6 +29,8 @@ ICONS = {
     "assistant": '<path d="M10.5 4.5l1.7 4.8 4.8 1.7-4.8 1.7-1.7 4.8-1.7-4.8L4 11l4.8-1.7z"/><path d="M18 14.5l.9 2.6 2.6.9-2.6.9L18 21.5l-.9-2.6-2.6-.9 2.6-.9zM18.5 3v3.4M16.8 4.7h3.4"/>',
     # bell
     "reminders": '<path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10z"/><path d="M10 20a2.2 2.2 0 0 0 4 0M12 4V2.6"/>',
+    # calculator
+    "calculator": '<rect x="5" y="3" width="14" height="18" rx="2.4"/><path d="M8.5 7h7v2.6h-7z"/><path d="M8.7 13.4h.1M12 13.4h.1M15.3 13.4h.1M8.7 17h.1M12 17h.1M15.3 17h.1"/>',
     # lightning
     "shortcuts": '<path d="M13 2.8L4.8 13.6H11l-1 7.6 8.2-10.8H12z"/>',
     # sliders

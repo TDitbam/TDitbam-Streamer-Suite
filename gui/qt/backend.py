@@ -46,7 +46,7 @@ CREATE_NO_WINDOW = 0x08000000
 
 PAGES = (
     "dashboard", "chat", "optimizer", "windowstools",
-    "mobilemic", "voicemic", "assistant", "reminders", "shortcuts", "settings",
+    "mobilemic", "voicemic", "assistant", "reminders", "calculator", "shortcuts", "settings",
 )
 
 # [settings] keys owned by App Settings, with their defaults.
@@ -175,6 +175,7 @@ class AppBackend(QObject):
     shortcuts = Property(QObject, _controller("shortcuts"), constant=True)
     systemTts = Property(QObject, _controller("systemtts"), constant=True)
     reminders = Property(QObject, _controller("reminders"), constant=True)
+    calculator = Property(QObject, _controller("calculator"), constant=True)
     assistant = Property(QObject, _controller("assistant"), constant=True)
     voiceMaker = Property(QObject, _controller("voicemaker"), constant=True)
     settings = Property(QObject, _controller("settings"), constant=True)

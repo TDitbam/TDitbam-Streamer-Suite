@@ -27,12 +27,14 @@ ACTION_LABELS = {
     "chat_toggle": "Start / stop Bot Live Chat",
     "chat_next": "Bot Live Chat: read the next message",
     "chat_overlay": "Chat on game screen: show / hide",
+    "chat_mic_toggle": "Chat voice into the microphone on / off",
     "voice_stop": "Voice to Mic: stop speaking",
     "reminder_ack": "Got it, stop reminding",
     "optimizer_toggle": "Start / stop Optimizer",
     "cleanup_junk": "Clean junk files now",
     "cleanup_ram": "Clear RAM now",
     "app_show": "Open the Streamer Suite window",
+    "calculator_show": "Open the calculator",
     "system_tts_toggle": "All System TTS into the microphone on / off",
     "system_tts_mute": "All System TTS alerts on / off",
     **{"system_tts_" + key: f"System TTS alerts on / off: {title}" for key, title in SYSTEMS.items()},
@@ -43,9 +45,9 @@ KEY_SECTION = "action_keys"  # config.ini: action -> keys chosen on "Keys for ev
 # first action of each group -> heading
 KEY_GROUPS = {"chat_toggle": "Bot Live Chat and voice", "mic_toggle": "Phone", "optimizer_toggle": "Computer and program",
               "system_tts_toggle": "System TTS"}
-KEY_ORDER = ("chat_toggle", "chat_next", "chat_overlay", "voice_stop", "reminder_ack",
+KEY_ORDER = ("chat_toggle", "chat_next", "chat_overlay", "chat_mic_toggle", "voice_stop", "reminder_ack",
              "mic_toggle", "mic_usb", "mic_wifi", "mic_stop", "share_toggle", "sound_toggle", "camera_toggle",
-             "optimizer_toggle", "cleanup_junk", "cleanup_ram", "app_show",
+             "optimizer_toggle", "cleanup_junk", "cleanup_ram", "app_show", "calculator_show",
              *(name for name in shortcuts.ACTIONS if name.startswith("system_tts_")))
 APP_KEY = "action:"  # listener names of keys that belong to other pages
 
@@ -127,6 +129,7 @@ class ShortcutsController(StateObject):
             "mic_stop": mic.stop_mic,
             "mic_toggle": lambda: mic.toggle_mic(),
             "app_show": lambda: self.app.restoreRequested.emit(),
+            "calculator_show": self._show_calculator,
         }
         pages = self.app.controllers
         share, phone = pages.get("screenshare"), pages.get("mobilemic")
@@ -145,6 +148,7 @@ class ShortcutsController(StateObject):
         chat = self.app.controllers.get("chat")
         if chat is not None:
             actions["chat_next"] = chat.playNext
+            actions["chat_mic_toggle"] = chat.toggleMicByKey
         overlay = self.app.controllers.get("chatoverlay")
         if overlay is not None:
             actions["chat_overlay"] = overlay.toggle
@@ -156,6 +160,10 @@ class ShortcutsController(StateObject):
                 actions["system_tts_" + key] = lambda key=key: tts.toggle(key)
                 actions[f"system_tts_{key}_mic"] = lambda key=key: tts.toggle(key, True)
         return actions
+
+    def _show_calculator(self):
+        self.app.showPage("calculator")
+        self.app.restoreRequested.emit()
 
     @Slot(str)
     def runAction(self, name):

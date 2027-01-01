@@ -1240,3 +1240,50 @@ THAI.update({
     'Chat on Screen': 'แชทบนจอ',
     'Chat on game screen: show / hide': 'แชทบนจอเกม: แสดง / ซ่อน',
 })
+
+# 3.15.1: calculator with saved values
+THAI.update({
+    'Calculator': 'เครื่องคิดเลข',
+    'Save a number under a name, then calculate with the name.': 'บันทึกตัวเลขไว้ในชื่อ แล้วใช้ชื่อนั้นคำนวณได้เลย',
+    'Calculate': 'คำนวณ',
+    'History': 'ประวัติ',
+    'Delete last': 'ลบทีละตัว',
+    'Copy result': 'คัดลอกผลลัพธ์',
+    'Saved values': 'ค่าที่บันทึกไว้',
+    'Click a name to use it in the calculation. Typing 405 = 130,000 and Enter saves it too.': 'คลิกชื่อเพื่อใส่ในการคำนวณ หรือพิมพ์ 405 = 130,000 แล้วกด Enter ก็บันทึกได้',
+    'Name, e.g. 405': 'ชื่อ เช่น 405',
+    'No saved values yet.': 'ยังไม่มีค่าที่บันทึกไว้',
+    'A saved name is used instead of the number that looks the same. To use the plain number 405, type 405.0': 'ชื่อที่บันทึกไว้จะถูกใช้แทนตัวเลขที่หน้าตาเหมือนกัน ถ้าต้องการเลข 405 จริงๆ ให้พิมพ์ 405.0',
+    'Last calculations': 'การคำนวณล่าสุด',
+    'The last 50. Use puts the calculation back on the display.': 'เก็บ 50 รายการล่าสุด กดใช้เพื่อนำกลับมาคำนวณต่อ',
+    'Clear history': 'ล้างประวัติ',
+    'No calculations yet.': 'ยังไม่มีการคำนวณ',
+    'Use': 'ใช้',
+    'Delete saved value': 'ลบค่าที่บันทึก',
+    'Delete this saved value?': 'ลบค่านี้ไหม',
+    'Delete all calculations in the history? Saved values stay.': 'ลบประวัติการคำนวณทั้งหมดไหม ค่าที่บันทึกไว้ยังอยู่',
+    'Open the calculator': 'เปิดเครื่องคิดเลข',
+    'A name is 1-24 letters or digits, without spaces, points, commas or + - × ÷ %:': 'ชื่อต้องเป็นตัวอักษรหรือตัวเลข 1-24 ตัว ไม่มีช่องว่าง จุด จุลภาค หรือ + - × ÷ %:',
+    'The calculation is too long.': 'การคำนวณยาวเกินไป',
+    'Use = only once.': 'ใช้ = ได้ครั้งเดียว',
+    'Type a calculation first.': 'พิมพ์สิ่งที่จะคำนวณก่อน',
+    'A + - × ÷ is missing before:': 'ขาดเครื่องหมาย + - × ÷ หน้า:',
+    'Cannot divide by zero.': 'หารด้วยศูนย์ไม่ได้',
+    'A ) is missing.': 'ขาดวงเล็บปิด )',
+    'The calculation is not finished.': 'ยังพิมพ์ไม่ครบ',
+    'This number is not written correctly:': 'ตัวเลขนี้เขียนไม่ถูก:',
+    'No saved value has this name:': 'ยังไม่มีค่าที่บันทึกในชื่อนี้:',
+    'The number is too large.': 'ตัวเลขใหญ่เกินไป',
+    'Too many saved values. Delete one first.': 'บันทึกไว้เยอะเกินไป ลบออกก่อน',
+})
+
+# 3.15.1: on / off buttons for the voices that go into the microphone
+THAI.update({
+    'On': 'เปิด',
+    'Chat into mic': 'แชทเข้าไมค์',
+    'All into the mic': 'เข้าไมค์ทั้งหมด',
+    'None into the mic': 'ไม่เข้าไมค์เลย',
+    'Chat voice into the microphone on / off': 'เปิด/ปิดเสียงอ่านแชทเข้าไมค์',
+    'Chat voice now goes into the microphone': 'เสียงอ่านแชทเข้าไมค์แล้ว',
+    'Chat voice no longer goes into the microphone': 'เสียงอ่านแชทไม่เข้าไมค์แล้ว',
+})

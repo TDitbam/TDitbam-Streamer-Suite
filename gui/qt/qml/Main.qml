@@ -28,6 +28,7 @@ ApplicationWindow {
         { page: "voicemic", title: "Voice to Mic", source: "pages/VoiceMicPage.qml" },
         { page: "assistant", title: "AI Assistant", source: "pages/AssistantPage.qml" },
         { page: "reminders", title: "Reminders", source: "pages/RemindersPage.qml" },
+        { page: "calculator", title: "Calculator", source: "pages/CalculatorPage.qml" },
         { page: "shortcuts", title: "Shortcuts", source: "pages/ShortcutsPage.qml" },
         { page: "settings", title: "App Settings", source: "pages/SettingsPage.qml" }
     ]

@@ -197,6 +197,35 @@ class VoiceMicPageTest(unittest.TestCase):
             self.assertIn("pages/VoiceMicPage.qml", file.read())
         self.assertTrue(os.path.exists(os.path.join(root, "gui", "qt", "qml", "pages", "VoiceMicPage.qml")))
 
+    def test_chat_into_the_microphone_button(self):
+        from unittest import mock
+        from gui.qt.controllers import chat
+        from gui.qt.services import CHAT_DEFAULTS
+        from tests.test_qt_ui import qt_app
+        from PySide6.QtCore import QObject
+
+        qt_app()
+        app, service = mock.Mock(), mock.Mock()
+        app.tr = lambda text: text
+        service.values, service.filter_text = dict(CHAT_DEFAULTS, translate_provider="google"), ""
+
+        class Host(QObject):
+            def __getattr__(self, name):
+                return getattr(app, name)
+
+        host = Host()
+        with patch.object(cable_output, "find_cable", return_value=None):
+            page = chat.ChatController(host, service)
+            page.toggleMic()
+            self.assertEqual(page.get("tts_to_mic"), "True")
+            service.save_keys.assert_called_once_with(["tts_to_mic"])
+            service.apply_realtime_config.assert_called_once()  # a running bot follows at once
+            app.inform.assert_called_once()
+            page.toggleMicByKey()
+        self.assertEqual(page.get("tts_to_mic"), "False")
+        app.inform.assert_called_once()
+        app.notify_windows.assert_called_once_with("Bot Live Chat", "Chat voice no longer goes into the microphone")
+
     def test_switches_save_only_their_key(self):
         import configparser
         from types import SimpleNamespace

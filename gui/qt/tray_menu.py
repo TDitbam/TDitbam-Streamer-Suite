@@ -18,6 +18,7 @@ PAGE_TITLES = (
     ("dashboard", "Dashboard"), ("chat", "Bot Live Chat"), ("optimizer", "Optimizer"),
     ("windowstools", "Windows Tools"), ("mobilemic", "Phone"),
     ("voicemic", "Voice to Mic"), ("assistant", "AI Assistant"), ("reminders", "Reminders"),
+    ("calculator", "Calculator"),
     ("shortcuts", "Shortcuts"),
     ("settings", "App Settings"),
 )

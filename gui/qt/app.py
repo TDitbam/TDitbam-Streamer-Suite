@@ -34,6 +34,7 @@ from core.app_logger import get_app_dir, get_logger
 from .alerts import AlertWatcher
 from .backend import AppBackend
 from .controllers.chat import ChatController
+from .controllers.calculator import CalculatorController
 from .controllers.chat_overlay import ChatOverlayController
 from .controllers.cpu_stability import CpuStabilityController
 from .controllers.dashboard import DashboardController
@@ -353,6 +354,7 @@ def build_controllers(backend):
         "screenshare": ScreenShareController(backend),
         "systemtts": SystemTtsController(backend),
         "reminders": RemindersController(backend),
+        "calculator": CalculatorController(backend),
         "shortcuts": ShortcutsController(backend),
         "assistant": AssistantController(backend, chat_service),
         "voicemaker": VoiceMakerController(backend),
