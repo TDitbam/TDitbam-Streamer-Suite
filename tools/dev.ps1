@@ -119,6 +119,9 @@ function Invoke-Check {
     $log, $lines = "$data\logs\log.txt", @()
     $end = (Get-Date).AddSeconds(90)
     while ((Get-Date) -lt $end) {
+        # A copy that starts itself again as administrator leaves: look at the one that stays.
+        $now = Get-Process StreamerSuite -ErrorAction SilentlyContinue | Sort-Object StartTime | Select-Object -Last 1
+        if ($now) { $app = $now }
         if ((Test-Path $log) -and (Get-Item $log).LastWriteTime -gt $app.StartTime) { $lines = @(Get-Content $log -Encoding UTF8); break }
         Start-Sleep 3
     }
