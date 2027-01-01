@@ -63,6 +63,7 @@ Source: "THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion; Compo
 ; Official, unmodified third-party packages fetched by tools\fetch_third_party.py (SHA-256 pinned).
 Source: "third_party\scrcpy\*"; DestDir: "{app}\third_party\scrcpy"; Flags: ignoreversion recursesubdirs; Components: mobiletools
 Source: "third_party\vbcable\*"; DestDir: "{app}\third_party\vbcable"; Flags: ignoreversion; Components: main
+Source: "third_party\denoise\*"; DestDir: "{app}\third_party\denoise"; Flags: ignoreversion recursesubdirs; Components: main
 
 [InstallDelete]
 ; The bundled Python libraries change between releases (3.9.0 moved the UI to

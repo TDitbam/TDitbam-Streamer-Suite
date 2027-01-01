@@ -1287,3 +1287,28 @@ THAI.update({
     'Chat voice now goes into the microphone': 'เสียงอ่านแชทเข้าไมค์แล้ว',
     'Chat voice no longer goes into the microphone': 'เสียงอ่านแชทไม่เข้าไมค์แล้ว',
 })
+
+# Clean microphone (noise filter)
+THAI.update({
+    'Clean microphone': 'ตัดเสียงรบกวนไมค์',
+    "Removes fans, keyboards, music and other people's voices from your microphone, on this PC. The clean voice goes into CABLE Input.": 'ตัดเสียงพัดลม คีย์บอร์ด เพลง และเสียงคนอื่นออกจากไมค์ ประมวลผลในเครื่องนี้ แล้วส่งเสียงที่สะอาดเข้า CABLE Input',
+    'Clean my microphone': 'ตัดเสียงรบกวนจากไมค์ของฉัน',
+    'Stays on after a restart. Uses about 1% of the CPU.': 'เปิดไว้แล้วครั้งหน้าจะเปิดให้เอง ใช้ CPU ราว 1%',
+    'Microphone': 'ไมโครโฟน',
+    'After cleaning': 'หลังตัดเสียงรบกวน',
+    'Working. Your voice arrives this much later:': 'กำลังทำงาน เสียงของคุณจะช้าลงประมาณ',
+    'Starting...': 'กำลังเริ่ม...',
+    'How to use it': 'วิธีใช้',
+    'In Discord, OBS or a game, choose "CABLE Output" as the microphone, and turn off the noise removal there.': 'ใน Discord, OBS หรือเกม ให้เลือกไมค์เป็น "CABLE Output" และปิดระบบตัดเสียงรบกวนในนั้น',
+    'Loud music with singing may still be heard a little. Keep the microphone close to your mouth.': 'เพลงดังๆ ที่มีเสียงร้องอาจยังหลุดเข้ามาบ้าง ควรให้ไมค์อยู่ใกล้ปาก',
+    'Clean microphone on / off': 'เปิด/ปิดการตัดเสียงรบกวนไมค์',
+    'Clean microphone is on': 'เปิดการตัดเสียงรบกวนไมค์แล้ว',
+    'Clean microphone is off': 'ปิดการตัดเสียงรบกวนไมค์แล้ว',
+    'This microphone is not connected:': 'ไม่พบไมค์ตัวนี้:',
+    'The microphone stopped sending sound:': 'ไมค์หยุดส่งเสียง:',
+    'Windows did not open the microphone. Check the microphone permission in Windows Settings.': 'Windows ไม่เปิดไมค์ให้ ตรวจสิทธิ์ไมโครโฟนใน Settings ของ Windows',
+    'Windows did not open CABLE Input.': 'Windows ไม่เปิด CABLE Input ให้',
+    'The noise filter is not installed. Install Streamer Suite again.': 'ไม่พบตัวตัดเสียงรบกวน ให้ติดตั้ง Streamer Suite ใหม่',
+    'No microphone was found.': 'ไม่พบไมโครโฟน',
+    'The noise filter stopped.': 'ตัวตัดเสียงรบกวนหยุดทำงาน',
+})

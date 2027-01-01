@@ -43,6 +43,26 @@ It contains the following components, redistributed by the scrcpy project:
 - libusb (libusb-1.0.dll), LGPL 2.1 or later. https://libusb.info
 
 
+Clean microphone: Hush noise filter
+-----------------------------------
+In third_party\denoise, each part unmodified in a folder of its own with its
+license text:
+
+- Hush model by Weya AI, Apache License 2.0.
+  https://huggingface.co/weya-ai/hush
+- DeepFilterNet-rs by di-osc, MIT License, based on DeepFilterNet by Hendrik
+  Schroeter (MIT or Apache License 2.0).
+  https://github.com/di-osc/DeepFilterNet-rs
+  https://github.com/Rikorose/DeepFilterNet
+- Python 3.12 (embeddable package), Python Software Foundation License.
+  https://www.python.org/
+- NumPy, BSD 3-Clause License. https://numpy.org
+- python-sounddevice, MIT License, with PortAudio, MIT License.
+  https://github.com/spatialaudio/python-sounddevice  http://www.portaudio.com
+- CFFI, MIT License, and pycparser, BSD 3-Clause License.
+  https://github.com/python-cffi/cffi  https://github.com/eliben/pycparser
+
+
 Qt 6 and Qt for Python (PySide6, Shiboken6) 6.10.3
 --------------------------------------------------
 Copyright (C) The Qt Company Ltd. and other contributors

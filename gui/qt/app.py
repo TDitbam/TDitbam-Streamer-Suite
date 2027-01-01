@@ -38,6 +38,7 @@ from .controllers.calculator import CalculatorController
 from .controllers.chat_overlay import ChatOverlayController
 from .controllers.cpu_stability import CpuStabilityController
 from .controllers.dashboard import DashboardController
+from .controllers.mic_cleaner import MicCleanerController
 from .controllers.mobile_mic import MobileMicPageController
 from .controllers.optimizer import OptimizerController
 from .controllers.screen_share import ScreenShareController
@@ -344,6 +345,7 @@ def build_controllers(backend):
         "dashboard": dashboard,
         "chat": ChatController(backend, chat_service),
         "chatoverlay": ChatOverlayController(backend, chat_service),
+        "miccleaner": MicCleanerController(backend),
         "optimizer": optimizer,
         "cpustability": CpuStabilityController(backend, optimizer_service, optimizer),
         "windowstools": WindowsToolsController(backend),
@@ -369,7 +371,7 @@ def build_controllers(backend):
 
     # Shutdown hooks run in reverse order: pages first, then services.
     backend.add_shutdown_hook(optimizer_service.shutdown)
-    for name in ("chatoverlay", "dashboard", "cpustability", "windowstools", "mobilemic", "screenshare", "reminders", "shortcuts", "voicemaker"):
+    for name in ("chatoverlay", "miccleaner", "dashboard", "cpustability", "windowstools", "mobilemic", "screenshare", "reminders", "shortcuts", "voicemaker"):
         backend.add_shutdown_hook(controllers[name].shutdown)
     return controllers
 
@@ -488,6 +490,7 @@ def run(engine, instance_guard=None, argv=None):
         activation_timer.timeout.connect(poll_activation)
         activation_timer.start(250)
     QTimer.singleShot(1200, backend.mobile_mic.startup)
+    QTimer.singleShot(1300, backend.controllers["miccleaner"].startup)
     QTimer.singleShot(5000, backend.controllers["systemtts"].prepare_voice)
     QTimer.singleShot(1500, lambda: backend.notify_windows("Streamer Suite", backend.tr("Application is ready")))
     QTimer.singleShot(1500, lambda: backend.mobile_voice.say("app_ready"))

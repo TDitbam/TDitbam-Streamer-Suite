@@ -162,6 +162,7 @@ class AppBackend(QObject):
 
     dashboard = Property(QObject, _controller("dashboard"), constant=True)
     chat = Property(QObject, _controller("chat"), constant=True)
+    micCleaner = Property(QObject, _controller("miccleaner"), constant=True)
     chatOverlay = Property(QObject, _controller("chatoverlay"), constant=True)
     optimizer = Property(QObject, _controller("optimizer"), constant=True)
     cpuStability = Property(QObject, _controller("cpustability"), constant=True)
@@ -255,8 +256,9 @@ class AppBackend(QObject):
         self._visited.add(page)
         self.pageChanged.emit()
         self.uiActiveChanged.emit()
-        # The Phone page also shows what the Screen Share controller runs.
-        for name in (page, "screenshare") if page == "mobilemic" else (page,):
+        # Pages that also show what another controller runs.
+        also = {"mobilemic": ("screenshare",), "voicemic": ("miccleaner",)}
+        for name in (page, *also.get(page, ())):
             hook = getattr(self.controllers.get(name), "page_shown", None)
             if callable(hook):
                 hook(first_visit)

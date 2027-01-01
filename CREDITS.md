@@ -39,6 +39,14 @@ These projects may include additional transitive dependencies. Their respective 
 
 These components are not owned by Tditbam and are included unmodified. Full notices are in `THIRD_PARTY_NOTICES.txt`.
 
+## Clean microphone components
+
+| Project | Used for | License |
+|---|---|---|
+| [Hush](https://huggingface.co/weya-ai/hush) by Weya AI | Noise filter model | Apache 2.0 |
+| [DeepFilterNet-rs](https://github.com/di-osc/DeepFilterNet-rs), based on [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) | Runs the model | MIT |
+| Python 3.12, NumPy, sounddevice / PortAudio, CFFI, pycparser | Separate process for the filter | PSF, BSD, MIT |
+
 ## Voice, AI, and streaming services
 
 - **Microsoft Edge online speech service** — Edge voice synthesis through `edge-tts`.

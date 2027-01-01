@@ -1,0 +1,182 @@
+"""Microphone -> Hush noise filter -> CABLE Input, as a program of its own.
+
+Arguments: the name of the microphone, or --list for the names there are.
+
+Started by core/mic_cleaner.py with the Python 3.12 in third_party/denoise: the
+filter has no build for the Python of Streamer Suite. It writes one JSON object
+per line to stdout and ends when its stdin closes, so it never outlives the app.
+Nothing is recorded to a file.
+"""
+
+import json
+import os
+import queue
+import sys
+import threading
+import time
+
+RATE = 16000  # Hush works at 16 kHz; Windows converts for both devices
+BLOCK = 160  # 10 ms, one step of the model
+BOOST = 1.4  # Hush makes the voice about 3 dB quieter
+SILENT = 0.003
+LOST_AFTER = 3.0  # seconds without sound data: the microphone is gone
+
+
+class Problem(Exception):
+    """``code`` is shown by the app in the user's language."""
+
+    def __init__(self, code, detail=""):
+        super().__init__(f"{code}: {detail}")
+        self.code, self.detail = code, detail
+
+
+class Fifo:
+    """Samples between two devices whose clocks are never exactly equal."""
+
+    TARGET, HIGH, LIMIT = 3 * BLOCK, 6 * BLOCK, 12 * BLOCK
+
+    def __init__(self, np):
+        self._np = np
+        self._data = np.zeros(0, np.float32)
+        self._filling = True
+        self._lock = threading.Lock()
+
+    def __len__(self):
+        return len(self._data)
+
+    def push(self, block):
+        np = self._np
+        with self._lock:
+            # Too much is waiting: leave out a silent block, which nobody hears.
+            if len(self._data) >= self.HIGH and (not len(block) or np.abs(block).max() < SILENT):
+                return
+            data = np.concatenate((self._data, block))
+            self._data = data[-self.TARGET:] if len(data) > self.LIMIT else data
+
+    def pop(self, count):
+        np = self._np
+        with self._lock:
+            if self._filling and len(self._data) < self.TARGET:
+                return np.zeros(count, np.float32)
+            self._filling = False
+            part, self._data = self._data[:count], self._data[count:]
+        if len(part) < count:
+            self._filling = True
+            part = np.concatenate((part, np.zeros(count - len(part), np.float32)))
+        return part
+
+
+def add_packages(folder):
+    """Every package has its own folder next to the one of python.exe."""
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if os.path.isdir(path):
+            sys.path.insert(0, path)
+
+
+def say(**event):
+    sys.stdout.write(json.dumps(event) + "\n")
+    sys.stdout.flush()
+
+
+def find_device(devices, apis, flow, matches):
+    """Index of the first WASAPI device whose lower-case name ``matches`` accepts."""
+    for index, device in enumerate(devices):
+        if "WASAPI" in apis[device["hostapi"]]["name"] and device[f"max_{flow}_channels"] and matches(device["name"].lower()):
+            return index
+    return None
+
+
+def list_inputs():
+    import sounddevice as sd
+
+    apis = sd.query_hostapis()
+    say(event="inputs", names=[device["name"] for device in sd.query_devices()
+                               if device["max_input_channels"] and "WASAPI" in apis[device["hostapi"]]["name"]])
+
+
+def run(mic):
+    import numpy as np
+    import sounddevice as sd
+    from deepfilternet_rs import Hush
+
+    devices, apis = list(sd.query_devices()), sd.query_hostapis()
+    source = find_device(devices, apis, "input", lambda name: name == mic.lower())
+    if source is None:
+        raise Problem("mic_missing", mic)
+    target = find_device(devices, apis, "output", lambda name: name.startswith("cable input"))
+    if target is None:
+        raise Problem("cable_missing")
+
+    model = Hush(compensate_delay=False)
+    if (model.sample_rate, model.frame_length) != (RATE, BLOCK):
+        raise Problem("failed", "unexpected model")
+    incoming, fifo = queue.Queue(maxsize=50), Fifo(np)
+
+    def heard(data, _frames, _when, _status):
+        try:
+            incoming.put_nowait(data[:, 0].copy())
+        except queue.Full:
+            pass
+
+    def wanted(data, frames, _when, _status):
+        data[:] = fifo.pop(frames)[:, None]
+
+    def stream(kind, **options):
+        try:
+            return kind(samplerate=RATE, blocksize=BLOCK, channels=1, dtype="float32", latency="low",
+                        extra_settings=sd.WasapiSettings(auto_convert=True), **options)
+        except sd.PortAudioError as error:
+            raise Problem("mic_open" if kind is sd.InputStream else "cable_open", str(error)) from error
+
+    with stream(sd.InputStream, device=source, callback=heard) as microphone, \
+            stream(sd.OutputStream, device=target, callback=wanted) as cable:
+        say(event="ready", latency_ms=round(1000 * (microphone.latency + cable.latency + Fifo.TARGET / RATE)))
+        level_in = level_out = busy = 0.0
+        shown = time.perf_counter()
+        while True:
+            try:
+                block = incoming.get(timeout=LOST_AFTER)
+            except queue.Empty:
+                raise Problem("mic_lost", mic) from None
+            started = time.perf_counter()
+            clean = np.clip(model.process_chunk(block) * BOOST, -1.0, 1.0).astype(np.float32)
+            fifo.push(clean)
+            now = time.perf_counter()
+            busy += now - started
+            level_in = max(level_in, float(np.abs(block).max()))
+            level_out = max(level_out, float(np.abs(clean).max()) if len(clean) else 0.0)
+            if now - shown >= 0.25:
+                say(event="level", mic=round(level_in, 4), out=round(level_out, 4), load=round(busy / (now - shown), 3))
+                level_in = level_out = busy = 0.0
+                shown = now
+
+
+def leave_with_parent():
+    """The app holds the other end of stdin: it closes when the app stops or crashes."""
+    try:
+        while sys.stdin.buffer.read(1024):
+            pass
+    finally:
+        os._exit(0)
+
+
+def main(argv):
+    add_packages(os.path.dirname(os.path.dirname(os.path.abspath(sys.executable))))
+    try:
+        if argv[0] == "--list":
+            list_inputs()
+            return 0
+        threading.Thread(target=leave_with_parent, daemon=True).start()
+        run(argv[0])
+    except Problem as problem:
+        say(event="error", code=problem.code, detail=problem.detail)
+    except Exception as error:  # the app logs it and tries again
+        say(event="error", code="failed", detail=f"{type(error).__name__}: {error}")
+    return 1
+
+
+if __name__ == "__main__":
+    code = main(sys.argv[1:])
+    sys.stdout.flush()
+    os._exit(code)  # the stdin thread would keep a normal exit waiting
