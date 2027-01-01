@@ -1,6 +1,6 @@
-# TDitbam Streamer Suite 3.15.2 | เอกสารเชิงลึกทั้งระบบและคู่มือแก้บั๊กสำหรับ AI
+# TDitbam Streamer Suite 3.15.3 | เอกสารเชิงลึกทั้งระบบและคู่มือแก้บั๊กสำหรับ AI
 
-เอกสารนี้ทำให้ AI เช่น Google Gemini และ NotebookLM เข้าใจโปรแกรมสามด้าน คือวิธีใช้ กลไกข้างใน และการไล่แก้บั๊ก เนื้อหาอิงซอร์สโค้ดรุ่น 3.15.2 (2 มกราคม 2027) ภาคผนวกสร้างจากโค้ดด้วยสคริปต์ ใช้แทนเอกสารรุ่นเก่าทั้งหมด ถ้าใส่ใน NotebookLM ให้ลบฉบับเก่าออกก่อน
+เอกสารนี้ทำให้ AI เช่น Google Gemini และ NotebookLM เข้าใจโปรแกรมสามด้าน คือวิธีใช้ กลไกข้างใน และการไล่แก้บั๊ก เนื้อหาอิงซอร์สโค้ดรุ่น 3.15.3 (2 มกราคม 2027) ภาคผนวกสร้างจากโค้ดด้วยสคริปต์ ใช้แทนเอกสารรุ่นเก่าทั้งหมด ถ้าใส่ใน NotebookLM ให้ลบฉบับเก่าออกก่อน
 
 **อ่านตามงาน**: ผู้ใช้ถามวิธีใช้ → ข้อ 4–13 และ 17 | ผู้ใช้แจ้งปัญหา → ข้อ 14 แล้ว 19 | แก้โค้ด → ข้อ 2, 16, 19, 20, 21 | หาชื่อปุ่มหรือคีย์ → ภาคผนวก
 
@@ -47,6 +47,7 @@
 | เครื่องคิดเลขอ่าน 405 เป็นเลข 405 เสมอ | ถ้าบันทึกชื่อ 405 ไว้ จะใช้ค่าที่บันทึก อยากได้เลข 405 จริงให้พิมพ์ `405.0` (ข้อ 13.7) |
 | ตัดเสียงรบกวนไมค์ต้องมีการ์ดจอ NVIDIA หรืออินเทอร์เน็ต | ไม่ต้อง ใช้ CPU ในเครื่องและไม่ส่งเสียงออกไปไหน (ข้อ 6.6) |
 | เปิดตัดเสียงรบกวนไมค์แล้ว ไมค์มือถือถูกตัดด้วย | เป็นคนละสวิตช์ ไมค์ที่ต่อกับคอมใช้ข้อ 6.6 ไมค์มือถือใช้ข้อ 7.9 |
+| เร่งเสียงไมค์ใช้ได้โดยไม่ต้องเปิดตัดเสียงรบกวน | ต้องเปิดสวิตช์ตัดเสียงของไมค์นั้นก่อน ถ้าอยากเร่งอย่างเดียวให้เลือกความแรงเป็น "ไม่ตัด" (ข้อ 6.7) |
 | ปิดการอ่านแชทออกเสียงคือปิดบอท | บอทยังรับแชทและแสดงบนจอเกม แค่ไม่พูด (ข้อ 5.10) |
 | เปิดสวิตช์ High performance แล้ว Windows เปลี่ยนแผนทันที | เปลี่ยนเมื่อ Optimizer ทำงานอยู่ **และ** เจอเกมเปิด (ข้อ 10.7) |
 
@@ -238,6 +239,7 @@ Windows / โปรเซสภายนอก / เครือข่าย
 | `voice_clips\` | MP3 จากแท็บพิมพ์ข้อความเป็นเสียง และ `clips.json` |
 | `reminders.json` | เตือนความจำ |
 | `calculator.json` | ค่าที่บันทึกและประวัติของเครื่องคิดเลข (`version`, `values`, `history`) |
+| `noise_filter_pc.json`, `noise_filter_phone.json` | ความแรงการตัดเสียงและการเร่งเสียงที่โปรเซสตัดเสียงอ่านขณะทำงาน (`strength`, `boost`) โปรแกรมเขียนทับจาก `config.ini` ทุกครั้งที่เริ่ม แก้เองไม่มีผลถาวร (ข้อ 6.7) |
 | `cleanup_state.json` | ผลล้างไฟล์ขยะรอบล่าสุด และเวลาล้างแคชกราฟิก |
 | `ram_cleanup_state.json` | ผลล้าง RAM รอบล่าสุด |
 | `temp_audio\`, `mic_audio\`, `msg_queue\` | ไฟล์ชั่วคราว `temp_audio` ถูกล้างทุกครั้งที่เริ่มหรือหยุดบอท |
@@ -463,7 +465,7 @@ Windows ผสมทุกเสียงที่เข้า CABLE Input ใ�
 **วิธีใช้**: เปิดสวิตช์ **ตัดเสียงรบกวนจากไมค์ของฉัน (Clean my microphone)** → เลือกไมค์ → ใน Discord, OBS หรือเกมเลือกไมค์เป็น **CABLE Output** → ปิดระบบตัดเสียงรบกวนในโปรแกรมนั้น เพราะตัดสองชั้นทำให้เสียงแตก
 
 ```text
-ไมค์ (WASAPI 16 kHz mono) → Hush ทีละ 10 ms → ขยาย 1.4 เท่า → Fifo → CABLE Input
+ไมค์ (WASAPI 16 kHz mono) → Hush ทีละ 10 ms → ผสมตามความแรง เร่งเสียง และกันเสียงแตก (ข้อ 6.7) → Fifo → CABLE Input
 ```
 
 | เรื่อง | รายละเอียด |
@@ -480,8 +482,34 @@ Windows ผสมทุกเสียงที่เข้า CABLE Input ใ�
 - โปรเซสพิมพ์ JSON ทีละบรรทัด: `ready`, `level`, `error` และฝั่งโปรแกรมเติม `exit` เมื่อโปรเซสจบ
 - รหัสปัญหา: `mic_missing`, `mic_lost` (ไม่มีเสียงมา 3 วินาที), `mic_open`, `cable_missing`, `cable_open`, `not_installed`, `no_mic`, `failed`
 - รายชื่อไมค์ถามจากโปรเซสนี้ (`--list`) เพราะชื่อใน registry ไม่ตรงกับชื่อที่ Windows ให้โปรแกรม
-- ค่าเก็บใน `config.ini` → `[settings]` `mic_clean` และ `mic_clean_device` คีย์ลัด `mic_clean_toggle` ไม่บันทึกเสียงลงไฟล์
+- ค่าเก็บใน `config.ini` → `[settings]` `mic_clean`, `mic_clean_device`, `mic_clean_strength` และ `mic_boost` คีย์ลัด `mic_clean_toggle` ไม่บันทึกเสียงลงไฟล์
 - ไฟล์: `core/mic_cleaner.py` (เปิดและเฝ้าโปรเซส), `core/mic_cleaner_process.py`, `gui/qt/controllers/mic_cleaner.py`
+
+### 6.7 ความแรงของการตัดเสียง และเร่งเสียงไมค์ (3.15.3)
+
+ใช้ได้ทั้งไมค์ที่ต่อกับคอม (ข้อ 6.6) และไมค์มือถือ (ข้อ 7.9) **ตั้งแยกกัน** อยู่ใต้สวิตช์ตัดเสียงของไมค์แต่ละตัว และมีผลเฉพาะตอนเปิดสวิตช์นั้น ตัวเลือกของไมค์มือถืออยู่ทั้งหน้ามือถือ → แท็บเสียงไมค์ และหน้าเสียงพูดเข้าไมค์ → แท็บตัดเสียงรบกวนไมค์ เป็นค่าเดียวกัน
+
+| **ความแรงของการตัดเสียง (Noise removal strength)** | ค่าในไฟล์ | เสียงรบกวนเบาลงได้ไม่เกิน | วัดจากเสียงที่อัดไว้ |
+| --- | --- | --- | --- |
+| เต็มที่: ตัดมากที่สุด (Full: removes the most) เริ่มต้น | `full` | 100 dB | ราว 31 dB |
+| กลาง (Medium) | `medium` | 24 dB | ราว 21 dB |
+| เบา: ยังได้ยินเสียงรอบตัวบ้าง (Light: keeps some of the room) | `light` | 12 dB | ราว 11 dB |
+| ไม่ตัด: เร่งเสียงอย่างเดียว (None: only the volume boost) | `none` | ไม่ตัด | 0 |
+
+**เร่งเสียงไมค์ (Microphone volume boost)** 100–500% ทีละ 10 เริ่มต้น 100 ค่าที่มากทำให้เสียงรบกวนที่เหลือดังขึ้นด้วย
+
+**เลือกอย่างไร**: เสียงพูดขาดคำหรือฟังแข็ง → ลดจากเต็มที่เป็นกลางหรือเบา | ยังได้ยินเสียงรบกวน → เต็มที่ | ปลายทางบอกว่าเสียงเบา → เร่ง 150–200% ก่อน แล้วค่อยเพิ่ม
+
+ข้างใน (`Voice` ใน `core/mic_cleaner_process.py` ใช้ร่วมกันทั้งสองไมค์)
+
+- Hush ตัดเต็มที่เสมอ แล้วผสมเสียงเดิมกลับเข้าไปตามความแรง: `ผล = เสียงสะอาด × (1 − k) + เสียงเดิม × k` โดย `k = 10^(−dB/20)` ผลเท่ากับ `atten_lim` ของ Hush เอง แต่เปลี่ยนได้โดยไม่ต้องสร้างโมเดลใหม่ เสียงจึงไม่สะดุด
+- เสียงสะอาดช้ากว่าเสียงเดิม 1 บล็อก (160 ตัวอย่าง = 10 ms) จึงต้องผสมกับบล็อก**ก่อนหน้า** ถ้าลืม เสียงจะก้อง
+- ความดัง = เปอร์เซ็นต์ที่เร่ง × 1.4 (`BOOST` ชดเชยที่ Hush ทำให้เสียงพูดเบาลงราว 3 dB) โหมด `none` ไม่คูณ 1.4
+- ตัวกันเสียงแตก: ถ้าเกิน 0.9 (`LOUDEST`) ลดลงภายใน 1 ms แล้วค่อยๆ กลับภายในราวครึ่งวินาที
+- เปลี่ยนค่าแล้วเสียงไล่ระดับใน 10 ms จึงไม่มีเสียงคลิก
+- ทางเดินของค่า: หน้าจอ `FilterOptions.qml` → `setStrength` / `setBoost` (ไมค์คอม) หรือ `setNoiseStrength` / `setMicBoost` (มือถือ) → `config.ini` → `write_options` ใน `core/mic_cleaner.py` เขียนไฟล์ `noise_filter_pc.json` หรือ `noise_filter_phone.json` → โปรเซสอ่านทุก 0.3 วินาที
+- ใช้ไฟล์เพราะโปรเซสของไมค์มือถือไม่มี stdin ให้ส่งค่า ถ้าไฟล์อ่านไม่ได้หรือเขียนค้างครึ่งทาง ใช้ค่าเดิมต่อ ค่าที่ไม่รู้จักกลายเป็น `full` และการเร่งถูกบีบให้อยู่ใน 100–500 (`tidy_options`)
+- ไมค์ไม่เริ่มใหม่เมื่อเปลี่ยนสองค่านี้ ต่างจากการเปิดปิดสวิตช์ตัดเสียง
 
 ---
 
@@ -578,7 +606,7 @@ Android 11 ขึ้นไป, เปิด Developer options และ USB debu
 สวิตช์ **ตัดเสียงรบกวนจากไมค์มือถือ (Clean the phone microphone)** อยู่สองที่ คือหน้ามือถือ → แท็บเสียงไมค์ และหน้าเสียงพูดเข้าไมค์ → แท็บตัดเสียงรบกวนไมค์ เป็นค่าเดียวกัน ค่าเริ่มต้นปิด ใช้ได้ทั้ง USB และ Wi-Fi
 
 ```text
-scrcpy-server ในมือถือ → adb forward → เสียงดิบ 48 kHz stereo → กรองความถี่สูงและลดเหลือ 16 kHz mono → Hush → ขยาย 1.4 เท่า → Fifo → CABLE Input
+scrcpy-server ในมือถือ → adb forward → เสียงดิบ 48 kHz stereo → กรองความถี่สูงและลดเหลือ 16 kHz mono → Hush → ผสมตามความแรง เร่งเสียง และกันเสียงแตก (ข้อ 6.7) → Fifo → CABLE Input
 ```
 
 - scrcpy.exe ส่งเสียงเข้า Windows เองจึงแทรกกลางไม่ได้ เมื่อเปิดสวิตช์ โปรแกรมเปิด `core/phone_cleaner_process.py` **แทน** scrcpy.exe ในที่เดียวกัน (`_filter_command` ใน `controller_stream.py`) การต่อใหม่ การสลับ USB/Wi-Fi และการหยุดจึงใช้โค้ดเดิม
@@ -588,7 +616,7 @@ scrcpy-server ในมือถือ → adb forward → เสียงดิ
 - ถ้าไม่มีตัวตัดเสียงหรือไม่มีไฟล์ `scrcpy-server` ไมค์ยังทำงานแบบเดิมและหน้าจอเตือน สถานะ `noise_filter` ใน controller คือ `off`, `on` หรือ `missing`
 - ไฟล์ที่ส่งไปมือถือชื่อ `/data/local/tmp/streamer-suite-mic.jar` ใช้คนละชื่อกับ scrcpy เพราะ scrcpy ลบไฟล์ของตัวเองตอนจบ
 - รอเสียงแรกไม่เกิน 10 วินาที และถือว่าหลุดเมื่อไม่มีเสียงมา 5 วินาที
-- ค่าเก็บใน `config.ini` → `[mobile_microphone]` `noise_filter` คีย์ลัด `phone_clean_toggle`
+- ค่าเก็บใน `config.ini` → `[mobile_microphone]` `noise_filter`, `noise_strength` และ `mic_boost` คีย์ลัด `phone_clean_toggle`
 - ผลที่วัดกับมือถือ Android 16 หนึ่งเครื่อง: เสียงแรกมาใน 1.1 วินาทีทาง USB และ 1.3 วินาทีทาง Wi-Fi ใช้ CPU ราว 4.5% ของหนึ่งคอร์
 
 ---
@@ -1033,6 +1061,10 @@ Qt วาดเมนูนี้เองด้วย `-platform windows:menus=
 
 Optimizer ทำงานอยู่ไหม → สวิตช์เปิดไหม → เกมอยู่ในรายการเกมที่รองรับไหม ถ้าไม่ ให้เพิ่ม .exe ด้วยกฎ P-CORE → รอ 5 วินาที → ดูบรรทัด `Power plan: …` ในบันทึก → โน้ตบุ๊กบางรุ่นมีโปรแกรมของผู้ผลิตที่เปลี่ยนแผนพลังงานเอง
 
+### 14.18 เสียงไมค์เบา ขาดคำ หรือเร่งเสียงแล้วไม่ดังขึ้น (3.15.3)
+
+สวิตช์ตัดเสียงของไมค์ตัวนั้นเปิดอยู่ไหม ถ้าปิด สองค่านี้ไม่มีผล → ปรับถูกไมค์ไหม ไมค์คอมกับไมค์มือถือตั้งแยกกัน → ปลายทางเลือก CABLE Output ไหม → เสียงขาดคำ ให้ลดความแรง → เสียงเบา ให้เร่ง 150–200% → เร่งแล้วเสียงดังเท่าเดิม แปลว่าถึงเพดานกันเสียงแตกแล้ว ให้ดูระดับเสียงที่ปลายทาง → ในบันทึกมี `Could not save the noise filter options` แปลว่าเขียนไฟล์ใน `%APPDATA%` ไม่ได้
+
 ---
 
 ## 15. ความเป็นส่วนตัวและการเชื่อมต่อภายนอก
@@ -1112,6 +1144,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 - เมนู tray ต้องทดสอบบน Windows จริง ไม่ใช่แค่ offscreen
 - ห้ามตั้งคีย์ใน state ว่า `values` เพราะชนกับชื่อพารามิเตอร์ของ `StateObject.update_state(values=None, **kwargs)` ค่าจะไม่ขึ้นหน้าจอโดยไม่มี error เครื่องคิดเลขจึงใช้ `saved`
 - สคริปต์ตัดเสียงสองไฟล์รันด้วย Python 3.12 ใน `third_party/denoise` ห้าม import โมดูลอื่นของโปรเจกต์ ยกเว้น `phone_cleaner_process` ที่ใช้ของจาก `mic_cleaner_process` Python ตัวนั้นไม่หาไฟล์ในโฟลเดอร์ของสคริปต์เอง จึงต้องเพิ่ม `sys.path` และสองไฟล์นี้ต้องเป็นไฟล์จริงใน `build_exe.spec` ไม่ใช่โมดูลที่รวมใน .exe
+- โมเดล Hush ใช้ได้เฉพาะในเธรดที่สร้างมัน สร้างในเธรดอื่นแล้วส่งต่อ โปรเซสล้มทันที
+- โปรแกรมหลัก import `tidy_options` จาก `core/mic_cleaner_process.py` ไฟล์นั้นจึงต้อง import ได้ใน Python 3.14 โดยไม่มี numpy และ Hush ให้ import สองตัวนี้ในฟังก์ชันเท่านั้น
 - `third_party/` ไม่อยู่ใน git โหลดด้วย `tools/fetch_third_party.py` ซึ่งตรวจ SHA-256 ทุกไฟล์
 - การเปลี่ยนแผนพลังงานต้องผ่าน `StabilityEngine.switch_plan` เพื่อให้ Live Trim พักถูกต้อง ห้ามเรียก powercfg ตรงๆ
 
@@ -1157,6 +1191,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 **ไม่ให้เพื่อนใน Discord ได้ยินเสียงแชท แต่ตัวเองยังได้ยิน**: กดปุ่มแชทเข้าไมค์ที่หัวทุกหน้าให้เป็นปิด
 
 **ตัดเสียงเพลงข้างบ้านออกจากไมค์**: หน้าเสียงพูดเข้าไมค์ → แท็บตัดเสียงรบกวนไมค์ → เปิดสวิตช์ไมค์ที่ต่อกับคอมหรือไมค์มือถือ → Discord เลือก CABLE Output และปิดตัวตัดเสียงของ Discord
+
+**ไมค์เบาแต่ห้องเงียบอยู่แล้ว**: เปิดสวิตช์ตัดเสียงของไมค์ตัวนั้น → ความแรงเลือกไม่ตัด → เร่งเสียงไมค์ 150–200% → ปลายทางเลือก CABLE Output
 
 **อ่านแชทบนจอเองโดยไม่ให้บอทพูด**: หน้าบอทอ่านแชท → แท็บเสียงและการอ่าน → ปิดอ่านแชทออกเสียง → กดแสดงแชทบนจอเกม → เริ่มบอท
 
@@ -1229,6 +1265,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | `Clean microphone: …` | ตัดเสียงไมค์คอมมีปัญหา บันทึกครั้งเดียวต่อสาเหตุ แม้ลองใหม่ทุก 5 วินาที | `gui/qt/controllers/mic_cleaner.py` |
 | `Noise filter is on: phone -> Hush -> CABLE Input, buffer N ms` | ตัดเสียงไมค์มือถือทำงาน | ข้อ 7.9 |
 | `The noise filter is not installed: the phone microphone runs without it` | ขาดไฟล์ จึงใช้ scrcpy แบบเดิม | `phone_command` |
+| `Could not save the noise filter options: …` | เขียนไฟล์ความแรงและการเร่งเสียงไม่ได้ ตัวตัดเสียงใช้ค่าเดิมต่อ | ข้อ 6.7 |
 | `ERROR: no sound from the phone: …` | มือถือไม่ส่งเสียงใน 10 วินาที | ข้อ 14.16 |
 | `…  Retry N in X s` | มือถือหลุดและกำลังรอลองใหม่ | `_schedule_reconnect` |
 | `Gave up after N attempts; plug in the USB cable, or press Reconnect…` | ลองครบแล้ว แต่ยังเฝ้ารอสาย USB | `_usb_watch` |
@@ -1276,6 +1313,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | แชทขึ้นบนจอเกมแต่บอทไม่พูด | ปิดอ่านแชทออกเสียงไว้ |
 | เปิดตัดเสียงแล้วเสียงช้าลงเล็กน้อย | ต้องรอประมวลผล ราว 78 ms สำหรับไมค์คอม |
 | เปิดตัดเสียงไมค์มือถือแล้วเสียงหายไปครู่หนึ่ง | ไมค์เริ่มใหม่ราว 2 วินาที |
+| เร่งเสียงไมค์แล้วเสียงรบกวนดังขึ้นด้วย | การเร่งขยายทุกอย่างที่เหลือ |
+| เร่ง 500% แล้วไม่ดังกว่า 300% | เสียงถึงเพดานกันเสียงแตกแล้ว |
+| เลือกความแรงเบาแล้วยังได้ยินเสียงรอบตัว | เป็นความตั้งใจของระดับนี้ |
 | เปลี่ยน Codec แล้วไมค์มือถือไม่ต่าง | ตอนเปิดตัดเสียงไม่ใช้ค่านี้ |
 | เพดาน CPU หายตอนเล่นเกม | เปิดใช้ High performance ตอนเล่นเกมไว้ |
 | มี `python.exe` ใน Task Manager | โปรเซสตัดเสียงรบกวน |
@@ -1303,6 +1343,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 
 **ตัดเสียงไมค์มือถือไม่ทำงาน** → ดูว่า state `noise_filter` เป็น `missing` ไหม → ลองปิดสวิตช์เพื่อแยกว่าเป็นที่ scrcpy หรือที่ตัวตัดเสียง → ดูบรรทัด `ERROR:` → รุ่นของ `scrcpy-server` ต้องตรงกับ scrcpy.exe ในโฟลเดอร์เดียวกัน
 
+**เปลี่ยนความแรงหรือการเร่งแล้วไม่มีผล** → ดูค่าใน `config.ini` → ดูว่า `noise_filter_pc.json` หรือ `noise_filter_phone.json` เปลี่ยนตามไหม ถ้าไม่เปลี่ยน ปัญหาอยู่ที่ controller หรือสิทธิ์เขียนไฟล์ → ถ้าเปลี่ยน ดูว่าคำสั่งที่เปิดโปรเซสมีที่อยู่ไฟล์นี้เป็นตัวสุดท้ายไหม → แล้วจึงดู `Voice`
+
 ### 19.6 รูปแบบบั๊กที่เคยเกิดซ้ำ
 
 | รูปแบบ | สิ่งที่ต้องตรวจทุกครั้ง |
@@ -1320,13 +1362,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | ผู้ใช้เรียกชื่อระบบผิด | รายงานว่า System TTS เข้าไมค์ แต่จริงเป็นเสียงแชท ให้ดูค่าใน `config.ini` ก่อนแก้โค้ด |
 | ค่าเดียวกันเขียนไว้หลายไฟล์ | เลขรุ่นเคยอยู่ใน `build_release.ps1` ด้วย ลืมแก้แล้ว build ล้ม ให้อ่านจากที่เดียว |
 | สคริปต์ที่รันด้วย Python ตัวอื่น | เทสต์ต้องเปิดไฟล์จริงด้วย Python ตัวนั้น การ import ในเทสต์ผ่านไม่ได้แปลว่าใช้จริงได้ |
+| QObject ที่ทิ้งแล้วถูกเก็บกวาดระหว่างที่ Qt ทำงาน | เทสต์ทั้งโปรเซสดับโดยไม่บอกสาเหตุ และเกิดเฉพาะบางชุดเทสต์ ให้ `gc.collect()` ก่อนหมุน event loop |
 
 ### 19.7 ขั้นตอนแก้และตรวจ
 
 1. เขียนเทสต์ที่จำลองอาการในไฟล์ `tests/test_<ระบบ>.py` และดูว่าล้มจริง
 2. แก้ให้น้อยที่สุดในชั้นที่เป็นต้นเหตุ ตรวจข้อ 16.4
 3. ถ้าเพิ่มข้อความบนหน้าจอ เพิ่มคำแปลใน `gui/i18n.py`
-4. รันเทสต์ทั้งหมด (ข้อ 16.2) รุ่น 3.15.2 มี 582 ข้อ
+4. รันเทสต์ทั้งหมด (ข้อ 16.2) รุ่น 3.15.3 มี 587 ข้อ
 5. ทดสอบกับของจริงในส่วนที่เทสต์จำลอง แล้วบอกตรงๆ ว่าส่วนใดยังไม่ได้ทดสอบ
 6. ขึ้นเลขรุ่นและ `CHANGELOG.md` เป็นภาษาไทย แล้วบิลด์และติดตั้งตรวจ .exe จริง (ข้อ 16.3)
 
@@ -1340,6 +1383,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 
 | รุ่นที่แก้ | อาการ | ต้นเหตุ | วิธีแก้ |
 | --- | --- | --- | --- |
+| 3.15.3 | เปลี่ยนความแรงขณะใช้แล้วตัวตัดเสียงล้ม (พบก่อนออกรุ่น) | สร้างโมเดล Hush ในเธรดที่เฝ้าไฟล์ แต่โมเดลใช้ได้เฉพาะเธรดที่สร้าง | ใช้โมเดลเดียวตลอดและผสมเสียงเดิมกลับเข้าไปแทน เสียงไม่สะดุดด้วย |
+| 3.15.3 | เทสต์หน้าจอดับเป็นบางครั้ง ไม่เกี่ยวกับตัวโปรแกรม | controller ที่เทสต์ก่อนหน้าทิ้งไว้ถูกเก็บกวาดขณะ Qt ทำงาน | `gc.collect()` ใน `tests/test_qt_ui.py` ก่อนให้ Qt ทำงาน |
 | 3.15.2 | ตัดเสียงรบกวนใช้กับไมค์มือถือไม่ได้ | 3.15.1 ตัดได้เฉพาะไมค์ที่ต่อกับคอม scrcpy.exe ส่งเสียงเข้า CABLE เองจึงแทรกกลางไม่ได้ | รับเสียงจาก scrcpy-server เองด้วย `core/phone_cleaner_process.py` |
 | 3.15.2 | ตัวตัดเสียงมือถือหา `mic_cleaner_process` ไม่เจอ (พบก่อนออกรุ่น) | Python แบบ embed ไม่เพิ่มโฟลเดอร์ของสคริปต์ใน `sys.path` | เพิ่มเอง และมีเทสต์ที่รันไฟล์จริง |
 | 3.15.2 | build ล้มเพราะเลขรุ่นไม่ตรง (พบก่อนออกรุ่น) | `build_release.ps1` เขียนเลขรุ่นตายตัว | อ่านจาก `core/version.py` |
@@ -1370,7 +1415,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 
 ## 21. ข้อจำกัดที่รู้แล้วและจุดเสี่ยง
 
-เป็นสิ่งที่อ่านพบในโค้ด 3.15.2 ไม่ใช่ทุกข้อที่มีผู้ใช้รายงาน
+เป็นสิ่งที่อ่านพบในโค้ด 3.15.3 ไม่ใช่ทุกข้อที่มีผู้ใช้รายงาน
 
 | จุด | รายละเอียด |
 | --- | --- |
@@ -1385,6 +1430,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | เครื่องคิดเลขและปุ่มเสียงเข้าไมค์ (3.15.1) | เทสต์ผ่าน และลองหน้าจอแบบจำลองด้วยเมาส์กับคีย์บอร์ดแล้ว ยังไม่ได้คลิกในโปรแกรมที่ติดตั้ง และยังไม่ได้ฟังเสียงที่ปลายทางไมค์ |
 | ตัดเสียงไมค์คอม (3.15.1) | เสียงที่อัดจากไมค์จริงผ่าน Hush แล้วดี และรันทั้งโปรแกรมกับไมค์ที่เงียบได้ ยังไม่ได้พูดจริงผ่านโปรแกรมที่ติดตั้ง และยังไม่ได้ลองกับเพลงข้างบ้านจริง |
 | ตัดเสียงไมค์มือถือ (3.15.2) | วัดกับมือถือเครื่องเดียวด้วยเสียงที่เล่นในเครื่อง เจ้าของโปรเจกต์ตอบรับแล้ว ยังไม่ได้ลองกับมือถือรุ่นอื่น |
+| ความแรงและการเร่งเสียงไมค์ (3.15.3) | เสียงเท่ากับตัวจำกัดของ Hush เอง และเปลี่ยนค่าระหว่างทำงานแล้วไม่สะดุด (ไมค์ที่เงียบ) เจ้าของโปรเจกต์ตอบว่าดีหลังติดตั้ง โดยไม่ได้บอกว่าลองระดับไหน ระดับเสียงที่เบาลงวัดจากไฟล์เสียงชุดเดียว |
 | High performance ตอนเล่นเกม | เทสต์ผ่านและหาเกมที่เปิดอยู่เจอ ยังไม่ได้ทดสอบการสลับแผนจริงตอนเปิดและปิดเกม |
 | ปิดการอ่านแชทออกเสียง | เทสต์ผ่าน ยังไม่ได้ทดสอบกับไลฟ์จริง |
 | เพดาน CPU กับแผนพลังงาน | ถ้าแผนที่ใช้ตอนเปิดโปรแกรมไม่ใช่แผนที่บันทึกโปรไฟล์ไว้ เพดานไม่ถูกใช้ และหน้าจอไม่เตือน มีแค่ใน log |
@@ -1401,7 +1447,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 ## 22. คำสั่งพร้อมวางให้ AI
 
 ```text
-คุณคือผู้เชี่ยวชาญโปรแกรม TDitbam Streamer Suite 3.15.2 บน Windows
+คุณคือผู้เชี่ยวชาญโปรแกรม TDitbam Streamer Suite 3.15.3 บน Windows
 ใช้เอกสารที่แนบเป็นแหล่งข้อมูลหลัก และทำตามกติกาในข้อ 0
 
 ถ้าผู้ถามเป็นผู้ใช้:
@@ -1449,6 +1495,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | สั่งผู้ช่วย AI ให้บันทึกค่าในเครื่องคิดเลขได้ไหม | ยังไม่ได้ |
 | ตัดเสียงรบกวนไมค์ต้องมีการ์ดจอไหม | ไม่ต้อง ทำงานบน CPU |
 | ใช้ไมค์มือถือ ต้องเปิดตัดเสียงตรงไหน | หน้ามือถือ → เสียงไมค์ หรือหน้าเสียงพูดเข้าไมค์ → ตัดเสียงรบกวนไมค์ สวิตช์ไมค์มือถือ |
+| อยากเร่งเสียงไมค์อย่างเดียวโดยไม่ตัดเสียงรบกวน ทำอย่างไร | เปิดสวิตช์ตัดเสียง แล้วเลือกความแรงเป็นไม่ตัด และเลื่อนเร่งเสียงไมค์ |
+| เปลี่ยนความแรงตอนกำลังคุยอยู่ ไมค์จะหลุดไหม | ไม่หลุด มีผลภายในครึ่งวินาที |
+| แก้ `noise_filter_pc.json` เองได้ไหม | มีผลชั่วคราว โปรแกรมเขียนทับจาก `config.ini` เมื่อเริ่มหรือเปลี่ยนค่า |
 | อยากอ่านแชทบนจอเองโดยไม่มีเสียง ต้องหยุดบอทไหม | ไม่ต้อง ปิดอ่านแชทออกเสียง แล้วเปิดแชทบนจอ |
 | เปิดเกมแล้วแผนพลังงานไม่เปลี่ยน ดูอะไรก่อน | Optimizer ต้องทำงานอยู่ และเกมต้องอยู่ในรายการหรือมีกฎ P-CORE |
 | เปิด High performance ตอนเล่นเกม เพดาน CPU ที่บันทึกกับ Balanced ยังใช้ไหม | ไม่ พักตอนเล่นเกมและกลับมาหลังปิดเกม |
@@ -1474,6 +1523,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | `ram_cleanup` | `False` |
 | `mic_clean` | `False` |
 | `mic_clean_device` | ไม่มีคีย์ = ยังไม่เคยเลือก |
+| `mic_clean_strength` | `full` |
+| `mic_boost` | `100` |
 
 ### A.2 `config.ini` → `[settings]` ส่วนบอทอ่านแชท
 
@@ -1544,6 +1595,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | `wifi_failover` | bool | `False` |
 | `usb_audio_buffer` | int | `10` |
 | `noise_filter` | bool | `False` |
+| `noise_strength` | str | `full` |
+| `mic_boost` | int | `100` |
 | `voice_alerts` | bool | `True` |
 | `camera_id` | str | *(ว่าง)* |
 | `camera_facing` | str | `front` |
@@ -1638,8 +1691,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | `gui/qt/controllers/cleanup_schedule.py` | `CleanupScheduleController` | `refresh()` `set(key, value)` `setDay(day, on)` `setEnabled(on)` `save()` |
 | `gui/qt/controllers/cpu_stability.py` | `CpuStabilityController` | `setTabVisible(visible)` `setMode(mode)` `setAffinity(affinity)` `setSync(enabled)` `setField(key, value)` `setLiveTrim(enabled)` `setProfileName(name)` `setPlan(plan)` `loadProfile(name)` `apply()` `restore()` `recalculate()` `saveProfile()` `setStartup(enabled)` `setGameManagement(enabled)` `restoreWindowsDefaults()` |
 | `gui/qt/controllers/dashboard.py` | `DashboardController` | `_pull_snapshot()` `_drain_logs()` `clearLog(key)` `toggleTts()` `toggleOptimizer()` |
-| `gui/qt/controllers/mic_cleaner.py` | `MicCleanerController` | `refresh(done)` `setOn(on)` `setMic(mic)` |
-| `gui/qt/controllers/mobile_mic.py` | `MobileMicPageController` | `setField(key, value)` `setMode(mode)` `commitTcpipFields()` `setToggle(key, value)` `setFailover(enabled)` `setUsbBuffer(value)` `setNoiseFilter(on)` `commitReconnectLimit()` `setBufferPreview(value)` `commitBufferEntry()` `applyPreset(value)` `setSource(value)` `setCodec(value)` `setBitrate(value)` `commitAudio()` `setRequireAudio(value)` `resetAudio()` `resetSettings()` `command(name)` `usbToWifi()` `enableTcpip()` `pair()` `connectWireless()` `selectDevice(serial)` `copyCommand()` `routeToCable()` `installVbcable()` `setCamera(key, value)` `refreshCameras()` `startCamera()` `stopCamera()` `openObs()` `testMicrophone()` `browseTool(tool)` `downloadScrcpy()` `_tick()` `clearLog()` |
+| `gui/qt/controllers/mic_cleaner.py` | `MicCleanerController` | `refresh(done)` `setOn(on)` `setMic(mic)` `setStrength(strength)` `setBoost(percent)` |
+| `gui/qt/controllers/mobile_mic.py` | `MobileMicPageController` | `setField(key, value)` `setMode(mode)` `commitTcpipFields()` `setToggle(key, value)` `setFailover(enabled)` `setUsbBuffer(value)` `setNoiseFilter(on)` `setNoiseStrength(strength)` `setMicBoost(percent)` `commitReconnectLimit()` `setBufferPreview(value)` `commitBufferEntry()` `applyPreset(value)` `setSource(value)` `setCodec(value)` `setBitrate(value)` `commitAudio()` `setRequireAudio(value)` `resetAudio()` `resetSettings()` `command(name)` `usbToWifi()` `enableTcpip()` `pair()` `connectWireless()` `selectDevice(serial)` `copyCommand()` `routeToCable()` `installVbcable()` `setCamera(key, value)` `refreshCameras()` `startCamera()` `stopCamera()` `openObs()` `testMicrophone()` `browseTool(tool)` `downloadScrcpy()` `_tick()` `clearLog()` |
 | `gui/qt/controllers/optimizer.py` | `OptimizerController` | `set(key, value)` `setAndSave(key, value)` `save()` `setChoice(key, value)` `searchGames(text)` `setGameAffinity(executable, mode)` `addTarget(name)` `addSelectedProcess(name)` `removeTarget(name)` `browseTarget()` `addPath()` `removePath(path)` `refresh_running_processes()` `searchProcesses(text)` `resetConfig()` `updateGames()` `runCleanup()` `clearCleanupLog()` |
 | `gui/qt/controllers/ram_cleanup.py` | `RamCleanupController` | `refresh()` `setEnabled(on)` `clearNow()` |
 | `gui/qt/controllers/reminders.py` | `RemindersController` | `acknowledge()` `set(key, value)` `listen(index)` `setVoice(key, on)` |
@@ -1677,10 +1730,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | `core/mobile_mic/audio_devices.py` | 98 | Read-only list of Windows audio endpoints (no extra packages, no changes). | `AudioEndpoint` |
 | `core/mobile_mic/audio_routing.py` | 181 | Per-app audio output routing on Windows (no extra packages, no drivers). | `AudioRoutingError`, `RouteResult`, `_Guid`, `_Api`, `AudioPolicy` |
 | `core/mobile_mic/camera.py` | 346 | Phone Webcam: show an Android camera through scrcpy, for OBS Virtual Camera. | `PhoneCameraInfo`, `CameraSettings`, `PhoneCamera` |
-| `core/mobile_mic/controller.py` | 657 | Mobile Microphone controller: one background worker, no busy loops. | `MobileMicController` |
+| `core/mobile_mic/controller.py` | 665 | Mobile Microphone controller: one background worker, no busy loops. | `MobileMicController` |
 | `core/mobile_mic/controller_commands.py` | 496 | Mobile Microphone controller: the commands the worker thread runs (connect, pair, start, stop...). | `ConnectionCommandsMixin` |
 | `core/mobile_mic/controller_failover.py` | 420 | Mobile Microphone controller: reconnecting and USB <-> Wi-Fi failover. | `FailoverMixin` |
-| `core/mobile_mic/controller_stream.py` | 265 | Mobile Microphone controller: the scrcpy audio process (launch, watch, reconnect, stop). | `StreamProcessMixin` |
+| `core/mobile_mic/controller_stream.py` | 266 | Mobile Microphone controller: the scrcpy audio process (launch, watch, reconnect, stop). | `StreamProcessMixin` |
 | `core/mobile_mic/core_audio.py` | 322 | Windows Core Audio (MMDevice API) and Configuration Manager via ctypes. | `CoreAudioError`, `Endpoint`, `DevNodeStatus`, `_Guid`, `_PropertyKey`, `_Blob`, `_PropVariantUnion`, `_PropVariant`, `CoreAudio`, `PeakMeter` |
 | `core/mobile_mic/dependencies.py` | 266 | Locate adb/scrcpy, and optionally download scrcpy from its official GitHub. | `DependencyError`, `ReleaseAsset` |
 | `core/mobile_mic/detached.py` | 267 | Start a program outside this app's process tree (Windows). | `DetachedProcess` |
@@ -1689,7 +1742,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | `core/mobile_mic/process_utils.py` | 49 | Small subprocess helpers that never open a console window. | `CommandResult` |
 | `core/mobile_mic/scrcpy.py` | 270 | scrcpy capability detection and audio-only command building. | `ScrcpyCapabilities`, `AudioSettings` |
 | `core/mobile_mic/screen_share.py` | 321 | Screen Share: show the phone screen on the PC and play the phone's sound. | `ScreenShareSettings`, `ScreenShare`, `PhoneSound` |
-| `core/mobile_mic/settings.py` | 257 | Persistent Mobile Microphone settings stored in the app's config.ini. | `MobileMicSettings` |
+| `core/mobile_mic/settings.py` | 262 | Persistent Mobile Microphone settings stored in the app's config.ini. | `MobileMicSettings` |
 | `core/mobile_mic/states.py` | 74 | Mobile Microphone connection states, failure reasons and timing constants. | `OperationFailed` |
 | `core/mobile_mic/vbcable.py` | 315 | VB-CABLE Virtual Audio Driver: detection and installation. | `VbCableError`, `CableStatus`, `_ShellExecuteInfo` |
 | `core/mobile_mic/voice_alerts.py` | 230 | Spoken alerts of every system, using the program's gTTS voice. | `VoiceAlerts` |
@@ -1710,9 +1763,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | `core/windows_scripts.py` | 32 | Third-party Windows scripts listed on Windows Tools > Scripts. | `WindowsScript` |
 | `core/chat_feed.py` | 18 | Copy live chat to other parts of the app while the bot reads it. | `ChatTap` |
 | `core/calculator.py` | 279 | Calculator with saved values: after ``405 = 130,000``, ``405 × 50,000`` uses 130,000. | `CalcError`, `_Parser`, `Calculator` |
-| `core/mic_cleaner.py` | 100 | Starts and watches core/mic_cleaner_process.py (microphone noise filter). | `MicCleaner` |
-| `core/mic_cleaner_process.py` | 183 | Microphone -> Hush noise filter -> CABLE Input, as a program of its own. | `Problem`, `Fifo` |
-| `core/phone_cleaner_process.py` | 203 | Phone microphone -> Hush noise filter -> CABLE Input, as a program of its own. | `ToFilterRate`, `Phone` |
+| `core/mic_cleaner.py` | 115 | Starts and watches core/mic_cleaner_process.py (microphone noise filter). | `MicCleaner` |
+| `core/mic_cleaner_process.py` | 250 | Microphone -> Hush noise filter -> CABLE Input, as a program of its own. | `Problem`, `Voice`, `Fifo` |
+| `core/phone_cleaner_process.py` | 200 | Phone microphone -> Hush noise filter -> CABLE Input, as a program of its own. | `ToFilterRate`, `Phone` |
 | `gui/qt/__init__.py` | 6 | PySide6 + Qt Quick/QML front end for TDitbam Streamer Suite. | - |
 | `gui/qt/ai_tools.py` | 428 | What the AI Assistant may do in Streamer Suite. | `Confirm`, `ToolError`, `AppTools` |
 | `gui/qt/app.py` | 510 | Qt Quick (QML) front end of Streamer Suite. | `WindowManager` |
@@ -1724,7 +1777,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | `gui/qt/controllers/cleanup_schedule.py` | 176 | Optimizer > Cleanup: when Windows Task Scheduler runs the automatic cleanup. | `CleanupScheduleController` |
 | `gui/qt/controllers/cpu_stability.py` | 500 | CPU Stability controls (Optimizer > CPU Stability), ported from ``gui/cpu_stability_frame.py``. The engine calls are identical; they run on the dedicated single ``cpu-stability`` worker exactly as before. | `CpuStabilityController` |
 | `gui/qt/controllers/dashboard.py` | 403 | Dashboard: hardware monitor, master controls and logs. | `HardwareMonitor`, `GuiLogHandler`, `DashboardController` |
-| `gui/qt/controllers/mobile_mic.py` | 1081 | Phone page: Android phone -> scrcpy (audio only) -> Windows. | `MobileMicPageController` |
+| `gui/qt/controllers/mobile_mic.py` | 1097 | Phone page: Android phone -> scrcpy (audio only) -> Windows. | `MobileMicPageController` |
 | `gui/qt/controllers/optimizer.py` | 390 | Optimizer page (programs, supported games, directories) and the shared Optimizer settings used by its Cleanup tab. | `OptimizerController` |
 | `gui/qt/controllers/ram_cleanup.py` | 93 | Optimizer > Cleanup: empty the standby memory every hour (Task Scheduler). | `RamCleanupController` |
 | `gui/qt/controllers/reminders.py` | 168 | Reminders page: up to 20 texts, spoken by System TTS at their time. | `RemindersController` |
@@ -1737,7 +1790,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | `gui/qt/controllers/windows_tools.py` | 153 | Windows Tools > WinGet Manager. The Scheduler tab uses OptimizerController. | `WindowsToolsController` |
 | `gui/qt/controllers/chat_overlay.py` | 216 | Live chat on top of the game: a see-through window that ignores the mouse. | `ChatOverlayController` |
 | `gui/qt/controllers/calculator.py` | 90 | Calculator page: calculations, saved values ("405 = 130,000") and history. | `CalculatorController` |
-| `gui/qt/controllers/mic_cleaner.py` | 163 | Clean microphone (Voice to Mic page): the real microphone without noise, into CABLE Input. | `MicCleanerController` |
+| `gui/qt/controllers/mic_cleaner.py` | 192 | Clean microphone (Voice to Mic page): the real microphone without noise, into CABLE Input. | `MicCleanerController` |
 | `gui/qt/dispatch.py` | 118 | Thread-safe hand-off from worker threads to the Qt GUI thread. | `Dispatcher`, `LatestValue`, `TaskPool` |
 | `gui/qt/models.py` | 149 | List models for QML views (virtualized; only visible rows are created). | `LogModel`, `RowsModel` |
 | `gui/qt/qml/components/AppButton.qml` | 44 | - | - |
@@ -1764,6 +1817,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | `gui/qt/qml/components/Theme.qml` | 68 | - | - |
 | `gui/qt/qml/components/TimeList.qml` | 114 | - | - |
 | `gui/qt/qml/components/Ui.qml` | 16 | - | - |
+| `gui/qt/qml/components/FilterOptions.qml` | 43 | - | - |
 | `gui/qt/qml/dialogs/AppMessageDialog.qml` | 78 | - | - |
 | `gui/qt/qml/dialogs/SettingsSearchDialog.qml` | 80 | - | - |
 | `gui/qt/qml/Main.qml` | 310 | - | - |
@@ -1772,13 +1826,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | `gui/qt/qml/pages/CleanupTab.qml` | 111 | - | - |
 | `gui/qt/qml/pages/CpuStabilityTab.qml` | 113 | - | - |
 | `gui/qt/qml/pages/DashboardPage.qml` | 487 | - | - |
-| `gui/qt/qml/pages/MobileMicPage.qml` | 637 | - | - |
+| `gui/qt/qml/pages/MobileMicPage.qml` | 642 | - | - |
 | `gui/qt/qml/pages/OptimizerPage.qml` | 289 | - | - |
 | `gui/qt/qml/pages/RemindersPage.qml` | 57 | - | - |
 | `gui/qt/qml/pages/SettingsPage.qml` | 165 | - | - |
 | `gui/qt/qml/pages/ShortcutsPage.qml` | 181 | - | - |
 | `gui/qt/qml/pages/VoiceMakerTab.qml` | 112 | - | - |
-| `gui/qt/qml/pages/VoiceMicPage.qml` | 223 | - | - |
+| `gui/qt/qml/pages/VoiceMicPage.qml` | 233 | - | - |
 | `gui/qt/qml/pages/WindowsToolsPage.qml` | 165 | - | - |
 | `gui/qt/qml/pages/CalculatorPage.qml` | 296 | - | - |
 | `gui/qt/qml/ChatOverlay.qml` | 95 | - | - |
@@ -1865,7 +1919,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 
 ## ภาคผนวก E. ข้อความบนหน้าจอ อังกฤษ ↔ ไทย
 
-ดึงจาก `gui/i18n.py` เฉพาะข้อความที่พบใน UI Qt และบริการหลัก (1081 รายการ) ใช้ค้นชื่อปุ่มและข้อความแจ้งเตือนให้ตรงกับที่ผู้ใช้เห็น
+ดึงจาก `gui/i18n.py` เฉพาะข้อความที่พบใน UI Qt และบริการหลัก (1088 รายการ) ใช้ค้นชื่อปุ่มและข้อความแจ้งเตือนให้ตรงกับที่ผู้ใช้เห็น
 
 | อังกฤษ | ไทย |
 | --- | --- |
@@ -2950,6 +3004,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | Phone microphone noise filter is on | เปิดการตัดเสียงรบกวนไมค์มือถือแล้ว |
 | Phone microphone noise filter is off | ปิดการตัดเสียงรบกวนไมค์มือถือแล้ว |
 | The phone did not send any sound. | มือถือไม่ส่งเสียงมา |
+| Noise removal strength | ความแรงของการตัดเสียง |
+| Full: removes the most | เต็มที่: ตัดมากที่สุด |
+| Medium | กลาง |
+| Light: keeps some of the room | เบา: ยังได้ยินเสียงรอบตัวบ้าง |
+| None: only the volume boost | ไม่ตัด: เร่งเสียงอย่างเดียว |
+| Microphone volume boost | เร่งเสียงไมค์ |
+| Both work while the switch above is on, and change at once. Very loud sound is held back so it does not crackle. A high boost also makes leftover noise louder. | สองค่านี้ใช้ตอนเปิดสวิตช์ด้านบน เปลี่ยนแล้วมีผลทันที เสียงที่ดังเกินจะถูกกดไว้ไม่ให้แตก ถ้าเร่งมาก เสียงรบกวนที่เหลือจะดังขึ้นด้วย |
 
 ---
 

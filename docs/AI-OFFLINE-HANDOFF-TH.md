@@ -54,48 +54,48 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 
 ## 4. จะแก้เรื่องไหน เปิดอะไร
 
-เอกสารเต็มคือ `docs/TDitbam-Streamer-Suite-LLM-Deep-3.15.2-TH.md` ยาว 2,973 บรรทัด **อย่าโหลดทั้งไฟล์เข้าโมเดลเล็ก** ให้อ่านเฉพาะช่วงบรรทัด
+เอกสารเต็มคือ `docs/TDitbam-Streamer-Suite-LLM-Deep-3.15.3-TH.md` ยาว 3,034 บรรทัด **อย่าโหลดทั้งไฟล์เข้าโมเดลเล็ก** ให้อ่านเฉพาะช่วงบรรทัด
 
 | เรื่อง | บรรทัดในเอกสารเต็ม | ไฟล์โค้ด | เทสต์ |
 | --- | --- | --- | --- |
-| บอทอ่านแชท | 266–401 | `core/tts_engine.py`, `core/collectors/`, `gui/qt/services.py`, `gui/qt/controllers/chat.py`, `gui/qt/qml/pages/ChatPage.qml` | `test_ask_before_reading`, `test_tts_to_mic`, `test_edge_pause` |
-| แชทบนจอเกม | 367–388 | `gui/qt/controllers/chat_overlay.py`, `gui/qt/qml/ChatOverlay.qml`, `core/chat_feed.py` | `test_chat_overlay` |
-| ตัดเสียงรบกวนไมค์คอม | 459–487 | `core/mic_cleaner.py`, `core/mic_cleaner_process.py`, `gui/qt/controllers/mic_cleaner.py`, `gui/qt/qml/pages/VoiceMicPage.qml` | `test_mic_cleaner` |
-| ตัดเสียงรบกวนไมค์มือถือ | 576–595 | `core/phone_cleaner_process.py`, `core/mobile_mic/controller_stream.py`, `gui/qt/controllers/mobile_mic.py`, `gui/qt/qml/pages/MobileMicPage.qml` | `test_phone_cleaner` |
-| แผนพลังงานตามเกม | 687–706 | `optimizer/optimizer_core/game_power.py`, `gui/qt/services.py`, `gui/qt/qml/pages/OptimizerPage.qml` | `test_game_power` |
-| ความแรงการตัดเสียง และเร่งเสียงไมค์ (ใหม่ 3.15.3) | ยังไม่มีในเอกสารเต็ม | `core/mic_cleaner_process.py` (`Voice`, `STRENGTHS`), `core/mic_cleaner.py` (`write_options`), `gui/qt/qml/components/FilterOptions.qml` | `test_mic_cleaner`, `test_phone_cleaner` |
-| ปิดการอ่านแชทออกเสียง | 389–401 | `core/tts_engine.py` (`read_aloud`), `gui/qt/controllers/chat.py`, `gui/qt/qml/pages/ChatPage.qml` | `test_ask_before_reading` |
-| เสียงเข้าไมค์ / System TTS | 402–487 | `core/cable_output.py`, `core/system_tts.py`, `core/mobile_mic/voice_alerts.py`, `gui/qt/controllers/system_tts.py` | `test_tts_to_mic`, `test_system_alerts` |
-| มือถือเป็นไมค์ USB/Wi-Fi | 488–595 | `core/mobile_mic/`, `gui/qt/controllers/mobile_mic.py` | `test_mobile_mic` |
-| แชร์จอ / เสียงมือถือ | 606–625 | `core/mobile_mic/screen_share.py`, `gui/qt/controllers/screen_share.py` | `test_mobile_mic`, `test_detached` |
-| Optimizer / ล้างไฟล์ / RAM | 626–706 | `optimizer/`, `core/cleanup_schedule.py`, `gui/qt/controllers/optimizer.py` | `test_optimizer_policy`, `test_cleanup_schedule`, `test_ram_cleanup` |
-| CPU Stability / Live Trim | 707–762 | `optimizer/optimizer_core/cpu_stability.py`, `optimizer/optimizer_core/cpu_stability_telemetry.py`, `optimizer/optimizer_core/windows_cpu_sensors.py` | `test_cpu_stability`, `test_live_trim_load` |
-| ตั้งเวลาปิดเครื่อง / WinGet | 763–788 | `core/shutdown_schedule.py`, `gui/qt/controllers/windows_tools.py` | `test_shutdown_schedule` |
-| ผู้ช่วย AI | 791–809 | `core/local_ai.py`, `gui/qt/ai_tools.py`, `gui/qt/controllers/assistant.py` | `test_ai_tools`, `test_local_ai`, `test_assistant` |
-| ทางลัด / คีย์ลัด | 810–868 | `core/shortcuts.py`, `core/hotkeys.py`, `gui/qt/controllers/shortcuts.py` | `test_shortcuts` |
-| เตือนความจำ | 882–889 | `core/reminders.py`, `gui/qt/controllers/reminders.py` | `test_reminders` |
-| เครื่องคิดเลข | 897–921 | `core/calculator.py`, `gui/qt/controllers/calculator.py`, `gui/qt/qml/pages/CalculatorPage.qml` | `test_calculator` |
+| บอทอ่านแชท | 268–403 | `core/tts_engine.py`, `core/collectors/`, `gui/qt/services.py`, `gui/qt/controllers/chat.py`, `gui/qt/qml/pages/ChatPage.qml` | `test_ask_before_reading`, `test_tts_to_mic`, `test_edge_pause` |
+| แชทบนจอเกม | 369–390 | `gui/qt/controllers/chat_overlay.py`, `gui/qt/qml/ChatOverlay.qml`, `core/chat_feed.py` | `test_chat_overlay` |
+| ตัดเสียงรบกวนไมค์คอม | 461–487 | `core/mic_cleaner.py`, `core/mic_cleaner_process.py`, `gui/qt/controllers/mic_cleaner.py`, `gui/qt/qml/pages/VoiceMicPage.qml` | `test_mic_cleaner` |
+| ตัดเสียงรบกวนไมค์มือถือ | 604–623 | `core/phone_cleaner_process.py`, `core/mobile_mic/controller_stream.py`, `gui/qt/controllers/mobile_mic.py`, `gui/qt/qml/pages/MobileMicPage.qml` | `test_phone_cleaner` |
+| แผนพลังงานตามเกม | 715–734 | `optimizer/optimizer_core/game_power.py`, `gui/qt/services.py`, `gui/qt/qml/pages/OptimizerPage.qml` | `test_game_power` |
+| ความแรงการตัดเสียง และเร่งเสียงไมค์ | 488–515 | `core/mic_cleaner_process.py` (`Voice`, `STRENGTHS`), `core/mic_cleaner.py` (`write_options`), `gui/qt/qml/components/FilterOptions.qml` | `test_mic_cleaner`, `test_phone_cleaner` |
+| ปิดการอ่านแชทออกเสียง | 391–403 | `core/tts_engine.py` (`read_aloud`), `gui/qt/controllers/chat.py`, `gui/qt/qml/pages/ChatPage.qml` | `test_ask_before_reading` |
+| เสียงเข้าไมค์ / System TTS | 404–515 | `core/cable_output.py`, `core/system_tts.py`, `core/mobile_mic/voice_alerts.py`, `gui/qt/controllers/system_tts.py` | `test_tts_to_mic`, `test_system_alerts` |
+| มือถือเป็นไมค์ USB/Wi-Fi | 516–623 | `core/mobile_mic/`, `gui/qt/controllers/mobile_mic.py` | `test_mobile_mic` |
+| แชร์จอ / เสียงมือถือ | 634–653 | `core/mobile_mic/screen_share.py`, `gui/qt/controllers/screen_share.py` | `test_mobile_mic`, `test_detached` |
+| Optimizer / ล้างไฟล์ / RAM | 654–734 | `optimizer/`, `core/cleanup_schedule.py`, `gui/qt/controllers/optimizer.py` | `test_optimizer_policy`, `test_cleanup_schedule`, `test_ram_cleanup` |
+| CPU Stability / Live Trim | 735–790 | `optimizer/optimizer_core/cpu_stability.py`, `optimizer/optimizer_core/cpu_stability_telemetry.py`, `optimizer/optimizer_core/windows_cpu_sensors.py` | `test_cpu_stability`, `test_live_trim_load` |
+| ตั้งเวลาปิดเครื่อง / WinGet | 791–816 | `core/shutdown_schedule.py`, `gui/qt/controllers/windows_tools.py` | `test_shutdown_schedule` |
+| ผู้ช่วย AI | 819–837 | `core/local_ai.py`, `gui/qt/ai_tools.py`, `gui/qt/controllers/assistant.py` | `test_ai_tools`, `test_local_ai`, `test_assistant` |
+| ทางลัด / คีย์ลัด | 838–896 | `core/shortcuts.py`, `core/hotkeys.py`, `gui/qt/controllers/shortcuts.py` | `test_shortcuts` |
+| เตือนความจำ | 910–917 | `core/reminders.py`, `gui/qt/controllers/reminders.py` | `test_reminders` |
+| เครื่องคิดเลข | 925–949 | `core/calculator.py`, `gui/qt/controllers/calculator.py`, `gui/qt/qml/pages/CalculatorPage.qml` | `test_calculator` |
 
 สี ขนาด และฟอนต์ของทุกหน้าอยู่ที่ `gui/qt/qml/components/Theme.qml` ปุ่มอยู่ที่ `gui/qt/qml/components/AppButton.qml`
 
 | อยากรู้ | บรรทัดในเอกสารเต็ม |
 | --- | --- |
-| ผู้ใช้แจ้งว่าใช้ไม่ได้ | 922–1037 |
-| อาการที่ไม่ใช่บั๊ก | 1253–1283 |
-| แปลบรรทัดใน log | 1212–1252 |
-| แผนไล่บั๊ก | 1284–1305 |
-| บั๊กเก่าและวิธีแก้ | 1337–1370 |
-| ข้อควรระวังเมื่อแก้โค้ด | 1103–1117 |
-| จะเพิ่มของใหม่ต้องแตะไฟล์ไหน | 1118–1134 |
-| ไฟล์ข้อมูลของผู้ใช้ | 221–252 |
-| ชื่อคีย์และค่าเริ่มต้น | 1458–1627 |
-| ไฟล์ไหนทำอะไร | 1656–1818 |
-| ชื่อปุ่ม อังกฤษ–ไทย (ยาวมาก ให้ค้นคำ) | 1866–2955 |
+| ผู้ใช้แจ้งว่าใช้ไม่ได้ | 950–1069 |
+| อาการที่ไม่ใช่บั๊ก | 1290–1323 |
+| แปลบรรทัดใน log | 1248–1289 |
+| แผนไล่บั๊ก | 1324–1347 |
+| บั๊กเก่าและวิธีแก้ | 1380–1415 |
+| ข้อควรระวังเมื่อแก้โค้ด | 1135–1151 |
+| จะเพิ่มของใหม่ต้องแตะไฟล์ไหน | 1152–1168 |
+| ไฟล์ข้อมูลของผู้ใช้ | 222–254 |
+| ชื่อคีย์และค่าเริ่มต้น | 1507–1680 |
+| ไฟล์ไหนทำอะไร | 1709–1872 |
+| ชื่อปุ่ม อังกฤษ–ไทย (ยาวมาก ให้ค้นคำ) | 1920–3016 |
 
-อ่านช่วงบรรทัดด้วย PowerShell (ตัวอย่าง บรรทัด 897–921 เปลี่ยนเลขได้)
+อ่านช่วงบรรทัดด้วย PowerShell (ตัวอย่าง บรรทัด 925–949 เปลี่ยนเลขได้)
 
 ```powershell
-(Get-Content docs\TDitbam-Streamer-Suite-LLM-Deep-3.15.2-TH.md -Encoding UTF8)[896..920]
+(Get-Content docs\TDitbam-Streamer-Suite-LLM-Deep-3.15.3-TH.md -Encoding UTF8)[924..948]
 ```
 
 ถ้าเอกสารเต็มถูกแก้ เลขบรรทัดจะเลื่อน ให้ค้นชื่อหัวข้อแทน
@@ -124,7 +124,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | ตัดเสียงรบกวนไมค์มือถือ (3.15.2) | อยู่บน `main` และในตัวที่ติดตั้งแล้ว ค่าเริ่มต้นปิดไว้ เจ้าของตอบว่าเสียงดี (2 มกราคม 2027) |
 | ความแรงการตัดเสียง และเร่งเสียงไมค์ (3.15.3) | อยู่บน `main` ติดตั้งในเครื่องแล้ว และออก Release แล้ว เทสต์ผ่าน 587 ข้อ |
 | GitHub Release | ล่าสุด 3.15.3 (2 มกราคม 2027) |
-| เอกสารเต็ม | ฉบับ 3.15.2 เขียนและตรวจกับโค้ดแล้ว ฉบับ 3.15.0 และ 3.15.1 ย้ายไปถังขยะแล้ว อยู่บน `main` แล้ว ยังไม่มีเรื่องใหม่ของ 3.15.3 |
+| เอกสารเต็ม | ฉบับ 3.15.3 เขียนและตรวจกับโค้ดแล้ว อยู่บน `main` ฉบับเก่าย้ายไปถังขยะแล้ว |
 
 **ยังไม่ได้ทดสอบ**
 
@@ -159,6 +159,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 - ค้าง: อะไรยังไม่เสร็จหรือยังไม่ได้ทดสอบ (ไม่มีให้เขียนว่า ไม่มี)
 ```
 
+### 2027-01-02 | 3.15.3 | เอกสารเต็ม 3.15.3 และกติกาใหม่
+- ขอ: ทุกครั้งที่ออก Release เสร็จ ให้ร่าง google llm ต่อ ถือเป็นหลักการ all in one
+- ทำ: จดกติกาในข้อ 9.1, 9.2 และ 9.3 เขียน `docs/TDitbam-Streamer-Suite-LLM-Deep-3.15.3-TH.md` เพิ่มข้อ 6.7 ความแรงและเร่งเสียงไมค์, 14.18 วิธีแก้ปัญหา, บั๊กที่เจอ และภาคผนวกใหม่ แก้เลขบรรทัดในข้อ 4
+- ผล: สคริปต์ตรวจชื่อไฟล์ คีย์ ค่าเริ่มต้น แท็บ และคำแปลกับโค้ดแล้ว ไม่พบที่ผิด ไม่ได้แก้โค้ด จึงไม่ได้รันเทสต์ใหม่
+- เจ้าของสั่ง push และย้ายฉบับ 3.15.2 ไปถังขยะ ทำแล้ว
+- ค้าง: ยังไม่ได้ลองใน Gemini และ NotebookLM
+
 ### 2027-01-02 | 3.15.3 | ออก Release 3.15.3
 - ขอ: เผยแพร่ 3.15.3 บน GitHub ด้วยตัวติดตั้งที่ติดตั้งไปแล้ว
 - ทำ: สร้างฉบับร่าง เทียบ SHA-256 แล้วเผยแพร่
@@ -171,7 +178,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 - เหตุผล: โปรแกรมเขียนค่าลง `noise_filter_pc.json` หรือ `noise_filter_phone.json` แล้วโปรเซสตัดเสียงอ่านทุก 0.3 วินาที จึงเปลี่ยนได้โดยไมค์ไม่เริ่มใหม่ ผสมเสียงเดิมกลับเข้าไปตามระดับ 12, 24 และ 100 dB ได้เสียงเท่ากับ `atten_lim` ของ Hush แต่ไม่ต้องสร้างโมเดลใหม่ เสียงจึงไม่สะดุด วัดจากเสียงที่เคยอัด เสียงเบื้องหลังเบาลงราว 11, 21 และ 31 dB
 - ผล: `tools/dev.ps1 test` ผ่าน 587 ข้อ เปลี่ยนค่าระหว่างรันกับไมค์ WO Mic ที่เงียบแล้วไม่หลุด ส่วนมือถือจริงลองก่อนเปลี่ยนเป็นวิธีผสมเสียง และตอนนั้นมือถือเงียบ (ยังไม่ได้ลองซ้ำ) เจอเทสต์ Qt ดับซึ่งซ่อนอยู่ก่อนแล้ว แก้ใน `tests/test_qt_ui.py`
 - All in one: push `6d6dbaa`, เทสต์ผ่าน 587 ข้อ, build, ติดตั้ง 3.15.3 แล้วโปรแกรมเปิดได้ ไมค์มือถือต่อเองพร้อมตัวตัดเสียง (ระดับเต็มที่ 100%) log มีแค่ error เพดาน CPU เดิม เพราะ Windows ใช้ High performance
-- ค้าง: ลองพูดจริงกับระดับอื่นและการเร่งเสียง, เอกสารเต็มยังไม่มีเรื่องนี้
+- ค้าง: ลองพูดจริงกับระดับอื่นและการเร่งเสียง, ไม่รู้ว่าเจ้าของลองระดับไหนบ้าง (ตอบว่าดีหลังติดตั้ง)
 
 ### 2027-01-02 | 3.15.2 | เอกสารเต็ม 3.15.2 และลบฉบับเก่า
 - ขอ: ร่าง llm ของรุ่นล่าสุด และลบฉบับเก่า
@@ -300,7 +307,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 | "ต่อ", "เอาเลย", "ลุยเลย", "จัดเลย", "ตกลง" | อนุญาตสิ่งที่ AI เพิ่งเสนอ | ทำข้อที่เสนอไว้ทันที ไม่ถามซ้ำ | ทำเกินสิ่งที่เสนอ |
 | "all in one" | ปล่อยงานที่ทำเสร็จลงเครื่อง | ทำ 9.2 ให้ครบ | ออก Release |
 | "push อย่างเดียว" | เก็บงานขึ้น GitHub | commit และ push ขึ้น `main` | build, ติดตั้ง |
-| "สร้าง Release", "ออก Release" | เผยแพร่ให้คนอื่นโหลด | ทำ 9.3 | ใช้ตัวติดตั้งที่ยังไม่ผ่านเทสต์ |
+| "สร้าง Release", "ออก Release" | เผยแพร่ให้คนอื่นโหลด | ทำ 9.3 ให้ครบ รวมร่างเอกสาร LLM ต่อท้าย | ใช้ตัวติดตั้งที่ยังไม่ผ่านเทสต์ |
 | "ร่าง llm", "ร่าง google llm" | ทำเอกสารเต็มของรุ่นล่าสุดให้ AI อ่าน | เขียน `docs/TDitbam-Streamer-Suite-LLM-Deep-<รุ่น>-TH.md` แล้วแก้เลขบรรทัดในข้อ 4 **เก็บฉบับเก่าไว้** เขียนเสร็จแล้วถามว่าจะ push และลบฉบับเก่าไหม | ลบฉบับเก่าหรือ push โดยยังไม่ได้คำตอบ |
 | "อยากได้ระบบ...", "อยากให้...", "ได้ไอเดียล่ะ" | งานเพิ่มระบบ | บอกว่าเข้าใจอย่างไร 1–2 ประโยค แล้วลงมือทำและเทสต์ในเครื่อง | push |
 | "... หายไปแหะ", "ใช้ไม่ได้", "ทำไม..." | แจ้งปัญหาหรือสงสัย | ดู log และค่าจริง หาสาเหตุก่อน แล้วค่อยแก้ | เดาสาเหตุ |
@@ -318,6 +325,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 5. ติดตั้ง `tools\dev.ps1 install` โปรแกรมจะปิดแล้วเปิดใหม่ **ไมค์มือถือกับบอทแชทจะหยุดสั้นๆ** บอกเจ้าของก่อน เพราะอาจกำลังไลฟ์
 6. ตรวจ `tools\dev.ps1 check` แล้วอ่าน error ใน log ทุกบรรทัดว่าเกี่ยวกับงานนี้ไหม
 7. เพิ่มบันทึกในข้อ 7 แก้ข้อ 6 แล้ว push เอกสาร
+8. ถามว่าจะออก Release ไหม ถ้าออก ทำ 9.3 ซึ่งจบด้วยการร่างเอกสาร LLM
 
 ### 9.3 Release
 
@@ -326,6 +334,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\dev.ps1 test
 3. tag คือ `X.Y.Z` ชื่อคือ `TDitbam Streamer Suite X.Y.Z` เนื้อหาคือหัวข้อของรุ่นนั้นใน `CHANGELOG.md`
 4. แนบ 2 ไฟล์จาก `installer\`: `TDitbam-Streamer-Suite-Setup-vX.Y.Z.exe` และ `TDitbam-Streamer-Suite-Setup-vX.Y.Z-SHA256.txt`
 5. ใช้ GitHub CLI (`gh release create`) ถ้ายังไม่ได้ลงชื่อ ให้เปิดหน้าลงชื่อให้เจ้าของ ห้ามขอรหัสผ่าน
+6. **Release เสร็จแล้ว ร่างเอกสาร Google LLM ของรุ่นนั้นต่อทันที ไม่ต้องรอสั่ง** ทำตามแถว "ร่าง llm" ในข้อ 9.1 เจ้าของกำหนดเมื่อ 2 มกราคม 2027 ว่าเป็นส่วนหนึ่งของหลักการ all in one
 
 ### 9.4 ตอบเจ้าของอย่างไร
 
