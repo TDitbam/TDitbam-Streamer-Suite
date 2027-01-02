@@ -1,16 +1,31 @@
 import QtQuick
 import QtQuick.Layouts
 
-// Strength and volume of a microphone noise filter (computer or phone microphone).
+// Filter, strength and volume of a microphone noise filter (computer or phone microphone).
 ColumnLayout {
     id: control
+    property string engine
     property string strength
     property int boost: 100
+    signal enginePicked(string key)
     signal strengthPicked(string key)
     signal boostPicked(real percent)
     width: parent ? parent.width : implicitWidth
     spacing: 6
 
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 12
+        Text { Layout.preferredWidth: 150; text: Ui.tr("Noise filter"); color: Theme.text; font.pixelSize: Theme.bodySize; wrapMode: Text.WordWrap }
+        AppComboBox {
+            objectName: "filterEngine"
+            Layout.fillWidth: true
+            items: [{ key: "hush", label: Ui.tr("Hush: best against voices and music") }, { key: "deepfilternet", label: Ui.tr("DeepFilterNet 3: fuller voice") },
+                    { key: "rnnoise", label: Ui.tr("RNNoise: light, for fans and steady noise") }]
+            currentKey: control.engine
+            onPicked: function(key) { control.enginePicked(key) }
+        }
+    }
     RowLayout {
         Layout.fillWidth: true
         spacing: 12
@@ -39,5 +54,5 @@ ColumnLayout {
         }
         Text { Layout.preferredWidth: 48; horizontalAlignment: Text.AlignRight; text: Math.round(slider.value) + "%"; color: Theme.text; font.pixelSize: Theme.bodySize }
     }
-    Note { Layout.fillWidth: true; text: Ui.tr("Both work while the switch above is on, and change at once. Very loud sound is held back so it does not crackle. A high boost also makes leftover noise louder.") }
+    Note { Layout.fillWidth: true; text: Ui.tr("These work while the switch above is on. Strength and volume change at once; another filter stops the sound for a moment. Very loud sound is held back so it does not crackle. A high boost also makes leftover noise louder.") }
 }

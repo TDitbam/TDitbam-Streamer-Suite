@@ -41,6 +41,9 @@ DENOISE = {
     "deepfilternet": (_PYPI + "34/d1/026e3528dcd60002a8fc4677b944ef2e39df2b5672b4df9c39411737297d/"
                       "deepfilternet_rs-0.2.0-cp312-cp312-win_amd64.whl",
                       "57a3ce622873be7451e6c25567ce4e3167e18c1db33f058be837218c92085384"),
+    "rnnoise": (_PYPI + "e3/a0/d15da42873e1a8474c9147de59845345ba91e495e6a2f505dfd30d39cfde/"
+                "pyrnnoise-0.4.6-py3-none-win_amd64.whl",
+                "f34c07815581e110a84e820e7abf452578ad6d2d8af4b4178e2541d247e2d634"),
     "sounddevice": (_PYPI + "8d/3e/cbc593c31a5f0d817b3fe97e64aa8461bd0f55cb07b67ce1b776296ae336/"
                     "sounddevice-0.5.6-py3-none-win_amd64.whl",
                     "7f4162f514f007b0bf25a3ccfed3f1705bc2ec311888a90232729eec4f57a4f4"),

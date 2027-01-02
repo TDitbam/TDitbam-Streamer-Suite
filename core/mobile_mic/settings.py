@@ -44,7 +44,8 @@ class MobileMicSettings:
     # ADB TCP/IP enabled on the phone.
     wifi_failover: bool = False
     usb_audio_buffer: int = USB_BUFFER_DEFAULT_MS  # audio buffer while on USB
-    noise_filter: bool = False  # Hush cleans the phone microphone on this PC
+    noise_filter: bool = False  # clean the phone microphone on this PC
+    noise_engine: str = "hush"  # ENGINES of mic_cleaner_process
     noise_strength: str = "full"  # STRENGTHS of mic_cleaner_process
     mic_boost: int = 100  # volume in percent while the noise filter is on
     voice_alerts: bool = True  # spoken gTTS alerts for mobile events
@@ -144,10 +145,10 @@ class MobileMicSettings:
             attempts = int(self.reconnect_max_attempts)
         except (TypeError, ValueError):
             attempts = RECONNECT_DEFAULT
-        strength, boost = tidy_options(self.noise_strength, self.mic_boost)
+        strength, boost, engine = tidy_options(self.noise_strength, self.mic_boost, self.noise_engine)
         return replace(
             self,
-            noise_strength=strength, mic_boost=boost,
+            noise_strength=strength, mic_boost=boost, noise_engine=engine,
             reconnect_max_attempts=max(0, min(RECONNECT_MAX_LIMIT, attempts)),
             usb_audio_buffer=clamp_buffer(self.usb_audio_buffer),
             share_usb_video_buffer=clamp_video_buffer(self.share_usb_video_buffer),

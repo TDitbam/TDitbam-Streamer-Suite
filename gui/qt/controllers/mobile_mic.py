@@ -159,7 +159,7 @@ class MobileMicPageController(StateObject):
             output_buffer_min=OUTPUT_BUFFER_MIN_MS, output_buffer_max=OUTPUT_BUFFER_MAX_MS,
             bitrate=s.audio_bitrate, bitrate_min=BITRATE_MIN_KBPS, bitrate_max=BITRATE_MAX_KBPS,
             require_audio=s.require_audio, wifi_failover=s.wifi_failover, noise_filter=s.noise_filter,
-            noise_strength=s.noise_strength, mic_boost=s.mic_boost,
+            noise_strength=s.noise_strength, mic_boost=s.mic_boost, noise_engine=s.noise_engine,
             presets=[{"label": label, "value": value} for label, value in PRESETS],
             show_bitrate=s.audio_codec in BITRATE_CODECS,
             **{key: getattr(s, key) for key in BOOL_SETTINGS},
@@ -268,6 +268,10 @@ class MobileMicPageController(StateObject):
         self.controller.apply_noise_filter()
 
     @Slot(str)
+    def setNoiseEngine(self, engine):
+        self._set_filter_options(noise_engine=engine)
+
+    @Slot(str)
     def setNoiseStrength(self, strength):
         self._set_filter_options(noise_strength=strength)
 
@@ -280,7 +284,8 @@ class MobileMicPageController(StateObject):
         if settings != self.controller.settings:
             self._commit(settings)
             self.controller.apply_filter_options()
-        self.update_state(noise_strength=settings.noise_strength, mic_boost=settings.mic_boost)
+        self.update_state(noise_strength=settings.noise_strength, mic_boost=settings.mic_boost,
+                          noise_engine=settings.noise_engine)
 
     def toggleNoiseFilterByKey(self):
         """Shortcut: the window may be hidden, so say the result."""

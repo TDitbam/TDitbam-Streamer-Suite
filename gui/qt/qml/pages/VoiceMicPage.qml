@@ -142,7 +142,7 @@ Item {
                             Layout.fillWidth: true
                             spacing: 1
                             Text { Layout.fillWidth: true; text: Ui.tr("Clean my microphone"); color: Theme.text; font.pixelSize: Theme.bodySize; wrapMode: Text.WordWrap }
-                            Text { Layout.fillWidth: true; text: Ui.tr("Stays on after a restart. Uses about 1% of the CPU."); color: Theme.muted; font.pixelSize: Theme.smallSize; wrapMode: Text.WordWrap }
+                            Text { Layout.fillWidth: true; text: Ui.tr("Stays on after a restart. Uses little of the CPU."); color: Theme.muted; font.pixelSize: Theme.smallSize; wrapMode: Text.WordWrap }
                         }
                         AppSwitch { objectName: "cleanMicSwitch"; checked: !!page.c.on; onToggled: page.clean.setOn(checked) }
                     }
@@ -159,7 +159,8 @@ Item {
                         AppButton { implicitWidth: 100; kind: "neutral"; label: "Refresh"; onClicked: page.clean.refresh() }
                     }
                     FilterOptions {
-                        strength: page.c.strength || "full"; boost: page.c.boost || 100
+                        engine: page.c.engine || "hush"; strength: page.c.strength || "full"; boost: page.c.boost || 100
+                        onEnginePicked: function(key) { page.clean.setEngine(key) }
                         onStrengthPicked: function(key) { page.clean.setStrength(key) }
                         onBoostPicked: function(percent) { page.clean.setBoost(percent) }
                     }
@@ -187,7 +188,8 @@ Item {
                         AppSwitch { objectName: "phoneFilterSwitch"; checked: !!page.phone.state.noise_filter; onToggled: page.phone.setNoiseFilter(checked) }
                     }
                     FilterOptions {
-                        strength: page.phone.state.noise_strength || "full"; boost: page.phone.state.mic_boost || 100
+                        engine: page.phone.state.noise_engine || "hush"; strength: page.phone.state.noise_strength || "full"; boost: page.phone.state.mic_boost || 100
+                        onEnginePicked: function(key) { page.phone.setNoiseEngine(key) }
                         onStrengthPicked: function(key) { page.phone.setNoiseStrength(key) }
                         onBoostPicked: function(percent) { page.phone.setMicBoost(percent) }
                     }

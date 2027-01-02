@@ -1,4 +1,4 @@
-"""Phone microphone -> Hush noise filter -> CABLE Input, as a program of its own.
+"""Phone microphone -> noise filter -> CABLE Input, as a program of its own.
 
 Arguments: adb.exe, phone serial, scrcpy-server file, its version, audio source, buffer in ms, options file.
 
@@ -19,11 +19,10 @@ import time
 
 # This Python does not look in the folder of the script by itself.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mic_cleaner_process import BLOCK, RATE, Fifo, Problem, Voice, add_packages, find_device  # noqa: E402
+from mic_cleaner_process import Fifo, Problem, Voice, add_packages, find_device  # noqa: E402
 
 PHONE_RATE, CHANNELS = 48000, 2  # what scrcpy sends: 16-bit samples
-STEP = PHONE_RATE // RATE
-PHONE_BLOCK = BLOCK * STEP * CHANNELS * 2  # bytes in 10 ms
+PHONE_BLOCK = PHONE_RATE // 100 * CHANNELS * 2  # bytes in 10 ms
 # Not the file name of scrcpy: it deletes its own when it ends.
 ON_PHONE = "/data/local/tmp/streamer-suite-mic.jar"
 MIN_BUFFER_MS = 30
@@ -37,13 +36,13 @@ def say(text):
 
 
 class ToFilterRate:
-    """48 kHz stereo bytes -> 16 kHz mono. The low-pass keeps hiss above 8 kHz from
-    turning into noise that the filter would hear as voice."""
+    """48 kHz stereo bytes -> mono for the filter. At 16 kHz a low-pass keeps hiss above
+    8 kHz from turning into noise that the filter would hear as voice."""
 
     TAPS = 95
 
-    def __init__(self, np):
-        self._np = np
+    def __init__(self, np, rate):
+        self._np, self._step = np, PHONE_RATE // rate  # 3 or 1
         middle = np.arange(self.TAPS) - (self.TAPS - 1) / 2
         taps = np.sinc(2 * 7200 / PHONE_RATE * middle) * np.hamming(self.TAPS)
         self._taps = (taps / taps.sum()).astype(np.float32)
@@ -52,9 +51,11 @@ class ToFilterRate:
     def __call__(self, data):
         np = self._np
         mono = np.frombuffer(data, "<i2").reshape(-1, CHANNELS).mean(axis=1, dtype=np.float32) / 32768
+        if self._step == 1:
+            return mono
         joined = np.concatenate((self._before, mono))
         self._before = joined[-(self.TAPS - 1):]
-        return np.convolve(joined, self._taps, "valid")[::STEP].astype(np.float32)
+        return np.convolve(joined, self._taps, "valid")[::self._step].astype(np.float32)
 
 
 class Phone:
@@ -154,22 +155,29 @@ def run(phone, buffer_ms, options="", extra=()):
                          lambda name: name.startswith("cable input"))
     if target is None:
         raise Problem("CABLE Input was not found", "install VB-CABLE")
-    voice = Voice(np, options)
     buffer_ms = max(MIN_BUFFER_MS, buffer_ms)
-    fifo, convert = Fifo(np, buffer_ms * RATE // 1000), ToFilterRate(np)
+    voice = Voice(np, options)
+    waiting = bytearray(phone.open(extra))
+    while True:
+        play(np, sd, target, phone, waiting, buffer_ms, voice)
+        voice = Voice(np, options)  # another filter was chosen; the phone stays connected
+
+
+def play(np, sd, target, phone, waiting, buffer_ms, voice):
+    """Returns when another noise filter was chosen."""
+    fifo, convert = Fifo(np, buffer_ms * voice.rate // 1000), ToFilterRate(np, voice.rate)
 
     def wanted(data, frames, _when, _status):
         data[:] = fifo.pop(frames)[:, None]
 
-    waiting = bytearray(phone.open(extra))
     try:
-        cable = sd.OutputStream(device=target, samplerate=RATE, blocksize=BLOCK, channels=1, dtype="float32", latency="low",
+        cable = sd.OutputStream(device=target, samplerate=voice.rate, blocksize=voice.block, channels=1, dtype="float32", latency="low",
                                 callback=wanted, extra_settings=sd.WasapiSettings(auto_convert=True))
     except sd.PortAudioError as problem:
         raise Problem("Windows did not open CABLE Input", str(problem)) from problem
     with cable:
-        say(f"Noise filter is on: phone -> Hush -> CABLE Input, buffer {buffer_ms} ms")
-        while True:
+        say(f"Noise filter is on: phone -> {voice.name} -> CABLE Input, buffer {buffer_ms} ms")
+        while not voice.replaced:
             while len(waiting) >= PHONE_BLOCK:
                 clean = voice(convert(bytes(waiting[:PHONE_BLOCK])))
                 del waiting[:PHONE_BLOCK]

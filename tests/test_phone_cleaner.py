@@ -61,17 +61,17 @@ class PhoneMicTests(phone_tests.ControllerTestBase):
 
     def test_strength_and_boost_need_no_restart(self):
         self.start(noise_strength="medium", mic_boost=200)
-        self.assertEqual(self.options(), {"strength": "medium", "boost": 200})
-        self.c.update_settings(replace(self.c.settings, mic_boost=350))
+        self.assertEqual(self.options(), {"strength": "medium", "boost": 200, "engine": "hush"})
+        self.c.update_settings(replace(self.c.settings, mic_boost=350, noise_engine="deepfilternet"))
         self.c.apply_filter_options()
-        self.assertEqual(self.options(), {"strength": "medium", "boost": 350})
+        self.assertEqual(self.options(), {"strength": "medium", "boost": 350, "engine": "deepfilternet"})
         self.assertEqual(len(self.processes), 1)
         self.assertTrue(self.c._commands.empty())
 
     def test_unusable_options_are_the_usual_ones(self):
         settings = replace(controller_settings.DEFAULTS,
-                           noise_strength="loudest", mic_boost=-5).normalized()
-        self.assertEqual((settings.noise_strength, settings.mic_boost), ("full", 100))
+                           noise_strength="loudest", mic_boost=-5, noise_engine="other").normalized()
+        self.assertEqual((settings.noise_strength, settings.mic_boost, settings.noise_engine), ("full", 100, "hush"))
 
     def test_switch_off_restarts_plain_scrcpy(self):
         self.start()
@@ -113,6 +113,7 @@ class FilterProcessTests(unittest.TestCase):
         done = subprocess.run([PYTHON, "-B", "-X", "utf8", "-c", script], stdin=subprocess.DEVNULL, capture_output=True,
                               timeout=60, creationflags=mic_cleaner.CREATE_NO_WINDOW)
         self.assertEqual(done.returncode, 0, done.stderr.decode("utf-8", "replace"))
+        self.assertNotIn(b"another thread", done.stderr)
         return json.loads(done.stdout.decode("utf-8").strip().splitlines()[-1])
 
     def test_program_starts_and_tells_what_is_wrong(self):
@@ -128,21 +129,58 @@ class FilterProcessTests(unittest.TestCase):
     def test_sound_of_the_phone_is_converted(self):
         answer = self.ask('''
 import json, numpy as np
-def level(hz):
-    convert, t = p.ToFilterRate(np), np.arange(48000) / 48000
+def level(hz, rate):
+    convert, t = p.ToFilterRate(np, rate), np.arange(48000) / 48000
     tone = (np.sin(2 * np.pi * hz * t) * 16000).astype("<i2")
     data = np.repeat(tone, 2).tobytes()
     out = np.concatenate([convert(data[i:i + p.PHONE_BLOCK]) for i in range(0, len(data), p.PHONE_BLOCK)])
     middle = out[1000:-1000]
     jump = float(np.abs(np.diff(middle)).max())
     return len(out), float(np.abs(middle).max()), jump
-print(json.dumps([level(1000), level(12000)]))
+print(json.dumps([level(1000, 16000), level(12000, 16000), level(12000, 48000)]))
 ''')
-        (count, voice, jump), (_count, hiss, _jump) = answer
+        (count, voice, jump), (_count, hiss, _jump), (whole, kept, _jump) = answer
         self.assertEqual(count, 16000)
         self.assertAlmostEqual(voice, 16000 / 32768, delta=0.02)
         self.assertLess(jump, 0.2, "no clicks between blocks")
         self.assertLess(hiss, 0.005)
+        self.assertEqual(whole, 48000)
+        self.assertGreater(kept, 0.45, "filters for 48 kHz get every sound")
+
+    def test_another_filter_keeps_the_phone_connected(self):
+        """Every filter gets whole blocks, also the sound that waited during the change."""
+        phones, blocks, closed = self.ask('''
+import json, tempfile, types, numpy as np
+path = os.path.join(tempfile.mkdtemp(), "options.json")
+def choose(engine):
+    with open(path, "w") as file: json.dump({"strength": "full", "boost": 100, "engine": engine}, file)
+choose("hush")
+class Cable:
+    def __init__(self, samplerate, **_): cables.append(samplerate)
+    def __enter__(self): return self
+    def __exit__(self, *_): closed.append(1)
+cables, closed, opens, reads = [], [], [], []
+sd = types.ModuleType("sounddevice")
+sd.OutputStream, sd.PortAudioError, sd.WasapiSettings = Cable, OSError, lambda **_: None
+sd.query_hostapis = lambda: [{"name": "Windows WASAPI"}]
+sd.query_devices = lambda: [dict(name="CABLE Input", hostapi=0, max_output_channels=2)]
+sys.modules["sounddevice"] = sd
+import time
+class Phone:
+    def open(self, extra): opens.append(1); return bytes(100)
+    def read(self):
+        reads.append(1); time.sleep(.01)
+        if len(cables) == 1: choose("rnnoise")
+        elif len(cables) == 2: choose("deepfilternet")
+        elif len(reads) > 400 or len(cables) > 3: return b""
+        elif not hasattr(self, "late"): self.late = len(reads)
+        elif len(reads) > self.late + 30: return b""
+        return bytes(1000)
+try: p.run(Phone(), 30, path)
+except p.Problem: pass
+print(json.dumps([len(opens), cables, len(closed)]))
+''')
+        self.assertEqual((phones, blocks, closed), (1, [16000, 48000, 48000], 3))
 
     def test_phone_connection(self):
         """Waits for the server, gives its first data, and leaves no forward behind."""

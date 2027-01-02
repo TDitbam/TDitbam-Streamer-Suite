@@ -28,15 +28,15 @@ def find_python():
 
 
 def options_path(which):
-    """File with the strength and volume of the ``pc`` or ``phone`` microphone; its filter follows it."""
+    """File with the filter, strength and volume of the ``pc`` or ``phone`` microphone; its filter follows it."""
     return os.path.join(get_app_dir(), f"noise_filter_{which}.json")
 
 
-def write_options(which, strength, boost):
+def write_options(which, strength, boost, engine):
     """Raises OSError."""
-    strength, boost = tidy_options(strength, boost)
+    strength, boost, engine = tidy_options(strength, boost, engine)
     with open(options_path(which), "w", encoding="utf-8") as file:
-        json.dump({"strength": strength, "boost": boost}, file)
+        json.dump({"strength": strength, "boost": boost, "engine": engine}, file)
 
 
 def phone_command(adb, serial, scrcpy, version, source, buffer_ms):

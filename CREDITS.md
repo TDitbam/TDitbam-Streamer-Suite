@@ -44,7 +44,9 @@ These components are not owned by Tditbam and are included unmodified. Full noti
 | Project | Used for | License |
 |---|---|---|
 | [Hush](https://huggingface.co/weya-ai/hush) by Weya AI | Noise filter model | Apache 2.0 |
-| [DeepFilterNet-rs](https://github.com/di-osc/DeepFilterNet-rs), based on [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) | Runs the model | MIT |
+| [DeepFilterNet 3](https://github.com/Rikorose/DeepFilterNet) by Hendrik Schröter | Noise filter model | MIT / Apache 2.0 |
+| [RNNoise](https://github.com/xiph/rnnoise) by Jean-Marc Valin / Xiph.Org, packaged by [pyrnnoise](https://github.com/pengzhendong/pyrnnoise) | Noise filter | BSD 3-Clause, Apache 2.0 |
+| [DeepFilterNet-rs](https://github.com/di-osc/DeepFilterNet-rs), based on [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) | Runs Hush and DeepFilterNet 3 | MIT |
 | Python 3.12, NumPy, sounddevice / PortAudio, CFFI, pycparser | Separate process for the filter | PSF, BSD, MIT |
 
 ## Voice, AI, and streaming services

@@ -237,9 +237,9 @@ class MobileMicController(StreamProcessMixin, FailoverMixin, ConnectionCommandsM
         return True
 
     def apply_filter_options(self):
-        """Strength and volume: a running noise filter follows within half a second."""
+        """Filter, strength and volume: a running noise filter follows within half a second."""
         try:
-            write_options("phone", self.settings.noise_strength, self.settings.mic_boost)
+            write_options("phone", self.settings.noise_strength, self.settings.mic_boost, self.settings.noise_engine)
         except OSError as error:
             self._log("warning", f"Could not save the noise filter options: {error}")
 

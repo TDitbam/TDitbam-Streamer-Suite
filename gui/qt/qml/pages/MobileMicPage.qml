@@ -325,7 +325,8 @@ Item {
                                 AppSwitch { objectName: "phoneFilterSwitch"; checked: !!page.s.noise_filter; onToggled: page.mm.setNoiseFilter(checked) }
                             }
                             FilterOptions {
-                                strength: page.s.noise_strength || "full"; boost: page.s.mic_boost || 100
+                                engine: page.s.noise_engine || "hush"; strength: page.s.noise_strength || "full"; boost: page.s.mic_boost || 100
+                                onEnginePicked: function(key) { page.mm.setNoiseEngine(key) }
                                 onStrengthPicked: function(key) { page.mm.setNoiseStrength(key) }
                                 onBoostPicked: function(percent) { page.mm.setMicBoost(percent) }
                             }
